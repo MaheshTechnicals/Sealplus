@@ -178,11 +178,6 @@ class App : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun onLowMemory() {
-        super.onLowMemory()
-        GlobalContext.getOrNull()?.get<DownloaderV2>()?.cleanup()
-    }
-
     private fun startCrashReportActivity(th: Throwable) {
         th.printStackTrace()
         startActivity(

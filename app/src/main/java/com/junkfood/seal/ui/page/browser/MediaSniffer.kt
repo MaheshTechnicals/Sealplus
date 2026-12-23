@@ -2,6 +2,7 @@ package com.junkfood.seal.ui.page.browser
 
 import android.net.Uri
 import com.junkfood.seal.App
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,9 @@ data class SniffedMedia(
     val pageUrl: String,
     val pageUserAgent: String,
     val kind: SniffedKind,
+    /** Title and thumbnail of [pageUrl], kept here because the user may open other pages later. */
+    val pageTitle: String = "",
+    val pageThumbnail: String = "",
     val sizeBytes: Long? = null,
     val width: Int? = null,
     val height: Int? = null,
@@ -98,6 +102,12 @@ object MediaSniffer {
     private const val MAIN_VIDEO_MIN_BYTES = 1_000_000L
     private const val MIN_MEDIA_BYTES = 10_000L
 
+    /**
+     * Playlists of streams whose sound is in a separate playlist: the silent video qualities and the
+     * audio tracks. The player loads them one by one, but only their master is a usable download.
+     */
+    private val partialStreams: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private val _items = MutableStateFlow<List<SniffedMedia>>(emptyList())
     val items: StateFlow<List<SniffedMedia>> = _items.asStateFlow()
 
@@ -141,7 +151,13 @@ object MediaSniffer {
      * Finds every media URL written in a page's HTML or scripts (for example the player's
      * mediaDefinitions list). This is how the qualities the player has not requested yet are found.
      */
-    fun scanPageSource(source: String, pageUrl: String, pageUserAgent: String) {
+    fun scanPageSource(
+        source: String,
+        pageUrl: String,
+        pageUserAgent: String,
+        pageTitle: String = "",
+        pageThumbnail: String = "",
+    ) {
         val text = source.replace("\\/", "/").replace("&amp;", "&")
         pageMediaRegex
             .findAll(text)
@@ -149,28 +165,65 @@ object MediaSniffer {
             .distinct()
             .forEach { url ->
                 val kind = if (url.contains(".m3u8", ignoreCase = true)) SniffedKind.Stream else SniffedKind.Video
-                offer(url, pageUrl, pageUserAgent, kind)
+                offer(url, pageUrl, pageUserAgent, kind, pageTitle, pageThumbnail)
             }
     }
 
     /** Adds [url] if it is new, then probes it in the background. Safe to call from any thread. */
-    fun offer(url: String, pageUrl: String, pageUserAgent: String, kind: SniffedKind) {
+    fun offer(
+        url: String,
+        pageUrl: String,
+        pageUserAgent: String,
+        kind: SniffedKind,
+        pageTitle: String = "",
+        pageThumbnail: String = "",
+    ) {
+        val media =
+            SniffedMedia(
+                url = url,
+                pageUrl = pageUrl,
+                pageUserAgent = pageUserAgent,
+                kind = kind,
+                pageTitle = pageTitle,
+                pageThumbnail = pageThumbnail,
+                height = heightFromName(url),
+            )
         val added = mutate { list ->
-            if (list.any { it.url == url }) null
-            else list + SniffedMedia(url, pageUrl, pageUserAgent, kind, height = heightFromName(url))
+            if (url in partialStreams || list.any { it.url == url }) null else list + media
         }
         if (!added) return
         App.applicationScope.launch(Dispatchers.IO) {
             when (kind) {
-                SniffedKind.Stream -> resolveManifest(url, pageUrl, pageUserAgent)
+                SniffedKind.Stream -> resolveManifest(media)
                 else -> probeFile(url, pageUrl, pageUserAgent)
             }
         }
     }
 
+    /** Fills in the title or thumbnail of [pageUrl] when they become known after its media. */
+    fun updatePage(pageUrl: String, title: String = "", thumbnail: String = "") {
+        mutate { list -> list.withPageInfo(pageUrl, title, thumbnail) }
+    }
+
+    internal fun List<SniffedMedia>.withPageInfo(
+        pageUrl: String,
+        title: String,
+        thumbnail: String,
+    ): List<SniffedMedia> = map {
+        if (it.pageUrl != pageUrl) it
+        else
+            it.copy(
+                pageTitle = title.ifBlank { it.pageTitle },
+                pageThumbnail = thumbnail.ifBlank { it.pageThumbnail },
+            )
+    }
+
     fun remove(url: String) = mutate { list -> list.filterNot { it.url == url } }
 
-    fun clear() = mutate { emptyList() }
+    fun clear() {
+        partialStreams.clear()
+        mutate { emptyList() }
+    }
 
     /** Applies [transform] atomically, sorts the result by quality and returns true if it changed. */
     private fun mutate(transform: (List<SniffedMedia>) -> List<SniffedMedia>?): Boolean {
@@ -178,7 +231,8 @@ object MediaSniffer {
         _items.update { current ->
             val next = transform(current)
             changed = next != null
-            (next ?: current).sortedWith(QUALITY_ORDER)
+            // The list UI uses the URL as its key and crashes on a repeated one.
+            (next ?: current).distinctBy { it.url }.sortedWith(QUALITY_ORDER)
         }
         return changed
     }
@@ -292,39 +346,27 @@ object MediaSniffer {
             (b[at + 3].toInt() and 0xFF)
 
     /**
-     * HLS master playlists list each quality. Every variant becomes its own item, so the user can
-     * pick a resolution. A media playlist (no variants) keeps the original entry.
+     * HLS master playlists list each quality. Every variant with its own sound becomes an item, so
+     * the user can pick a resolution. When the sound is a separate playlist, the variants alone
+     * would download without it, so the master stays listed and yt-dlp merges video and audio.
+     * A media playlist (no variants) keeps the original entry.
      */
-    private fun resolveManifest(url: String, pageUrl: String, pageUserAgent: String) {
+    private fun resolveManifest(offered: SniffedMedia) {
+        val url = offered.url
+        val pageUrl = offered.pageUrl
+        val pageUserAgent = offered.pageUserAgent
         val headers = headers(pageUrl, pageUserAgent)
         val body = fetchText(url, headers) ?: return
         if (body.contains("#EXTM3U") && body.contains("#EXT-X-STREAM-INF")) {
-            val base = url.toHttpUrlOrNull() ?: return
-            val variants = parseHlsVariants(body).mapNotNull { v ->
-                base.resolve(v.uri)?.toString()?.let { absolute -> v.copy(uri = absolute) }
+            val master = parseHlsMaster(url, body) ?: return
+            partialStreams += master.partialUrls
+            mutate { list -> list.withHlsMaster(offered, master) }
+            master.playable.forEach { v ->
+                probeVariantPlaylist(v.uri, v.bitrate, pageUrl, pageUserAgent)
             }
-            if (variants.isEmpty()) return
-            mutate { list ->
-                val master = list.firstOrNull { it.url == url }
-                val pageUrlValue = master?.pageUrl ?: pageUrl
-                val agent = master?.pageUserAgent ?: pageUserAgent
-                val without = list.filterNot { it.url == url }
-                val added =
-                    variants.filter { v -> without.none { it.url == v.uri } }
-                        .map { v ->
-                            SniffedMedia(
-                                url = v.uri,
-                                pageUrl = pageUrlValue,
-                                pageUserAgent = agent,
-                                kind = SniffedKind.Stream,
-                                width = v.width,
-                                height = v.height,
-                                bitrate = v.bitrate,
-                            )
-                        }
-                without + added
+            master.bestWithSeparateAudio?.let { v ->
+                probeVariantPlaylist(v.uri, v.bitrate, pageUrl, pageUserAgent, itemUrl = url)
             }
-            variants.forEach { v -> probeVariantPlaylist(v.uri, v.bitrate, pageUrl, pageUserAgent) }
         } else if (body.contains("<MPD")) {
             val size = parseDashMaxDimensions(body) ?: return
             mutate { list ->
@@ -333,18 +375,75 @@ object MediaSniffer {
         }
     }
 
+    /** What to list for an HLS master playlist. All URLs are absolute and occur once. */
+    internal data class HlsMaster(
+        /** Variants that contain their own sound. Each can be downloaded by itself. */
+        val playable: List<HlsVariant>,
+        /** Highest variant whose sound is a separate playlist, or null when there is none. */
+        val bestWithSeparateAudio: HlsVariant?,
+        /** Playlists that hold only the video or only the sound. */
+        val partialUrls: Set<String>,
+    )
+
+    /** Reads a master playlist found at [url], or returns null when it lists no usable variant. */
+    internal fun parseHlsMaster(url: String, body: String): HlsMaster? {
+        val base = url.toHttpUrlOrNull() ?: return null
+        val audioGroups = parseHlsAudioGroups(body)
+        // A rendition without a URI means the sound is inside the variant itself.
+        val separateGroups = audioGroups.filterValues { uris -> uris.all { it != null } }
+        val variants =
+            parseHlsVariants(body)
+                .mapNotNull { v -> base.resolve(v.uri)?.let { v.copy(uri = it.toString()) } }
+                // Masters repeat a video once per audio group, with the same URL.
+                .distinctBy { it.uri }
+        if (variants.isEmpty()) return null
+        val (silent, playable) = variants.partition { it.audioGroup in separateGroups }
+        val audioUrls =
+            separateGroups.values.flatten().mapNotNull { uri -> uri?.let { base.resolve(it)?.toString() } }
+        return HlsMaster(
+            playable = playable,
+            bestWithSeparateAudio =
+                silent.maxWithOrNull(compareBy({ it.height ?: -1 }, { it.bitrate ?: -1L })),
+            partialUrls = silent.map { it.uri }.toSet() + audioUrls,
+        )
+    }
+
+    /** Replaces the entry of [offered] with what [master] says can be downloaded with sound. */
+    internal fun List<SniffedMedia>.withHlsMaster(
+        offered: SniffedMedia,
+        master: HlsMaster,
+    ): List<SniffedMedia> {
+        // The entry may have received its page title after it was offered.
+        val entry = firstOrNull { it.url == offered.url } ?: offered
+        val others = filterNot { it.url == offered.url || it.url in master.partialUrls }
+        fun HlsVariant.toMedia(url: String) =
+            entry.copy(url = url, width = width, height = height, bitrate = bitrate)
+        val added =
+            master.playable
+                .filter { v -> others.none { it.url == v.uri } }
+                .map { it.toMedia(it.uri) }
+        return others + added + listOfNotNull(master.bestWithSeparateAudio?.toMedia(offered.url))
+    }
+
     /**
-     * Reads a variant's media playlist to count its parts and total duration. When the manifest
-     * gives a bitrate, the file size is estimated as bitrate × duration.
+     * Reads a variant's media playlist to count its parts and total duration, and stores them on
+     * the item [itemUrl]. When the manifest gives a bitrate, the file size is estimated as
+     * bitrate × duration.
      */
-    private fun probeVariantPlaylist(url: String, bitrate: Long?, pageUrl: String, pageUserAgent: String) {
+    private fun probeVariantPlaylist(
+        url: String,
+        bitrate: Long?,
+        pageUrl: String,
+        pageUserAgent: String,
+        itemUrl: String = url,
+    ) {
         val body = fetchText(url, headers(pageUrl, pageUserAgent)) ?: return
         val (count, seconds) = parseMediaPlaylist(body)
         if (count == 0) return
         val estimate = bitrate?.let { (it / 8.0 * seconds).toLong() }
         mutate { list ->
             list.map {
-                if (it.url != url) it
+                if (it.url != itemUrl) it
                 else
                     it.copy(
                         segments = count,
@@ -375,7 +474,22 @@ object MediaSniffer {
         val width: Int?,
         val height: Int?,
         val bitrate: Long?,
+        /** GROUP-ID of the audio renditions this variant plays with. */
+        val audioGroup: String? = null,
     )
+
+    /** GROUP-ID of each EXT-X-MEDIA audio group with the URI of its renditions (null if none). */
+    internal fun parseHlsAudioGroups(body: String): Map<String, List<String?>> =
+        body
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("#EXT-X-MEDIA:") && Regex("[:,]TYPE=AUDIO(?=,|$)").containsMatchIn(it) }
+            .mapNotNull { line -> hlsAttribute(line, "GROUP-ID")?.let { it to hlsAttribute(line, "URI") } }
+            .groupBy({ it.first }, { it.second })
+
+    /** Value of a quoted attribute such as AUDIO="aac" in an HLS tag. */
+    private fun hlsAttribute(line: String, name: String): String? =
+        Regex("[:,]$name=\"([^\"]*)\"").find(line)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
 
     /** One entry per EXT-X-STREAM-INF line, with its resolution and BANDWIDTH when present. */
     internal fun parseHlsVariants(body: String): List<HlsVariant> {
@@ -393,6 +507,7 @@ object MediaSniffer {
                             width = res?.groupValues?.get(1)?.toIntOrNull(),
                             height = res?.groupValues?.get(2)?.toIntOrNull(),
                             bitrate = bw?.groupValues?.get(1)?.toLongOrNull(),
+                            audioGroup = hlsAttribute(line, "AUDIO"),
                         )
                 }
                 line.isNotEmpty() && !line.startsWith("#") && pending != null -> {

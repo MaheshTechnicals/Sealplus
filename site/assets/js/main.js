@@ -10,6 +10,7 @@
  *   - Sponsor modal
  *   - Toast notifications
  *   - Manual refresh
+ * Ads are in ads.js, the download countdown is in download.js
  */
 
 /* ── Config ─────────────────────────────────────────────────── */
@@ -20,8 +21,16 @@ const CONFIG = {
   maxReleases: 15,
 };
 
-/* ── DOM Refs ───────────────────────────────────────────────── */
-const $ = id => document.getElementById(id);
+/* ── Run once, shortly before an element scrolls into view ──── */
+function whenNear(el, callback, margin = '600px 0px') {
+  if (!el) return;
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    observer.disconnect();
+    callback();
+  }, { rootMargin: margin });
+  observer.observe(el);
+}
 
 /* ── Navbar Scroll ──────────────────────────────────────────── */
 (function initNavbar() {
@@ -129,6 +138,12 @@ const toast = (() => {
   const viewAllBtn     = document.getElementById('sponsors-view-all');
   if (!stripContainer && !modalContainer && !supportContainer) return;
 
+  /* Only fetch when the list is about to be seen or the dialog is opened */
+  let requested = false;
+  const loadOnce = () => { if (!requested) { requested = true; load(); } };
+  whenNear(stripContainer || supportContainer, loadOnce);
+  document.querySelectorAll('[data-sponsor-modal]').forEach(b => b.addEventListener('click', loadOnce));
+
   /* Palette for avatar backgrounds */
   const avatarColors = [
     'linear-gradient(135deg, #7b2ff7, #4facfe)',
@@ -147,6 +162,7 @@ const toast = (() => {
 
   const VISIBLE_LIMIT = 10;
 
+  function load() {
   fetch('sponsors.json')
     .then(res => {
       if (!res.ok) throw new Error('Failed to load sponsors.json');
@@ -162,8 +178,8 @@ const toast = (() => {
           const initials = getInitials(s.name);
           const hidden = i >= VISIBLE_LIMIT ? ' hidden-sponsor' : '';
           return `<div class="sponsor-card${hidden}">
-            <div class="sponsor-avatar" style="background:${bg}">${initials}</div>
-            <div class="sponsor-name">${s.name}</div>
+            <div class="sponsor-avatar" style="background:${bg}">${escapeHtml(initials)}</div>
+            <div class="sponsor-name">${escapeHtml(s.name)}</div>
             <div class="sponsor-badge"><span class="heart" aria-hidden="true">❤️</span> Sponsor</div>
           </div>`;
         }).join('');
@@ -189,8 +205,8 @@ const toast = (() => {
           const bg = avatarColors[i % avatarColors.length];
           const initials = getInitials(s.name);
           return `<div class="modal-sponsor-card">
-            <div class="modal-sponsor-avatar" style="background:${bg}">${initials}</div>
-            <div class="modal-sponsor-name">${s.name}</div>
+            <div class="modal-sponsor-avatar" style="background:${bg}">${escapeHtml(initials)}</div>
+            <div class="modal-sponsor-name">${escapeHtml(s.name)}</div>
           </div>`;
         }).join('');
         modalContainer.innerHTML = modalHTML;
@@ -202,8 +218,8 @@ const toast = (() => {
           const bg = avatarColors[i % avatarColors.length];
           const initials = getInitials(s.name);
           return `<div class="sponsor-card">
-            <div class="sponsor-avatar" style="background:${bg}">${initials}</div>
-            <div class="sponsor-name">${s.name}</div>
+            <div class="sponsor-avatar" style="background:${bg}">${escapeHtml(initials)}</div>
+            <div class="sponsor-name">${escapeHtml(s.name)}</div>
             <div class="sponsor-badge"><span class="heart" aria-hidden="true">❤️</span> Sponsor</div>
           </div>`;
         }).join('');
@@ -211,6 +227,7 @@ const toast = (() => {
       }
     })
     .catch(err => console.error('Sponsors load error:', err));
+  }
 })();
 
 /* ── Sponsor Modal ──────────────────────────────────────────── */
@@ -306,7 +323,16 @@ async function fetchReleases(forceRefresh = false) {
 
   const resp = await fetch(`${CONFIG.apiUrl}?per_page=${CONFIG.maxReleases}`);
   if (!resp.ok) throw new Error(`GitHub API error: ${resp.status}`);
-  const data = await resp.json();
+  const data = (await resp.json()).map(r => ({
+    tag_name: r.tag_name,
+    name: r.name,
+    body: r.body,
+    prerelease: r.prerelease,
+    published_at: r.published_at,
+    assets: (r.assets || [])
+      .filter(a => a.name.endsWith('.apk'))
+      .map(a => ({ name: a.name, size: a.size, digest: a.digest })),
+  }));
   cacheReleases(data);
   return data;
 }
@@ -327,10 +353,13 @@ function simpleMarkdown(text) {
     // Bold & italic
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/__(.+?)__/g, '<strong>$1</strong>')
-    .replace(/_(.+?)_/g, '<em>$1</em>')
+    .replace(/(^|\s)__(.+?)__(?=\s|$)/gm, '$1<strong>$2</strong>')
+    .replace(/(^|\s)_(.+?)_(?=\s|$)/gm, '$1<em>$2</em>')
     // Inline code
     .replace(/`([^`]+)`/g, '<code>$1</code>')
+    // Rules and blank lines
+    .replace(/^-{3,}\s*$/gm, '')
+    .replace(/(\r?\n)\s*(\r?\n)+/g, '\n')
     // Links
     .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     // Unordered list items
@@ -359,13 +388,24 @@ function humanSize(bytes) {
 /* ── APK asset label ────────────────────────────────────────── */
 function apkLabel(name) {
   const n = name.toLowerCase();
-  if (n.includes('universal')) return { label: '⬇️ Universal APK', cls: 'universal' };
-  if (n.includes('arm64'))     return { label: '⬇️ ARM64-v8a', cls: '' };
-  if (n.includes('arm'))       return { label: '⬇️ ARMv7', cls: '' };
-  if (n.includes('x86_64'))    return { label: '⬇️ x86_64', cls: '' };
-  if (n.includes('x86'))       return { label: '⬇️ x86', cls: '' };
-  if (n.endsWith('.apk'))      return { label: '⬇️ Download APK', cls: '' };
-  return null;
+  if (n.includes('universal'))   return 'Universal APK';
+  if (n.includes('arm64'))       return 'ARM64-v8a';
+  if (n.includes('armeabi'))     return 'ARMv7';
+  if (n.includes('x86_64'))      return 'x86_64';
+  if (n.includes('x86'))         return 'x86';
+  return 'Download APK';
+}
+
+/* Most phones need arm64, so list it first */
+const ABI_ORDER = ['arm64', 'universal', 'armeabi', 'x86_64', 'x86'];
+function sortAssets(assets) {
+  const rank = a => ABI_ORDER.findIndex(abi => a.name.includes(abi));
+  return [...assets].sort((a, b) => rank(a) - rank(b));
+}
+
+/* ── Link to the download page for one APK ──────────────────── */
+function downloadPageUrl(tag, file) {
+  return `download.html?${new URLSearchParams({ tag, file })}`;
 }
 
 /* ── Render a single release card ───────────────────────────── */
@@ -376,7 +416,7 @@ function renderReleaseCard(release, index) {
   const name           = release.name || version;
   const publishedAt    = formatDate(release.published_at);
   const body           = release.body || '_No changelog provided._';
-  const assets         = (release.assets || []).filter(a => a.name.endsWith('.apk'));
+  const assets         = sortAssets(release.assets || []);
   const isLongChangelog = body.length > 400;
 
   const badgesHtml = [
@@ -399,14 +439,12 @@ function renderReleaseCard(release, index) {
          <div class="downloads-label">Download APK</div>
          <div class="downloads-grid">
            ${assets.map(asset => {
-             const info = apkLabel(asset.name);
-             if (!info) return '';
              const size = humanSize(asset.size);
-             return `<a href="${asset.browser_download_url}"
-                        class="btn btn-download ${info.cls}"
-                        target="_blank" rel="noopener"
-                        title="${asset.name}">
-                       ${info.label}${size ? ` <small style="opacity:.6;font-weight:400;">${size}</small>` : ''}
+             const main = asset.name.includes('arm64') ? ' universal' : '';
+             return `<a href="${escapeHtml(downloadPageUrl(version, asset.name))}"
+                        class="btn btn-download${main}"
+                        title="${escapeHtml(asset.name)}">
+                       ⬇️ ${apkLabel(asset.name)}${size ? ` <small>${size}</small>` : ''}
                      </a>`;
            }).join('')}
          </div>
@@ -468,27 +506,14 @@ function toggleChangelog(btn) {
 }
 window.toggleChangelog = toggleChangelog;
 
-/* ── Skeleton loader ────────────────────────────────────────── */
-function renderSkeletons(count = 3) {
-  return Array.from({ length: count }, () => `
-    <div class="glass-card skeleton-card">
-      <div class="skeleton sk-line sk-w30"></div>
-      <div class="skeleton sk-line sk-w60" style="margin-top:6px;"></div>
-      <div class="skeleton sk-line sk-w45" style="margin-top:4px;height:10px;"></div>
-      <div class="skeleton sk-h40"></div>
-      <div style="display:flex;gap:10px;margin-top:16px;">
-        <div class="skeleton sk-line" style="width:130px;height:36px;border-radius:8px;"></div>
-        <div class="skeleton sk-line" style="width:110px;height:36px;border-radius:8px;"></div>
-      </div>
-    </div>
-  `).join('');
-}
-
 /* ── Toggle older releases accordion ────────────────────────── */
+let olderReleases = [];
 function toggleOlderReleases(btn) {
   const wrap = btn.closest('.older-releases-wrap');
   const olderList = wrap.querySelector('.older-releases-list');
+  if (!olderList.childElementCount) olderList.innerHTML = olderReleases.map((r, i) => renderReleaseCard(r, i + 1)).join('');
   const isOpen = olderList.classList.toggle('open');
+  btn.setAttribute('aria-expanded', isOpen);
   btn.classList.toggle('open', isOpen);
   const count = olderList.querySelectorAll('.release-card').length;
   btn.querySelector('.toggle-label').textContent = isOpen
@@ -506,71 +531,22 @@ function toggleOlderReleases(btn) {
 }
 window.toggleOlderReleases = toggleOlderReleases;
 
-/* ── Ad skeletons ─────────────────────────────────────────── */
-function initAdSkeletons() {
-  const slots = document.querySelectorAll('.ad-slot');
-  if (!slots.length) return;
-
-  slots.forEach(slot => {
-    slot.classList.add('ad-loading');
-
-    let cleared = false;
-    const clear = () => {
-      if (cleared) return;
-      cleared = true;
-      slot.classList.remove('ad-loading');
-    };
-
-    const existingIframe = slot.querySelector('iframe');
-    if (existingIframe) {
-      existingIframe.addEventListener('load', clear, { once: true });
-      try {
-        if (existingIframe.contentDocument && existingIframe.contentDocument.readyState === 'complete') {
-          clear();
-        }
-      } catch {
-        // Cross-origin iframe; rely on load event or timeout.
-      }
-      setTimeout(clear, 12000);
-      return;
-    }
-
-    const observer = new MutationObserver(() => {
-      const iframe = slot.querySelector('iframe');
-      if (!iframe) return;
-      iframe.addEventListener('load', clear, { once: true });
-      observer.disconnect();
-    });
-
-    observer.observe(slot, { childList: true, subtree: true });
-    setTimeout(clear, 12000);
-  });
-}
-
 /* ── Main: Load Releases ────────────────────────────────────── */
-async function loadReleases(forceRefresh = false) {
+async function loadReleases(forceRefresh) {
   const list       = document.querySelector('.releases-list');
   const infoEl     = document.querySelector('.releases-info');
   const refreshBtn = document.querySelector('.btn-refresh');
   if (!list) return;
 
-  // Show single skeleton
-  list.innerHTML = renderSkeletons(1);
   refreshBtn?.classList.add('loading');
 
   try {
     const releases = await fetchReleases(forceRefresh);
 
-    if (!releases || releases.length === 0) {
-      list.innerHTML = `
-        <div class="releases-msg">
-          <div class="msg-icon">📭</div>
-          <p>No releases found yet. Check back soon!</p>
-        </div>`;
-      return;
-    }
+    if (!releases.length) return;
 
     const [latest, ...older] = releases;
+    olderReleases = older;
 
     // Latest release card (always visible, no transition delay)
     const latestHtml = renderReleaseCard(latest, 0);
@@ -578,7 +554,6 @@ async function loadReleases(forceRefresh = false) {
     // All older releases inside accordion
     let olderHtml = '';
     if (older.length > 0) {
-      const olderCards = older.map((r, i) => renderReleaseCard(r, i + 1)).join('');
       olderHtml = `
         <div class="older-releases-wrap">
           <button class="btn-older-toggle" onclick="toggleOlderReleases(this)" aria-expanded="false">
@@ -588,9 +563,7 @@ async function loadReleases(forceRefresh = false) {
               <polyline points="6 9 12 15 18 9"/>
             </svg>
           </button>
-          <div class="older-releases-list" role="region">
-            ${olderCards}
-          </div>
+          <div class="older-releases-list" role="region" aria-label="Older releases"></div>
         </div>`;
     }
 
@@ -617,12 +590,12 @@ async function loadReleases(forceRefresh = false) {
     if (forceRefresh) toast('Releases updated!', 'success');
 
   } catch (err) {
-    list.innerHTML = `
-      <div class="glass-card releases-msg">
-        <div class="msg-icon">⚠️</div>
-        <p style="margin-bottom:12px;">Failed to load releases. Please try again.</p>
-        <button class="btn btn-secondary" onclick="loadReleases(true)">Retry</button>
-      </div>`;
+    // The page ships with a ready-made card, so there is always something to
+    // download. GitHub allows 60 API calls per hour per IP, which shared
+    // mobile networks use up quickly.
+    if (infoEl) {
+      infoEl.innerHTML = 'Showing the last known release. <a href="https://github.com/MaheshTechnicals/Sealplus/releases" target="_blank" rel="noopener">See all releases on GitHub</a>';
+    }
     console.error('[SealPlus] Releases fetch error:', err);
     if (forceRefresh) toast('Failed to refresh.', 'error');
   } finally {
@@ -655,6 +628,7 @@ const ssSlider = (() => {
   let dragStartX = 0;
   let dragDeltaX = 0;
   let isDragging = false;
+  let inView     = false;
 
   let track, slides, dots;
 
@@ -716,6 +690,7 @@ const ssSlider = (() => {
   /* Auto-advance */
   function startAuto() {
     clearInterval(autoTimer);
+    if (!inView || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     autoTimer = setInterval(next, AUTO_MS);
   }
   function stopAuto() { clearInterval(autoTimer); }
@@ -791,7 +766,7 @@ const ssSlider = (() => {
     window.addEventListener('mouseup',   onPointerUp);
 
     // Keyboard
-    document.addEventListener('keydown', onKeyDown);
+    track.closest('.ss-root').addEventListener('keydown', onKeyDown);
 
     // Pause on hover
     track.parentElement.addEventListener('mouseenter', stopAuto);
@@ -802,7 +777,11 @@ const ssSlider = (() => {
       applyOffset();
     }, { passive: true });
 
-    startAuto();
+    // Auto-advance only while the slider is on screen
+    new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      if (inView) startAuto(); else stopAuto();
+    }).observe(track.parentElement);
   }
 
   return { init, next, prev, goTo };
@@ -810,7 +789,6 @@ const ssSlider = (() => {
 
 /* ── Init ───────────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
-  loadReleases();
-  ssSlider.init();
-  initAdSkeletons();
+  whenNear(document.querySelector('.releases-list'), loadReleases);
+  whenNear(document.getElementById('ssTrack'), ssSlider.init);
 });

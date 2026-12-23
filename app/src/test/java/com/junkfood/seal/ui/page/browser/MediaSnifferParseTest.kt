@@ -2,6 +2,7 @@ package com.junkfood.seal.ui.page.browser
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaSnifferParseTest {
@@ -42,6 +43,101 @@ class MediaSnifferParseTest {
         assertNull(v.width)
         assertNull(v.height)
         assertEquals(1_200_000L, v.bitrate)
+    }
+
+    private val masterUrl = "https://cdn.example.com/v/master.m3u8"
+
+    private fun media(url: String, pageUrl: String = "https://example.com/watch") =
+        SniffedMedia(url, pageUrl, "UA", SniffedKind.Stream, pageTitle = "Title", pageThumbnail = "t.jpg")
+
+    private fun List<SniffedMedia>.resolved(offered: SniffedMedia, body: String) =
+        with(MediaSniffer) { withHlsMaster(offered, parseHlsMaster(offered.url, body)!!) }
+
+    @Test
+    fun masterWithSoundListsEachVariantInsteadOfItself() {
+        val master = media(masterUrl)
+        val items = listOf(master).resolved(master, sixResolutionMaster)
+        assertEquals(6, items.size)
+        assertEquals("https://cdn.example.com/v/2160p/index.m3u8", items.first().url)
+        assertTrue(items.none { it.url == masterUrl })
+        assertTrue(items.all { it.pageTitle == "Title" && it.pageThumbnail == "t.jpg" })
+    }
+
+    @Test
+    fun repeatedVariantUrlIsListedOnce() {
+        val body =
+            """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720
+            720.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=3100000,RESOLUTION=1280x720
+            /v/720.m3u8
+            """
+                .trimIndent()
+        val master = media(masterUrl)
+        val urls = listOf(master).resolved(master, body).map { it.url }
+        assertEquals(listOf("https://cdn.example.com/v/720.m3u8"), urls)
+    }
+
+    private val separateAudioMaster =
+        """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="lo",NAME="English",DEFAULT=YES,URI="audio/lo.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="hi",NAME="English",DEFAULT=YES,URI="audio/hi.m3u8"
+        #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",URI="subs/en.m3u8"
+        #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS="avc1.640028,mp4a.40.2",AUDIO="lo"
+        video/720.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="lo"
+        video/1080.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=6200000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="hi"
+        video/1080.m3u8
+        """
+            .trimIndent()
+
+    @Test
+    fun masterWithSeparateAudioStaysListedAndSilentVariantsAreRemoved() {
+        val master = media(masterUrl)
+        // The player already loaded one silent quality and the audio track.
+        val before =
+            listOf(
+                master,
+                media("https://cdn.example.com/v/video/720.m3u8"),
+                media("https://cdn.example.com/v/audio/lo.m3u8"),
+                media("https://cdn.example.com/other.m3u8"),
+            )
+        val items = before.resolved(master, separateAudioMaster)
+        assertEquals(listOf("https://cdn.example.com/other.m3u8", masterUrl), items.map { it.url })
+        assertEquals("1920×1080", items.last().resolutionLabel)
+        assertEquals("Title", items.last().pageTitle)
+    }
+
+    @Test
+    fun audioGroupWithoutUriMeansSoundIsInTheVariant() {
+        val body =
+            """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Main",DEFAULT=YES
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Commentary",URI="commentary.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,AUDIO="aac"
+            720.m3u8
+            """
+                .trimIndent()
+        val parsed = MediaSniffer.parseHlsMaster(masterUrl, body)!!
+        assertEquals(listOf("https://cdn.example.com/v/720.m3u8"), parsed.playable.map { it.uri })
+        assertNull(parsed.bestWithSeparateAudio)
+        assertTrue(parsed.partialUrls.isEmpty())
+    }
+
+    @Test
+    fun pageInfoOnlyChangesMediaOfThatPage() {
+        val first = media("https://cdn.example.com/1.mp4", pageUrl = "https://example.com/1")
+        val second = media("https://cdn.example.com/2.mp4", pageUrl = "https://example.com/2")
+        val items =
+            with(MediaSniffer) {
+                listOf(first, second).withPageInfo("https://example.com/2", title = "Second", thumbnail = "")
+            }
+        assertEquals(listOf("Title", "Second"), items.map { it.pageTitle })
+        assertEquals(listOf("t.jpg", "t.jpg"), items.map { it.pageThumbnail })
     }
 
     @Test

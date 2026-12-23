@@ -5,27 +5,35 @@
   <!-- Home Page -->
   <url>
     <loc>https://sealplus.in/</loc>
-    <lastmod>2026-05-27</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
-      <image:loc>https://raw.githubusercontent.com/MaheshTechnicals/Sealplus/main/fastlane/metadata/android/en-US/images/icon.png</image:loc>
+      <image:loc>https://sealplus.in/site/assets/img/icon-512.png</image:loc>
       <image:title>Seal Plus APK — Official Android Video Downloader Icon</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://raw.githubusercontent.com/MaheshTechnicals/Sealplus/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg</image:loc>
+      <image:loc>https://sealplus.in/site/assets/img/screenshots/1-540.webp</image:loc>
       <image:title>Seal Plus APK home screen — download manager</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://raw.githubusercontent.com/MaheshTechnicals/Sealplus/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg</image:loc>
+      <image:loc>https://sealplus.in/site/assets/img/screenshots/2-540.webp</image:loc>
       <image:title>Seal Plus gradient dark theme</image:title>
     </image:image>
+  </url>
+
+  <!-- Download Page -->
+  <url>
+    <loc>https://sealplus.in/download.html</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
 
   <!-- Privacy Policy Page -->
   <url>
     <loc>https://sealplus.in/privacy.html</loc>
-    <lastmod>2026-05-27</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -33,7 +41,7 @@
   <!-- Support Page -->
   <url>
     <loc>https://sealplus.in/support.html</loc>
-    <lastmod>2026-05-27</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -41,7 +49,7 @@
   <!-- Contact Page -->
   <url>
     <loc>https://sealplus.in/contact.html</loc>
-    <lastmod>2026-05-27</lastmod>
+    <lastmod>2026-12-23</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>

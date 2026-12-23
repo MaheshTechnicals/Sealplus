@@ -16,9 +16,9 @@ import com.junkfood.seal.App
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.R
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import okhttp3.internal.closeQuietly
 
 const val AUDIO_REGEX = "(mp3|aac|opus|m4a)$"
 const val THUMBNAIL_REGEX = "\\.(jpg|png)$"
@@ -143,43 +143,72 @@ object FileUtil {
                 MediaScannerConnection.scanFile(context, this.toList().toTypedArray(), null, null)
             }
 
+    /**
+     * Moves every file in [tempPath] to the SD card folder [sdcardUri] and returns the new URIs.
+     *
+     * If any file cannot be copied (card full or removed, permission lost), the result is a failure
+     * and [tempPath] is kept, so the finished download is not lost and Retry can move it again.
+     */
     @CheckResult
-    fun moveFilesToSdcard(tempPath: File, sdcardUri: String): Result<List<String>> {
-        val uriList = mutableListOf<String>()
-        val destDir =
-            Uri.parse(sdcardUri).run {
-                DocumentsContract.buildDocumentUriUsingTree(
-                    this,
-                    DocumentsContract.getTreeDocumentId(this),
-                )
-            }
-        val res =
-            tempPath.runCatching {
-                walkTopDown().forEach {
-                    if (it.isDirectory) return@forEach
-                    val mimeType =
-                        MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.extension) ?: "*/*"
-
-                    val destUri =
-                        DocumentsContract.createDocument(
-                            context.contentResolver,
-                            destDir,
-                            mimeType,
-                            it.name,
-                        ) ?: return@forEach
-
-                    val inputStream = it.inputStream()
-                    val outputStream =
-                        context.contentResolver.openOutputStream(destUri) ?: return@forEach
-                    inputStream.copyTo(outputStream)
-                    inputStream.closeQuietly()
-                    outputStream.closeQuietly()
-                    uriList.add(destUri.toString())
+    fun moveFilesToSdcard(tempPath: File, sdcardUri: String): Result<List<String>> =
+        runCatching {
+                Uri.parse(sdcardUri).run {
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        this,
+                        DocumentsContract.getTreeDocumentId(this),
+                    )
                 }
-                uriList
             }
-        tempPath.deleteRecursively()
-        return res
+            .mapCatching { destDir ->
+                copyAllThenDelete(
+                        source = tempPath,
+                        copy = { copyToDocumentDir(it, destDir) },
+                        undo = { DocumentsContract.deleteDocument(context.contentResolver, it) },
+                    )
+                    .getOrThrow()
+                    .map { it.toString() }
+            }
+
+    /** Copies [file] into [destDir]. Throws, and removes the partial copy, when it is incomplete. */
+    private fun copyToDocumentDir(file: File, destDir: Uri): Uri {
+        val resolver = context.contentResolver
+        val mimeType =
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "*/*"
+        val destUri =
+            DocumentsContract.createDocument(resolver, destDir, mimeType, file.name)
+                ?: throw IOException("Cannot create ${file.name} on the SD card")
+        try {
+            val output =
+                resolver.openOutputStream(destUri)
+                    ?: throw IOException("Cannot write ${file.name} to the SD card")
+            // use {} also reports errors from close(), which is where a full card can show up.
+            val copied = output.use { out -> file.inputStream().use { it.copyTo(out) } }
+            if (copied != file.length()) {
+                throw IOException("Only $copied of ${file.length()} bytes of ${file.name} were copied")
+            }
+        } catch (th: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(resolver, destUri) }
+            throw th
+        }
+        return destUri
+    }
+
+    /**
+     * Copies every file under [source] and deletes [source] only after all copies succeeded. When
+     * one copy fails, the copies already made are undone and [source] is left as it was.
+     */
+    internal fun <T> copyAllThenDelete(
+        source: File,
+        copy: (File) -> T,
+        undo: (T) -> Unit,
+    ): Result<List<T>> {
+        val copies = mutableListOf<T>()
+        return runCatching {
+                source.walkTopDown().filter { it.isFile }.forEach { copies += copy(it) }
+                source.deleteRecursively()
+                copies.toList()
+            }
+            .onFailure { copies.forEach { runCatching { undo(it) } } }
     }
 
     fun clearTempFiles(downloadDir: File): Int {
@@ -198,7 +227,8 @@ object FileUtil {
         val tempDir = getExternalTempDir()
         var count = 0
         tempDir.walkTopDown().forEach {
-            if (matchesTempBaseName(it.name, safeName)) {
+            // The temp folder itself holds the files of every task, so it is never a match.
+            if (it != tempDir && matchesTempBaseName(it.name, safeName)) {
                 if (it.isDirectory) {
                     if (it.deleteRecursively()) count++
                 } else if (shouldDeleteTempFile(it.name) && it.delete()) {
@@ -210,16 +240,48 @@ object FileUtil {
     }
 
     fun deleteTempFilesForTask(baseName: String, videoId: String?): Int {
-        val safeId = videoId?.trim().orEmpty()
-        var count = 0
-        if (safeId.isNotEmpty()) {
-            val idDir = getExternalTempDir().resolve(safeId)
-            if (idDir.exists() && idDir.deleteRecursively()) {
-                count++
-            }
-            return count
+        val idDir =
+            taskTempDir(getExternalTempDir(), videoId) ?: return deleteTempFilesByBaseName(baseName)
+        return if (idDir.exists() && idDir.deleteRecursively()) 1 else 0
+    }
+
+    /**
+     * Folder name for a video id, or null when the id has no usable name.
+     *
+     * The id comes from the website and can be anything. Direct-file URLs use the whole URL (with
+     * its signed query string) as the id, and "/sdcard/Download" or ".." would point outside the
+     * temp folder. Every place that turns an id into a path must use this name.
+     */
+    internal fun safeTempChild(id: String?): String? =
+        id?.replace(Regex("[\\\\/:*?\"<>|%&=\\[\\]\\p{Cntrl}]"), "_")
+            ?.trim()
+            ?.takeUtf8Bytes(120)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+
+    /** The temp folder of one download, always directly inside [tempDir], or null if [id] has none. */
+    internal fun taskTempDir(tempDir: File, id: String?): File? =
+        safeTempChild(id)?.let { tempDir.resolve(it) }?.takeIf {
+            it.canonicalFile.parentFile == tempDir.canonicalFile
         }
-        return deleteTempFilesByBaseName(baseName)
+
+    /** The longest start of this text that fits in [maxBytes] of UTF-8, without cutting a character. */
+    internal fun String.takeUtf8Bytes(maxBytes: Int): String {
+        var bytes = 0
+        var end = 0
+        while (end < length) {
+            val codePoint = codePointAt(end)
+            bytes +=
+                when {
+                    codePoint < 0x80 -> 1
+                    codePoint < 0x800 -> 2
+                    codePoint < 0x10000 -> 3
+                    else -> 4
+                }
+            if (bytes > maxBytes) break
+            end += Character.charCount(codePoint)
+        }
+        return substring(0, end)
     }
 
     private fun matchesTempBaseName(name: String, baseName: String): Boolean {
@@ -250,14 +312,15 @@ object FileUtil {
             createEmptyFile(".nomedia")
         }
 
-    fun getExternalTempDir(child: String?): File =
-        getExternalTempDir().run {
-            child?.takeIf { it.isNotBlank() }?.let { resolve(it).also { dir -> dir.mkdirs() } }
-                ?: this
-        }
+    /** Temp folder for the video with this [id], created if needed. */
+    fun getExternalTempDir(id: String): File = getSdcardTempDir(id).also { it.mkdirs() }
 
-    fun Context.getSdcardTempDir(child: String?): File =
-        getExternalTempDir().run { child?.let { resolve(it) } ?: this }
+    /**
+     * Folder where files wait before they are moved to the SD card. Everything in it is moved, so
+     * a video whose id has no usable name gets [UNNAMED_TEMP_DIR], never the shared temp folder.
+     */
+    fun getSdcardTempDir(id: String): File =
+        getExternalTempDir().let { taskTempDir(it, id) ?: it.resolve(UNNAMED_TEMP_DIR) }
 
     fun Context.getArchiveFile(): File = filesDir.createEmptyFile("archive.txt").getOrThrow()
 
@@ -313,4 +376,5 @@ object FileUtil {
     }
 
     private const val TAG = "FileUtil"
+    private const val UNNAMED_TEMP_DIR = "unnamed"
 }

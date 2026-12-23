@@ -69,6 +69,7 @@ import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
+import com.junkfood.seal.util.FileUtil.takeUtf8Bytes
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
@@ -91,13 +92,18 @@ private class PageContext {
 
 /** Reads the rendered page HTML from the WebView and passes it to [MediaSniffer] off the UI thread. */
 private fun scanPage(view: WebView, pageContext: PageContext) {
+    // The HTML arrives later, when the user may already be on another page.
+    val pageUrl = pageContext.pageUrl
+    val pageTitle = pageContext.pageTitle
     view.evaluateJavascript("(function(){return document.documentElement.outerHTML})()") { raw ->
         // Parsing and regex scanning a large page must not run on the UI thread (it caused ANR).
         App.applicationScope.launch(Dispatchers.Default) {
             val html = runCatching { org.json.JSONArray("[$raw]").optString(0) }.getOrDefault("")
             if (html.isNotEmpty()) {
-                pageContext.pageThumbnail = findPageThumbnail(html)
-                MediaSniffer.scanPageSource(html, pageContext.pageUrl, pageContext.userAgent)
+                val thumbnail = findPageThumbnail(html)
+                if (pageContext.pageUrl == pageUrl) pageContext.pageThumbnail = thumbnail
+                MediaSniffer.updatePage(pageUrl, thumbnail = thumbnail)
+                MediaSniffer.scanPageSource(html, pageUrl, pageContext.userAgent, pageTitle, thumbnail)
             }
         }
     }
@@ -255,6 +261,8 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
                                     pageUrl = pageContext.pageUrl,
                                     pageUserAgent = pageContext.userAgent,
                                     kind = kind,
+                                    pageTitle = pageContext.pageTitle,
+                                    pageThumbnail = pageContext.pageThumbnail,
                                 )
                             }
                         }
@@ -277,10 +285,15 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
                         // Read the page's own source for media URLs, now and again after the
                         // player has had time to set up its qualities.
                         view?.let { v ->
+                            val pageUrl = pageContext.pageUrl
                             v.evaluateJavascript("document.title") { raw ->
-                                pageContext.pageTitle =
-                                    runCatching { org.json.JSONArray("[$raw]").optString(0) }
-                                        .getOrDefault("")
+                                if (pageContext.pageUrl == pageUrl) {
+                                    val title =
+                                        runCatching { org.json.JSONArray("[$raw]").optString(0) }
+                                            .getOrDefault("")
+                                    pageContext.pageTitle = title
+                                    MediaSniffer.updatePage(pageUrl, title = title)
+                                }
                             }
                             scanPage(v, pageContext)
                             pageContext.rescan?.let { v.removeCallbacks(it) }
@@ -298,6 +311,12 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
                     ) {
                         canGoBack = view?.canGoBack() == true
                         canGoForward = view?.canGoForward() == true
+                        // Sites that change pages by script never call onPageStarted. Without this,
+                        // the next page's title would replace the title of media found earlier.
+                        // Before the first title arrives it is still the same page loading.
+                        if (!url.isNullOrEmpty() && pageContext.pageTitle.isNotBlank()) {
+                            pageContext.pageUrl = url
+                        }
                     }
                 }
 
@@ -310,6 +329,7 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
                     override fun onReceivedTitle(view: WebView?, title: String?) {
                         // The official page title; used to name downloaded files.
                         pageContext.pageTitle = title.orEmpty()
+                        MediaSniffer.updatePage(pageContext.pageUrl, title = title.orEmpty())
                     }
 
                     // The page's own fullscreen video. Without these the fullscreen request was
@@ -400,11 +420,13 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
             context.makeToast(PreferenceUtil.getNetworkErrorMessage())
             return
         }
-        // Names used by this batch, so two files from one page never collide before they are saved.
-        val reserved = mutableSetOf<String>()
-        media.forEach { item ->
-            enqueueSniffed(downloader, item, pageContext.pageTitle, pageContext.pageThumbnail, reserved)
-        }
+        // Names that will be used but are not on disk yet: this batch and unfinished downloads.
+        val reserved =
+            downloader.getTaskStateMap()
+                .filterValues { it.downloadState !is Task.DownloadState.Completed }
+                .keys
+                .mapTo(mutableSetOf()) { it.preferences.newTitle }
+        media.forEach { item -> enqueueSniffed(downloader, item, reserved) }
         context.makeToast(R.string.browser_download_started)
         pendingDownload = null
         showDetectedSheet = false
@@ -584,19 +606,19 @@ private fun startLinkDownload(context: Context, downloader: DownloaderV2, target
 private fun enqueueSniffed(
     downloader: DownloaderV2,
     media: SniffedMedia,
-    pageTitle: String,
-    pageThumbnailUrl: String,
     reserved: MutableSet<String>,
 ) {
+    val saved = DownloadUtil.DownloadPreferences.createFromPreferences()
+    val isAudio = media.kind == SniffedKind.Audio
     // Name the file after the page title (as 1DM does); fall back to the media file name.
     val wantedBase =
-        if (pageTitle.isNotBlank()) cleanBaseName(pageTitle) else cleanBaseName(media.fileName)
+        cleanBaseName(media.pageTitle.ifBlank { media.fileName.substringBeforeLast('.') })
     // Same page title again: add " (2)", " (3)"... so the new file does not collide with the old one.
-    val baseName = uniqueBaseName(FileUtil.getExternalDownloadDirectory(), wantedBase, reserved)
+    val baseName = uniqueBaseName(browserDownloadDirs(saved, isAudio), wantedBase, reserved)
     reserved += baseName
     val preferences =
-        DownloadUtil.DownloadPreferences.createFromPreferences().copy(
-            extractAudio = media.kind == SniffedKind.Audio,
+        saved.copy(
+            extractAudio = isAudio,
             cookies = false,
             downloadPlaylist = false,
             referer = media.pageUrl,
@@ -620,31 +642,78 @@ private fun enqueueSniffed(
                 Task.ViewState(
                     url = media.url,
                     title = baseName,
-                    thumbnailUrl = pageThumbnailUrl.takeIf { it.isNotBlank() },
+                    thumbnailUrl = media.pageThumbnail.takeIf { it.isNotBlank() },
                 ),
         ),
     )
 }
 
 /**
- * Returns [base] if no file in [dir] starts with "base." and [reserved] does not contain it,
- * otherwise "base (2)", "base (3)"...
+ * Folders a browser download can be saved in, as chosen in DownloadUtil.downloadVideo.
+ *
+ * Empty for SD card downloads, because Android renames a file there when its name is taken.
  */
-internal fun uniqueBaseName(dir: java.io.File, base: String, reserved: Collection<String> = emptyList()): String {
-    val names = dir.list()?.toList().orEmpty()
+private fun browserDownloadDirs(
+    preferences: DownloadUtil.DownloadPreferences,
+    isAudio: Boolean,
+): List<java.io.File> {
+    if (preferences.sdcard) return emptyList()
+    val dir =
+        java.io.File(
+            when {
+                preferences.privateDirectory -> App.privateDownloadDir
+                isAudio -> App.audioDownloadDir
+                else -> App.videoDownloadDir
+            }
+        )
+    // yt-dlp's generic extractor handles direct media links, and names the site subfolder.
+    return if (preferences.subdirectoryExtractor) listOf(dir, dir.resolve("Generic")) else listOf(dir)
+}
+
+/**
+ * Returns [base] if no file in [dirs] starts with "base." and [reserved] does not contain it,
+ * otherwise "base (2)", "base (3)"... Case is ignored, as it is on Android's shared storage.
+ */
+internal fun uniqueBaseName(
+    dirs: List<java.io.File>,
+    base: String,
+    reserved: Collection<String> = emptyList(),
+): String {
+    val names = dirs.flatMap { it.list()?.toList().orEmpty() }
     fun taken(candidate: String) =
-        candidate in reserved || names.any { it == candidate || it.startsWith("$candidate.") }
+        reserved.any { it.equals(candidate, ignoreCase = true) } ||
+            names.any {
+                it.equals(candidate, ignoreCase = true) ||
+                    it.startsWith("$candidate.", ignoreCase = true)
+            }
     if (!taken(base)) return base
     var n = 2
     while (taken("$base ($n)")) n++
     return "$base ($n)"
 }
 
-/** "240P_1000K_41863125.mp4" -> "240P_1000K_41863125", with characters that break paths removed. */
-internal fun cleanBaseName(fileName: String): String {
-    val base = fileName.substringBeforeLast('.', fileName)
-    return base.replace(Regex("[\\\\/:*?\"<>|%\\[\\]&=]"), "_").trim().take(150).ifBlank { "video" }
-}
+private val mediaExtensionRegex =
+    Regex("\\.(mp4|webm|mkv|mov|m4v|3gp|flv|mp3|m4a|aac|ogg|oga|opus|wav|flac|m3u8|mpd)$", RegexOption.IGNORE_CASE)
+
+/**
+ * File name limit is 255 bytes, and most non-Latin letters take 3 bytes each. The rest is left for
+ * " (2)" and for yt-dlp's own endings such as ".f137.mp4.part-Frag1000.part".
+ */
+private const val MAX_BASE_NAME_BYTES = 200
+
+/**
+ * Turns a page title or file name into a safe file name without an extension. Only a media
+ * extension is removed, so "Episode 1. The Start" stays whole. Leading dots would hide the file.
+ */
+internal fun cleanBaseName(name: String): String =
+    name
+        .trim()
+        .replace(mediaExtensionRegex, "")
+        .replace(Regex("[\\\\/:*?\"<>|%\\[\\]&=\\p{Cntrl}]"), "_")
+        .trimStart('.', ' ')
+        .takeUtf8Bytes(MAX_BASE_NAME_BYTES)
+        .trim()
+        .ifBlank { "video" }
 
 /** Turns what the user typed into a URL. Text that is not a URL becomes a Google search. */
 internal fun toLoadableUrl(input: String): String {

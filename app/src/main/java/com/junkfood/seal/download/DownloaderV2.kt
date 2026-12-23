@@ -116,6 +116,19 @@ internal object FakeDownloaderV2 : DownloaderV2 {
 }
 
 /**
+ * The queue state that restarts a task at [action].
+ *
+ * Only a normal download whose info is known can go straight to the download step. Custom commands
+ * never have info, and any other task without it has to fetch it again.
+ */
+internal fun queuedState(
+    type: TypeInfo,
+    hasInfo: Boolean,
+    action: Task.RestartableAction,
+): DownloadState =
+    if (action == Download && hasInfo && type !is TypeInfo.CustomCommand) ReadyWithInfo else Idle
+
+/**
  * TODO:
  *     - Notification
  *     - Custom commands
@@ -376,10 +389,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             App.connectivityManager.unregisterNetworkCallback(networkCallback)
         }
         releaseDownloadWakeLock()
-        // Cancel the supervisor scope to stop all in-flight download coroutines and the
-        // backup-write collector. Without this, the scope's SupervisorJob and its children
-        // continue running after cleanup() is called (e.g. on low-memory conditions),
-        // holding references to the Koin context and leaking resources indefinitely.
+        // Stops all in-flight downloads and the backup writer. A cancelled scope never runs again,
+        // so call this only when the process is about to end (see App's crash handler).
         scope.cancel()
     }
 
@@ -427,7 +438,13 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private val Task.notificationId: Int
         get() = id.hashCode()
 
-    /** Processes pending tasks, prioritizing downloads. */
+    /**
+     * Processes pending tasks, prioritizing downloads.
+     *
+     * Synchronized because the state collector and the network callback call it from different
+     * threads, and both could otherwise start the same task.
+     */
+    @Synchronized
     private fun doYourWork() {
         // Respect WiFi-only / mobile-only restriction set in Network settings.
         if (!PreferenceUtil.isNetworkAvailableForDownload()) return
@@ -455,7 +472,6 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     private fun Task.prepare() {
-        check(downloadState == Idle)
         if (type is TypeInfo.CustomCommand) {
             execute()
         } else {
@@ -538,17 +554,17 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             val downloadState = state.downloadState
             if (downloadState is DownloadState.Paused && downloadState.reason == PauseReason.Network) {
                 waitingForNetwork.remove(task.id)
-                task.downloadState =
-                    when (downloadState.action) {
-                        Download -> ReadyWithInfo
-                        FetchInfo -> Idle
-                    }
+                task.downloadState = task.queuedStateFor(downloadState.action)
             }
         }
     }
 
+    private fun Task.queuedStateFor(action: Task.RestartableAction): DownloadState =
+        queuedState(type = type, hasInfo = info != null, action = action)
+
     private fun Task.fetchInfo() {
-        check(downloadState == Idle)
+        // The user may have cancelled the task since doYourWork() picked it.
+        if (downloadState != Idle) return
         val task = this
         val taskInfo = task.type
         val playlistIndex = if (taskInfo is TypeInfo.Playlist) taskInfo.index else null
@@ -586,7 +602,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             if (isWithinNetworkGracePeriod()) {
                                 waitingForNetwork[id] = FetchInfo
                                 delay(2_000L)
-                                if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+                                // Requeue even if the network is already back. This job has ended, so
+                                // the task would otherwise stay in FetchingInfo and hold its slot.
+                                if (downloadState is FetchingInfo) {
                                     task.downloadState = Idle
                                 }
                                 return@onFailure
@@ -618,9 +636,14 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     private fun Task.download() {
-        check(downloadState == ReadyWithInfo && info != null)
         if (type is TypeInfo.CustomCommand) {
             execute()
+            return
+        }
+        // The user may have cancelled the task since doYourWork() picked it.
+        if (downloadState != ReadyWithInfo) return
+        if (info == null) {
+            downloadState = Idle
             return
         }
         scope
@@ -734,7 +757,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                     else -> {}
                                 }
                                 delay(2_000L)
-                                if (downloadState is Running && !PreferenceUtil.isNetworkAvailableForDownload()) {
+                                // Requeue even if the network is already back. This job has ended, so
+                                // the task would otherwise stay in Running and hold its slot.
+                                if (downloadState is Running) {
                                     downloadState = ReadyWithInfo
                                 }
                                 return@onFailure
@@ -826,11 +851,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 preState.progress?.let { progress ->
                     resumedProgressMap[id] = progress
                 }
-                downloadState =
-                    when (preState.action) {
-                        Download -> ReadyWithInfo
-                        FetchInfo -> Idle
-                    }
+                downloadState = queuedStateFor(preState.action)
                 return true
             }
             else -> {
@@ -872,11 +893,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private fun Task.restartImpl() {
         when (val preState = stateOrNull?.downloadState) {
             is DownloadState.Restartable -> {
-                downloadState =
-                    when (preState.action) {
-                        Download -> ReadyWithInfo
-                        FetchInfo -> Idle
-                    }
+                downloadState = queuedStateFor(preState.action)
             }
             null -> {
                 // Task was removed from the map (e.g. deleted while Retry was tapped).
@@ -897,8 +914,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
      * @see Task.TypeInfo.CustomCommand
      */
     private fun Task.execute() {
-        check(downloadState == Idle)
         check(type is TypeInfo.CustomCommand)
+        // The user may have cancelled the task since doYourWork() picked it.
+        if (downloadState != Idle && downloadState != ReadyWithInfo) return
         val template = type.template
         scope
             .launch {

@@ -417,7 +417,6 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                         val count =
                             FileUtil.run {
                                 clearTempFiles(getExternalTempDir()) +
-                                    clearTempFiles(context.getSdcardTempDir(null)) +
                                     clearTempFiles(context.getInternalTempDir())
                             }
 

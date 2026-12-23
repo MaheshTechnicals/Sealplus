@@ -49,9 +49,12 @@ class MainActivity : AppCompatActivity() {
         }
         enableEdgeToEdge()
 
-        // Handle shared URL from intent on cold launch
-        intent.getSharedURL()?.let { url ->
-            dialogViewModel.setSharedUrl(url)
+        // Handle shared URL from intent on cold launch. A recreated activity still has its old
+        // intent, which must not replace a newer link that is waiting behind the lock screen.
+        if (savedInstanceState == null) {
+            intent.getSharedURL()?.let { url ->
+                dialogViewModel.setSharedUrl(url)
+            }
         }
         
         setContent {
@@ -59,12 +62,9 @@ class MainActivity : AppCompatActivity() {
                 val windowSizeClass = calculateWindowSizeClass(this)
                 var showSplash by remember { mutableStateOf(true) }
                 var showOnboarding by remember { mutableStateOf(!ONBOARDING_COMPLETED.getBoolean()) }
-                var isLocked by remember { mutableStateOf(false) }
-                LaunchedEffect(showOnboarding) {
-                    if (!showOnboarding) {
-                        isLocked = AuthenticationManager.isSecurityEnabled() &&
-                                AuthenticationManager.isAuthenticationNeeded()
-                    }
+                // Read before the first frame, so the app is never shown before the lock screen.
+                var isLocked by remember {
+                    mutableStateOf(!showOnboarding && AuthenticationManager.isAuthenticationNeeded())
                 }
                 
                 SettingsProvider(windowWidthSizeClass = windowSizeClass.widthSizeClass) {
@@ -85,21 +85,23 @@ class MainActivity : AppCompatActivity() {
                                     OnboardingScreen(
                                         onFinish = {
                                             ONBOARDING_COMPLETED.updateBoolean(true)
+                                            isLocked = AuthenticationManager.isAuthenticationNeeded()
                                             showOnboarding = false
+                                        }
+                                    )
+                                }
+                                // The app is not composed while locked. An overlay is not enough:
+                                // dialogs and sheets open above it, and screen readers read under it.
+                                // A shared link stays in dialogViewModel until the home page is shown.
+                                isLocked -> {
+                                    LockScreen(
+                                        onUnlocked = {
+                                            isLocked = false
                                         }
                                     )
                                 }
                                 else -> {
                                     AppEntry(dialogViewModel = dialogViewModel)
-                                    
-                                    // Show lock screen overlay if locked
-                                    if (isLocked) {
-                                        LockScreen(
-                                            onUnlocked = {
-                                                isLocked = false
-                                            }
-                                        )
-                                    }
                                 }
                             }
 
