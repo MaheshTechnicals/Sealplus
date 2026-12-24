@@ -68,10 +68,12 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,6 +120,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
@@ -152,6 +155,7 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Sh
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.Loading
 import com.junkfood.seal.ui.page.settings.command.CommandTemplateDialog
 import com.junkfood.seal.ui.page.settings.format.AudioQuickSettingsDialog
+import com.junkfood.seal.ui.page.settings.format.FormatSortingDialog
 import com.junkfood.seal.ui.page.settings.format.VideoQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.network.CookiesQuickSettingsDialog
 import com.junkfood.seal.ui.theme.SealTheme
@@ -169,13 +173,17 @@ import com.junkfood.seal.util.DownloadType.Playlist
 import com.junkfood.seal.util.DownloadType.Video
 import com.junkfood.seal.util.DownloadType.entries
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.DownloadUtil.toFormatSorter
 import com.junkfood.seal.util.EXTRACT_AUDIO
 import com.junkfood.seal.util.FORMAT_SELECTION
+import com.junkfood.seal.util.FORMAT_SORTING
 import com.junkfood.seal.util.PreferenceStrings
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
+import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.TEMPLATE_ID
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
@@ -242,6 +250,7 @@ fun DownloadDialog(
     preferences: DownloadUtil.DownloadPreferences,
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
     state: DownloadDialogViewModel.SheetState = InputUrl,
+    onNavigateToCookieGeneratorPage: (String) -> Unit = {},
     onActionPost: (Action) -> Unit = {},
 ) {
     var showVideoPresetDialog by remember { mutableStateOf(false) }
@@ -267,6 +276,7 @@ fun DownloadDialog(
                     else -> {}
                 }
             },
+            onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
             onActionPost = onActionPost,
         )
     }
@@ -316,7 +326,7 @@ fun DownloadDialog(
                 AUDIO_QUALITY.updateInt(quality)
                 USE_CUSTOM_AUDIO_PRESET.updateBoolean(customPreset)
                 AUDIO_CONVERSION_FORMAT.updateInt(conversionFmt)
-                AUDIO_CONVERT.updateBoolean(convertAudio)
+                AUDIO_CONVERT.updateBoolean(customPreset && convertAudio)
                 AUDIO_FORMAT.updateInt(preferredFormat)
                 onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
             },
@@ -342,7 +352,10 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
                 }
             }
         }
-    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Icon(
             imageVector = Icons.Outlined.ErrorOutline,
             contentDescription = null,
@@ -359,9 +372,7 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier =
-                Modifier.padding(vertical = 16.dp, horizontal = 20.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                Modifier.padding(vertical = 16.dp, horizontal = 20.dp).fillMaxWidth(),
             maxLines = 20,
             overflow = TextOverflow.Clip,
         )
@@ -394,6 +405,7 @@ private fun DownloadDialogContent(
     preferences: DownloadUtil.DownloadPreferences,
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
     onPresetEdit: (DownloadType?) -> Unit,
+    onNavigateToCookieGeneratorPage: (String) -> Unit,
     onActionPost: (Action) -> Unit,
 ) {
     AnimatedContent(
@@ -416,12 +428,14 @@ private fun DownloadDialogContent(
                         onConfigSave = {
                             Config.updatePreferences(newValue = it, oldValue = config)
                         },
-                        settingChips = {
+                        onPreferencesUpdate = onPreferencesUpdate,
+                        settingChips = { selectedType ->
                             AdditionalSettings(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 isQuickDownload = false,
                                 preference = preferences,
-                                selectedType = config.downloadType,
+                                selectedType = selectedType,
+                                onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
                                 onPreferenceUpdate = {
                                     onPreferencesUpdate(
                                         DownloadUtil.DownloadPreferences.createFromPreferences()
@@ -524,13 +538,17 @@ fun FormatPage(
     BackHandler { scope.launch { sheetState.hide(); onDismissRequest() } }
 
     SealModalBottomSheetM2Variant(sheetState = sheetState, sheetGesturesEnabled = false) {
-        FormatPage(
-            modifier = modifier,
-            videoInfo = state.info,
-            onNavigateBack = {
-                scope.launch { sheetState.hide(); onDismissRequest() }
-            },
-        )
+        // The next link can replace the state while this page is open. Its video starts fresh.
+        key(state) {
+            FormatPage(
+                modifier = modifier,
+                videoInfo = state.info,
+                audioOnly = state.audioOnly,
+                onNavigateBack = {
+                    scope.launch { sheetState.hide(); onDismissRequest() }
+                },
+            )
+        }
     }
 }
 
@@ -566,29 +584,37 @@ private fun ConfigurePage(
     url: String = "",
     config: Config,
     preferences: DownloadUtil.DownloadPreferences,
-    settingChips: @Composable () -> Unit,
+    onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit = {},
+    settingChips: @Composable (DownloadType?) -> Unit,
     onPresetEdit: (DownloadType?) -> Unit = {},
     onConfigSave: (Config) -> Unit,
     onActionPost: (Action) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var selectedType by remember(config) { mutableStateOf(config.downloadType) }
+    var selectedType by
+        remember(config) {
+            // The last type can be Commands although custom commands are turned off now.
+            mutableStateOf(config.downloadType?.let { if (it in config.typeEntries) it else Video })
+        }
     var useFormatSelection by remember(config) { mutableStateOf(config.useFormatSelection) }
+    // A playlist always uses the preset. The choice for other downloads stays as it was.
+    val usePreset = !useFormatSelection || selectedType == Playlist
     val canProceed = selectedType in config.typeEntries
 
     var showTemplateSelectionDialog by remember { mutableStateOf(false) }
     var showTemplateCreatorDialog by remember { mutableStateOf(false) }
     var showTemplateEditorDialog by remember { mutableStateOf(false) }
+    // An edit reaches this list a moment after the dialog has closed.
+    val templateList by PreferenceUtil.templateListStateFlow.collectAsStateWithLifecycle()
     val template by
-        remember(showTemplateCreatorDialog, showTemplateSelectionDialog, showTemplateEditorDialog) {
+        remember(
+            templateList,
+            showTemplateCreatorDialog,
+            showTemplateSelectionDialog,
+            showTemplateEditorDialog,
+        ) {
             mutableStateOf(PreferenceUtil.getTemplate())
         }
-
-    LaunchedEffect(selectedType) {
-        if (selectedType == Playlist) {
-            useFormatSelection = false
-        }
-    }
 
     Column(
         modifier = modifier
@@ -617,17 +643,20 @@ private fun ConfigurePage(
             Preset(
                 modifier = Modifier,
                 preference = preferences,
-                selected = !useFormatSelection,
+                selected = usePreset,
                 downloadType = selectedType,
-                onClick = { useFormatSelection = false },
-                showEditIcon = !useFormatSelection && selectedType != Playlist,
+                onClick = { if (selectedType != Playlist) useFormatSelection = false },
+                showEditIcon = usePreset && selectedType != Playlist,
                 onEdit = { onPresetEdit(selectedType) },
             )
             Custom(
-                selected = useFormatSelection,
+                selected = !usePreset,
                 enabled = selectedType != Playlist,
                 onClick = { useFormatSelection = true },
             )
+            if (usePreset) {
+                FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
+            }
         } else {
             if (showTemplateSelectionDialog) {
                 TemplatePickerDialog { showTemplateSelectionDialog = false }
@@ -665,12 +694,14 @@ private fun ConfigurePage(
         }
         Spacer(Modifier.height(8.dp))
         var expanded by remember { mutableStateOf(false) }
-        ExpandableTitle(expanded = expanded, onClick = { expanded = !expanded }) { settingChips() }
+        ExpandableTitle(expanded = expanded, onClick = { expanded = !expanded }) {
+            settingChips(selectedType)
+        }
         Spacer(Modifier.height(4.dp))
         ActionButtons(
             canProceed = canProceed,
             selectedType = selectedType,
-            useFormatSelection = useFormatSelection,
+            useFormatSelection = !usePreset,
             onCancel = { onActionPost(Action.HideSheet) },
             onDownload = {
                 onConfigSave(
@@ -694,7 +725,12 @@ private fun ConfigurePage(
                     )
                 )
                 if (selectedType == Playlist) {
-                    onActionPost(Action.FetchPlaylist(url = url, preferences = preferences))
+                    onActionPost(
+                        Action.FetchPlaylist(
+                            url = url,
+                            preferences = preferences.copy(extractAudio = false),
+                        )
+                    )
                 } else {
                     onActionPost(
                         Action.FetchFormats(
@@ -733,7 +769,7 @@ fun ConfigurePagePlaylistVariant(
 
     var selectedType by remember(initialDownloadType) { mutableStateOf(initialDownloadType) }
 
-    Column {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Column(modifier = modifier.padding(horizontal = 20.dp)) {
             Header(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -755,10 +791,11 @@ fun ConfigurePagePlaylistVariant(
                 preference = preferences,
                 selected = true,
                 downloadType = selectedType,
-                onClick = { onPresetEdit(selectedType) },
+                onClick = {},
                 showEditIcon = true,
                 onEdit = { onPresetEdit(selectedType) },
             )
+            FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
         }
         var expanded by remember { mutableStateOf(false) }
         ExpandableTitle(expanded = expanded, onClick = { expanded = !expanded }) {
@@ -1294,19 +1331,18 @@ private fun Preset(
     onEdit: () -> Unit,
     onClick: () -> Unit,
 ) {
+    val isSorting = preference.usesFormatSorting
+    val unsorted = preference.copy(formatSorting = false)
     val description =
-        when (downloadType) {
-            Audio -> {
-                PreferenceStrings.getAudioPresetText(preference)
-            }
-
-            Video -> {
-                PreferenceStrings.getVideoPresetText(preference)
-            }
-
-            Playlist -> stringResource(R.string.preset_format_selection_desc)
+        when {
+            isSorting -> stringResource(R.string.format_sorting_decides_quality)
+            downloadType == Audio -> PreferenceStrings.getAudioPresetText(unsorted)
+            downloadType == Video -> PreferenceStrings.getVideoPresetText(unsorted)
+            downloadType == Playlist -> stringResource(R.string.preset_format_selection_desc)
             else -> ""
         }
+    // Sorting replaces every video choice of the preset. For audio, converting still applies.
+    val canEdit = showEditIcon && selected && !(isSorting && downloadType == Video)
 
     SingleChoiceItem(
         modifier = modifier,
@@ -1321,7 +1357,7 @@ private fun Preset(
         },
         selected = selected,
         action = {
-            if (showEditIcon && selected) {
+            if (canEdit) {
                 TextButton(
                     onClick = onEdit,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -1340,7 +1376,7 @@ private fun Preset(
             }
         },
         onClick = {
-            if (showEditIcon && selected) {
+            if (canEdit) {
                 onEdit()
             } else {
                 onClick()
@@ -1371,6 +1407,83 @@ private fun Custom(
         enabled = enabled,
         onClick = onClick,
     )
+}
+
+private val DownloadUtil.DownloadPreferences.usesFormatSorting: Boolean
+    get() = formatSorting && sortingFields.isNotEmpty()
+
+/** Shows the sort fields for yt-dlp's -S option and turns them on or off. Tap it to edit them. */
+@Composable
+private fun FormatSorting(
+    modifier: Modifier = Modifier,
+    preferences: DownloadUtil.DownloadPreferences,
+    onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    val setSorting: (Boolean) -> Unit = {
+        FORMAT_SORTING.updateBoolean(it)
+        onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
+    }
+
+    Surface(
+        onClick = { showDialog = true },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                contentDescription = null,
+                modifier = Modifier.padding(horizontal = 11.dp).size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.format_sorting),
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text =
+                        preferences.sortingFields.ifEmpty {
+                            stringResource(R.string.format_sorting_desc)
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Switch(
+                modifier = Modifier.padding(start = 12.dp),
+                checked = preferences.usesFormatSorting,
+                // Without fields there is nothing to turn on yet.
+                onCheckedChange = {
+                    if (preferences.sortingFields.isEmpty()) showDialog = true else setSorting(it)
+                },
+            )
+        }
+    }
+
+    if (showDialog) {
+        var fields by remember { mutableStateOf(preferences.sortingFields) }
+        FormatSortingDialog(
+            fields = fields,
+            onImport = { fields = preferences.toFormatSorter() },
+            onDismissRequest = { showDialog = false },
+            onConfirm = {
+                val newFields = it.trim()
+                SORTING_FIELDS.updateString(newFields)
+                setSorting(newFields.isNotEmpty())
+            },
+        )
+    }
 }
 
 private enum class ActionButton {

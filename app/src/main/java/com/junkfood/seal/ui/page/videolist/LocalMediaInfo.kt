@@ -2,6 +2,8 @@ package com.junkfood.seal.ui.page.videolist
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.os.Build
+import com.junkfood.seal.App
 import java.io.File
 
 /**
@@ -30,8 +32,9 @@ fun readLocalMediaInfo(path: String): LocalMediaInfo? {
         val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
         val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
         val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        val longSide = maxOf(width ?: 0, height ?: 0)
         // Skip intros and black frames: try a few points in the video and keep the first bright one.
-        val frame = if (width != null) pickRepresentativeFrame(retriever, duration) else null
+        val frame = if (width != null) pickRepresentativeFrame(retriever, duration, longSide) else null
         LocalMediaInfo(
             sizeBytes = file.length(),
             width = width,
@@ -47,13 +50,27 @@ fun readLocalMediaInfo(path: String): LocalMediaInfo? {
     }
 }
 
+/** Longest side of a frame. Enough for the details screen; a full 8K frame is too big to draw. */
+private const val MAX_FRAME_SIDE = 1280
+
 /** Frame from ~10%, 25%, 50%, 75% of the video that is not almost black. */
-private fun pickRepresentativeFrame(retriever: MediaMetadataRetriever, durationMs: Long?): Bitmap? {
+private fun pickRepresentativeFrame(
+    retriever: MediaMetadataRetriever,
+    durationMs: Long?,
+    longSide: Int,
+): Bitmap? {
     val total = durationMs?.takeIf { it > 0 } ?: 10_000L
     var fallback: Bitmap? = null
     for (fraction in listOf(0.10, 0.25, 0.50, 0.75)) {
-        val frame = retriever.getFrameAtTime((total * fraction * 1000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            ?: continue
+        val timeUs = (total * fraction * 1000).toLong()
+        val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        val frame =
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && longSide > MAX_FRAME_SIDE) {
+                // Keeps the aspect ratio and fits the frame into this square.
+                retriever.getScaledFrameAtTime(timeUs, option, MAX_FRAME_SIDE, MAX_FRAME_SIDE)
+            } else {
+                retriever.getFrameAtTime(timeUs, option)
+            }) ?: continue
         if (fallback == null) fallback = frame
         if (averageBrightness(frame) > 24) return frame
     }
@@ -90,12 +107,15 @@ fun formatDurationMs(ms: Long): String {
 }
 
 /**
- * Writes a first-frame JPEG for a downloaded video into [cacheDir] and returns its `file://` URI,
- * or null when the file has no video frame. Used as the history thumbnail for direct downloads.
+ * Writes a first-frame JPEG for a downloaded video and returns its `file://` URI, or null when the
+ * file has no video frame. Used as the history thumbnail for direct downloads.
+ *
+ * It is stored in the app's files folder, not in the cache: "Clear temporary files" and Android
+ * itself empty the cache, while the history keeps pointing to the image.
  */
-fun saveLocalThumbnail(cacheDir: File, videoPath: String): String? {
+fun saveLocalThumbnail(videoPath: String): String? {
     val frame = readLocalMediaInfo(videoPath)?.frame ?: return null
-    val dir = File(cacheDir, "thumbnails").apply { mkdirs() }
+    val dir = File(App.context.filesDir, "thumbnails").apply { mkdirs() }
     val out = File(dir, "${videoPath.hashCode().toUInt()}.jpg")
     return try {
         out.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 85, it) }

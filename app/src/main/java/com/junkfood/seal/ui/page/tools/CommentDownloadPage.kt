@@ -18,24 +18,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -127,11 +124,12 @@ fun CommentDownloadPage(
 
     Scaffold(
         containerColor = palette.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = toolContentInsets,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
                         .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -156,170 +154,157 @@ fun CommentDownloadPage(
             }
         },
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
-
-            CommentUrlInputCard(
-                palette = palette,
-                url = state.url,
-                isLoading = state.isLoading,
-                fetchLimit = state.fetchLimit,
-                sortByTop = state.sortByTop,
-                onUrlChange = viewModel::updateUrl,
-                onPaste = {
-                    clipboardManager.getText()?.let {
-                        viewModel.updateUrl(it.toString().trim())
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                },
-                onFetchLimitSelected = viewModel::updateFetchLimit,
-                onSortChanged = viewModel::updateSortByTop,
-                onFetch = { viewModel.fetchComments() },
-            )
-
-            state.errorMessage?.let { error ->
-                Spacer(Modifier.height(8.dp))
-                CommentErrorCard(palette = palette, message = error)
-            }
-
-            AnimatedVisibility(
-                visible = state.hasResult,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Spacer(Modifier.height(12.dp))
-                    CommentResultCard(
+                    CommentUrlInputCard(
                         palette = palette,
-                        title = state.videoTitle.orEmpty(),
-                        uploader = state.uploader.orEmpty(),
-                        thumbnailUrl = state.thumbnailUrl,
-                        topLevelCount = state.topLevelCount,
-                        replyCount = state.replyCount,
-                        showRepliesOnly = state.showRepliesOnly,
-                        onToggleRepliesOnly = viewModel::toggleShowRepliesOnly,
-                        comments = state.filteredComments,
-                        isSaved = state.isSaved,
-                        onDismiss = { viewModel.clearResult() },
+                        url = state.url,
+                        isLoading = state.isLoading,
+                        fetchLimit = state.fetchLimit,
+                        sortByTop = state.sortByTop,
+                        onUrlChange = viewModel::updateUrl,
+                        onPaste = {
+                            clipboardManager.getText()?.let {
+                                viewModel.updateUrl(it.toString().trim())
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        },
+                        onCancel = viewModel::cancelFetch,
+                        onFetchLimitSelected = viewModel::updateFetchLimit,
+                        onSortChanged = viewModel::updateSortByTop,
+                        onFetch = { viewModel.fetchComments() },
                     )
-                }
-            }
 
-            Spacer(Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Outlined.Chat,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = palette.primary,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.saved_comment_sets),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.textPrimary,
-                )
-                if (savedCommentSets.isNotEmpty()) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(palette.chipSelectedBg)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = savedCommentSets.size.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.primary,
-                        )
+                    state.errorMessage?.let { error ->
+                        Spacer(Modifier.height(8.dp))
+                        CommentErrorCard(palette = palette, message = error)
                     }
-                }
 
-                Spacer(Modifier.weight(1f))
-
-                if (isSelectionMode) {
-                    if (selectedIds.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showBulkDeleteDialog = true },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Delete,
-                                contentDescription = stringResource(R.string.delete_selected),
-                                tint = palette.error,
-                                modifier = Modifier.size(18.dp),
+                    AnimatedVisibility(
+                        visible = state.hasResult,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(12.dp))
+                            CommentResultCard(
+                                palette = palette,
+                                title = state.videoTitle.orEmpty(),
+                                uploader = state.uploader.orEmpty(),
+                                thumbnailUrl = state.thumbnailUrl,
+                                topLevelCount = state.topLevelCount,
+                                replyCount = state.replyCount,
+                                showRepliesOnly = state.showRepliesOnly,
+                                onToggleRepliesOnly = viewModel::toggleShowRepliesOnly,
+                                comments = state.filteredComments,
+                                isSaved = state.isSaved,
+                                onDismiss = { viewModel.clearResult() },
                             )
                         }
                     }
-                    Text(
-                        text = stringResource(R.string.cancel),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = palette.primary,
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                onClick = {
-                                    isSelectionMode = false
-                                    selectedIds.clear()
-                                },
-                            )
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
-                }
-            }
 
-            Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(20.dp))
 
-            if (savedCommentSets.isEmpty()) {
-                EmptySavedCommentsState(palette = palette)
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 4000.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    userScrollEnabled = false,
-                ) {
-                    items(savedCommentSets, key = { it.id }) { commentSet ->
-                        SavedCommentSetCard(
-                            palette = palette,
-                            commentSet = commentSet,
-                            isSelectionMode = isSelectionMode,
-                            isSelected = selectedIds.contains(commentSet.id),
-                            onClick = {
-                                if (isSelectionMode) {
-                                    if (selectedIds.contains(commentSet.id)) selectedIds.remove(commentSet.id)
-                                    else selectedIds.add(commentSet.id)
-                                } else {
-                                    onNavigateToDetail(commentSet.id)
-                                }
-                            },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (!isSelectionMode) isSelectionMode = true
-                                if (!selectedIds.contains(commentSet.id)) selectedIds.add(commentSet.id)
-                            },
-                            onDeleteRequest = { pendingDeleteId = commentSet.id },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Chat,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = palette.primary,
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.saved_comment_sets),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary,
+                        )
+                        if (savedCommentSets.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(palette.chipSelectedBg)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = savedCommentSets.size.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.primary,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        if (isSelectionMode) {
+                            if (selectedIds.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { showBulkDeleteDialog = true },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = stringResource(R.string.delete_selected),
+                                        tint = palette.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = palette.primary,
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        onClick = {
+                                            isSelectionMode = false
+                                            selectedIds.clear()
+                                        },
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            if (savedCommentSets.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { EmptySavedCommentsState(palette = palette) }
+            } else {
+                items(savedCommentSets, key = { it.id }) { commentSet ->
+                    SavedCommentSetCard(
+                        palette = palette,
+                        commentSet = commentSet,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = selectedIds.contains(commentSet.id),
+                        onClick = {
+                            if (isSelectionMode) {
+                                if (selectedIds.contains(commentSet.id)) selectedIds.remove(commentSet.id)
+                                else selectedIds.add(commentSet.id)
+                            } else {
+                                onNavigateToDetail(commentSet.id)
+                            }
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (!isSelectionMode) isSelectionMode = true
+                            if (!selectedIds.contains(commentSet.id)) selectedIds.add(commentSet.id)
+                        },
+                        onDeleteRequest = { pendingDeleteId = commentSet.id },
+                    )
+                }
+            }
         }
     }
 
@@ -369,6 +354,7 @@ private fun CommentUrlInputCard(
     sortByTop: Boolean,
     onUrlChange: (String) -> Unit,
     onPaste: () -> Unit,
+    onCancel: () -> Unit,
     onFetchLimitSelected: (CommentFetchLimit) -> Unit,
     onSortChanged: (Boolean) -> Unit,
     onFetch: () -> Unit,
@@ -463,7 +449,8 @@ private fun CommentUrlInputCard(
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Text(
-                                text = if (limit == CommentFetchLimit.ALL) "All" else limit.count.toString(),
+                                text = if (limit == CommentFetchLimit.ALL) stringResource(R.string.all)
+                                else limit.count.toString(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (selected) palette.primary else palette.textSecondary,
                             )
@@ -509,22 +496,26 @@ private fun CommentUrlInputCard(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = onPaste,
+                    // The place of Paste, so that a long fetch can be stopped.
+                    onClick = if (isLoading) onCancel else onPaste,
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceVariant),
                 ) {
                     Icon(
-                        Icons.Outlined.ContentPaste,
+                        if (isLoading) Icons.Filled.Close else Icons.Outlined.ContentPaste,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = palette.textPrimary,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        stringResource(R.string.paste),
+                        stringResource(if (isLoading) R.string.cancel else R.string.paste),
                         color = palette.textPrimary,
                         style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Button(
@@ -632,7 +623,7 @@ private fun CommentResultCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = title.ifBlank { "Untitled video" },
+                        text = title.ifBlank { stringResource(R.string.untitled_video) },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = palette.textPrimary,
                         maxLines = 2,
@@ -673,7 +664,7 @@ private fun CommentResultCard(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Saved",
+                            text = stringResource(R.string.saved),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.success,
                         )
@@ -726,7 +717,10 @@ private fun CommentResultCard(
                     }
                     if (comments.size > COMMENT_PREVIEW_LIMIT) {
                         Text(
-                            text = "+ ${comments.size - COMMENT_PREVIEW_LIMIT} more comments (view full list after saving)",
+                            text = stringResource(
+                                R.string.more_comments_export_hint,
+                                comments.size - COMMENT_PREVIEW_LIMIT,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textSecondary,
                             modifier = Modifier.padding(top = 4.dp),
@@ -777,7 +771,7 @@ private fun CommentRow(palette: ToolPalette, comment: com.junkfood.seal.util.Com
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = comment.author.take(1).uppercase().ifBlank { "?" },
+                text = comment.author.removePrefix("@").take(1).uppercase().ifBlank { "?" },
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = palette.primary,
             )

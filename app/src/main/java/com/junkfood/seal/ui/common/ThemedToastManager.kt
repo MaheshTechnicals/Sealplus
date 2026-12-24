@@ -18,41 +18,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.junkfood.seal.App
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Centralized themed toast manager for Seal Plus.
  *
- * When a [ThemedToastHost] composable is active in the composition tree,
- * toasts are rendered with the custom themed UI. When no host is active
- * (e.g. from a background service or BroadcastReceiver), falls back to
- * a standard Android Toast so the message is never silently lost.
+ * When a [ThemedToastHost] is on the screen, toasts are rendered with the custom
+ * themed UI. When there is none (e.g. from a background service or BroadcastReceiver),
+ * or a dialog or sheet covers it, falls back to a standard Android Toast so the
+ * message is never silently lost.
  */
 object ThemedToastManager {
 
     private val _toastFlow = MutableSharedFlow<String>(extraBufferCapacity = 5)
     val toastFlow = _toastFlow.asSharedFlow()
 
-    /** Number of active [ThemedToastHost] composables currently collecting. */
-    private val activeHostCount = AtomicInteger(0)
-
-    fun registerHost() { activeHostCount.incrementAndGet() }
-    fun unregisterHost() { activeHostCount.decrementAndGet() }
-
     fun showToast(message: String) {
-        if (activeHostCount.get() > 0) {
+        // Each ThemedToastHost collects the flow only while its activity is resumed.
+        if (_toastFlow.subscriptionCount.value > 0) {
             _toastFlow.tryEmit(message)
         } else {
-            // Fallback: show native Toast on the main thread
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(App.context, message, Toast.LENGTH_SHORT).show()
-            }
+            showNativeToast(message)
+        }
+    }
+
+    internal fun showNativeToast(message: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(App.context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -64,6 +67,9 @@ object ThemedToastManager {
 private const val TOAST_DISPLAY_DURATION = 2500L
 private const val TOAST_ANIMATION_DURATION = 300
 
+/** Longer than a menu needs to close, so messages from menu items still use the themed toast. */
+private const val WINDOW_FOCUS_TIMEOUT = 300L
+
 /**
  * Composable host that displays themed custom toasts.
  * Place this at the root of your composition tree (inside your theme).
@@ -73,25 +79,31 @@ fun ThemedToastHost(modifier: Modifier = Modifier) {
     var currentMessage by remember { mutableStateOf<String?>(null) }
     var isVisible by remember { mutableStateOf(false) }
 
-    // Register this host so ThemedToastManager knows a UI collector is active
-    DisposableEffect(Unit) {
-        ThemedToastManager.registerHost()
-        onDispose { ThemedToastManager.unregisterHost() }
-    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val windowInfo = LocalWindowInfo.current
 
-    LaunchedEffect(Unit) {
-        ThemedToastManager.toastFlow.collect { message ->
-            // If a toast is already showing, hide it first
-            if (isVisible) {
+    LaunchedEffect(lifecycleOwner, windowInfo) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Leaving the screen stops the block below at any point, also while a toast is shown.
+            isVisible = false
+            ThemedToastManager.toastFlow.collect { message ->
+                // Dialogs and sheets are windows above this one. While one is open it has the
+                // focus and hides everything drawn here.
+                val hasFocus =
+                    withTimeoutOrNull(WINDOW_FOCUS_TIMEOUT) {
+                        snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                    } ?: false
+                if (!hasFocus) {
+                    ThemedToastManager.showNativeToast(message)
+                    return@collect
+                }
+                currentMessage = message
+                isVisible = true
+                delay(TOAST_DISPLAY_DURATION)
                 isVisible = false
                 delay(TOAST_ANIMATION_DURATION.toLong())
+                currentMessage = null
             }
-            currentMessage = message
-            isVisible = true
-            delay(TOAST_DISPLAY_DURATION)
-            isVisible = false
-            delay(TOAST_ANIMATION_DURATION.toLong())
-            currentMessage = null
         }
     }
 

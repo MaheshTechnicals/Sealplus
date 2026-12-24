@@ -8,15 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,15 +60,22 @@ import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.SavedCommentSet
 import com.junkfood.seal.ui.common.AsyncImageImpl
+import com.junkfood.seal.ui.common.rememberStoragePermissionRequester
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.util.Comment
 import com.junkfood.seal.util.CommentExportUtil
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.makeToast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Caps the number of comments rendered on this page to keep large (2-3k+) comment sets smooth. */
 private const val COMMENT_DETAIL_PREVIEW_LIMIT = 10
+
+/** Android refuses clipboard text of about 1 MB, and each character takes two bytes there. */
+private const val MAX_COPY_LENGTH = 200_000
 
 @Composable
 fun CommentDetailPage(
@@ -76,23 +85,45 @@ fun CommentDetailPage(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val palette = rememberToolPalette()
+    val scope = rememberCoroutineScope()
+    val requestStoragePermission = rememberStoragePermissionRequester()
 
     var commentSet by remember { mutableStateOf<SavedCommentSet?>(null) }
+    // SavedCommentSet.comments decodes the whole JSON on every call, so the result is kept here.
+    var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var isExporting by remember { mutableStateOf(false) }
 
     LaunchedEffect(commentSetId) {
         isLoading = true
-        commentSet = DatabaseUtil.getSavedCommentSetById(commentSetId)
+        val loaded = DatabaseUtil.getSavedCommentSetById(commentSetId)
+        comments = withContext(Dispatchers.Default) { loaded?.comments.orEmpty() }
+        commentSet = loaded
         isLoading = false
+    }
+
+    fun export(saved: SavedCommentSet, write: (SavedCommentSet) -> Result<String>) {
+        if (isExporting) return
+        requestStoragePermission {
+            isExporting = true
+            scope.launch {
+                withContext(Dispatchers.IO) { write(saved) }
+                    .onSuccess { path -> shareExportedFile(context, path) }
+                    .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
+                isExporting = false
+            }
+        }
     }
 
     Scaffold(
         containerColor = palette.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = toolContentInsets,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BackButton(onNavigateBack)
@@ -190,11 +221,21 @@ fun CommentDetailPage(
                 )
                 IconButton(
                     onClick = {
-                        val allText = current.comments.joinToString("\n\n") { c ->
-                            "${c.author}${if (c.isReply) " (reply)" else ""}: ${c.text}"
+                        scope.launch {
+                            val allText = withContext(Dispatchers.Default) {
+                                comments.joinToString("\n\n") { c ->
+                                    "${c.author}${if (c.isReply) " (reply)" else ""}: ${c.text}"
+                                }
+                            }
+                            val isCopied = allText.length <= MAX_COPY_LENGTH &&
+                                runCatching {
+                                    clipboardManager.setText(AnnotatedString(allText))
+                                }.isSuccess
+                            context.makeToast(
+                                if (isCopied) R.string.comments_copied
+                                else R.string.comments_too_long_to_copy
+                            )
                         }
-                        clipboardManager.setText(AnnotatedString(allText))
-                        context.makeToast("Comments copied to clipboard")
                     },
                     modifier = Modifier.size(32.dp),
                 ) {
@@ -208,7 +249,7 @@ fun CommentDetailPage(
             }
 
             Spacer(Modifier.height(10.dp))
-            if (current.comments.isEmpty()) {
+            if (comments.isEmpty()) {
                 Text(
                     text = stringResource(R.string.no_comments_available),
                     style = MaterialTheme.typography.bodyMedium,
@@ -216,11 +257,11 @@ fun CommentDetailPage(
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    current.comments.take(COMMENT_DETAIL_PREVIEW_LIMIT).forEach { comment ->
+                    comments.take(COMMENT_DETAIL_PREVIEW_LIMIT).forEach { comment ->
                         FullCommentRow(palette = palette, comment = comment)
                     }
                 }
-                val remaining = current.comments.size - COMMENT_DETAIL_PREVIEW_LIMIT
+                val remaining = comments.size - COMMENT_DETAIL_PREVIEW_LIMIT
                 if (remaining > 0) {
                     Spacer(Modifier.height(14.dp))
                     Text(
@@ -235,21 +276,9 @@ fun CommentDetailPage(
             Spacer(Modifier.height(20.dp))
             ExportSection(
                 palette = palette,
-                onExportTxt = {
-                    CommentExportUtil.exportAsTxt(current)
-                        .onSuccess { path -> shareExportedFile(context, path) }
-                        .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
-                },
-                onExportCsv = {
-                    CommentExportUtil.exportAsCsv(current)
-                        .onSuccess { path -> shareExportedFile(context, path) }
-                        .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
-                },
-                onExportJson = {
-                    CommentExportUtil.exportAsJson(current)
-                        .onSuccess { path -> shareExportedFile(context, path) }
-                        .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
-                },
+                onExportTxt = { export(current, CommentExportUtil::exportAsTxt) },
+                onExportCsv = { export(current, CommentExportUtil::exportAsCsv) },
+                onExportJson = { export(current, CommentExportUtil::exportAsJson) },
             )
 
             Spacer(Modifier.height(24.dp))
@@ -279,7 +308,7 @@ private fun FullCommentRow(palette: ToolPalette, comment: Comment) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = comment.author.take(1).uppercase().ifBlank { "?" },
+                text = comment.author.removePrefix("@").take(1).uppercase().ifBlank { "?" },
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = palette.primary,
             )
@@ -355,7 +384,7 @@ private fun ExportSection(
 ) {
     Column {
         Text(
-            text = "Export",
+            text = stringResource(R.string.export_backup),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = palette.textPrimary,
         )
@@ -367,7 +396,7 @@ private fun ExportSection(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = onExportTxt,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
             ) {
@@ -380,7 +409,7 @@ private fun ExportSection(
             }
             OutlinedButton(
                 onClick = onExportCsv,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
             ) {
@@ -393,7 +422,7 @@ private fun ExportSection(
             }
             Button(
                 onClick = onExportJson,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
             ) {

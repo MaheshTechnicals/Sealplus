@@ -141,7 +141,7 @@ fun HiddenContentPage(
                             thumbnailUrl = info.thumbnailUrl,
                             videoPath = info.videoPath,
                             videoUrl = info.videoUrl,
-                            videoFileSize = fileSizeMap.getOrElse(info.id) { 0L },
+                            videoFileSize = fileSizeMap[info.id],
                             onClick = {
                                 FileUtil.openFile(path = info.videoPath) {
                                     App.applicationScope.launch(Dispatchers.Main) {

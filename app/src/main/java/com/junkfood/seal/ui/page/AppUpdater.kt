@@ -21,6 +21,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.makeToast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -46,17 +47,19 @@ fun AppUpdater() {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { result ->
             if (result) {
                 UpdateUtil.installLatestApk()
+            } else if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    !context.packageManager.canRequestPackageInstalls()
+            ) {
+                settings.launch(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    )
+                )
             } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    if (!context.packageManager.canRequestPackageInstalls())
-                        settings.launch(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:${context.packageName}"),
-                            )
-                        )
-                    else UpdateUtil.installLatestApk()
-                }
+                // Android 7 has no per-app switch: the installer itself asks the user.
+                UpdateUtil.installLatestApk()
             }
         }
 
@@ -98,6 +101,8 @@ fun AppUpdater() {
                                 }
                             }
                             .onFailure {
+                                // The user closed the dialog.
+                                if (it is CancellationException) throw it
                                 it.printStackTrace()
                                 currentDownloadStatus = UpdateUtil.DownloadStatus.NotYet
                                 App.applicationScope.launch(Dispatchers.Main) {

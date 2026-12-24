@@ -2,7 +2,6 @@ package com.junkfood.seal.util
 
 import androidx.annotation.CheckResult
 import com.junkfood.seal.database.objects.SavedCommentSet
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,13 +20,13 @@ object CommentExportUtil {
         encodeDefaults = true
     }
 
-    private fun safeFileName(title: String): String =
-        title.ifBlank { "comments" }.replace(Regex("""[<>:"/\\|?*]"""), "_").take(100)
+    private fun fileName(commentSet: SavedCommentSet): String =
+        "${FileUtil.safeFileName(commentSet.videoTitle)} - Comments"
 
     @CheckResult
     fun exportAsTxt(commentSet: SavedCommentSet): Result<String> = runCatching {
         val docsDir = FileUtil.getDocsDirectory()
-        val file = File(docsDir, "${safeFileName(commentSet.videoTitle)} - Comments.txt")
+        val file = nextFreeFile(docsDir, fileName(commentSet), "txt")
         val content = buildString {
             appendLine("═══════════════════════════════════════")
             appendLine("  VIDEO COMMENTS")
@@ -60,7 +59,7 @@ object CommentExportUtil {
     @CheckResult
     fun exportAsJson(commentSet: SavedCommentSet): Result<String> = runCatching {
         val docsDir = FileUtil.getDocsDirectory()
-        val file = File(docsDir, "${safeFileName(commentSet.videoTitle)} - Comments.json")
+        val file = nextFreeFile(docsDir, fileName(commentSet), "json")
         val exportModel = CommentSetJsonExport(
             videoTitle = commentSet.videoTitle,
             uploader = commentSet.uploader,
@@ -77,7 +76,7 @@ object CommentExportUtil {
     @CheckResult
     fun exportAsCsv(commentSet: SavedCommentSet): Result<String> = runCatching {
         val docsDir = FileUtil.getDocsDirectory()
-        val file = File(docsDir, "${safeFileName(commentSet.videoTitle)} - Comments.csv")
+        val file = nextFreeFile(docsDir, fileName(commentSet), "csv")
         val content = buildString {
             appendLine("author,is_reply,likes,timestamp,text")
             commentSet.comments.forEach { comment ->

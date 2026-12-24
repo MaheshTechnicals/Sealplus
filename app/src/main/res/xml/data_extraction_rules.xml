@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12 and newer read this file and ignore backup_rules.xml.
+    mmkv/ holds the App Lock PIN hash, app_webview/ the logins of the in-app browser.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="mmkv/" />
+        <exclude domain="root" path="app_webview/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="mmkv/" />
+        <exclude domain="root" path="app_webview/" />
+    </device-transfer>
+</data-extraction-rules>

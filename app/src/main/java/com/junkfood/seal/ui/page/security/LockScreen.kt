@@ -6,7 +6,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
@@ -23,14 +25,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.AuthenticationManager
 import com.junkfood.seal.util.makeToast
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun LockScreen(
@@ -38,14 +39,10 @@ fun LockScreen(
     modifier: Modifier = Modifier,
     useBiometric: Boolean = AuthenticationManager.useBiometric()
 ) {
-    var pin by remember { mutableStateOf("") }
-    var isError by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
-    var attempts by remember { mutableIntStateOf(0) }
-    var isLockedOut by remember { mutableStateOf(false) }
-    var lockoutSecondsLeft by remember { mutableIntStateOf(0) }
-    val maxAttempts = 5
-    val scope = rememberCoroutineScope()
+    val pinState = rememberPinEntryState {
+        AuthenticationManager.updateLastAuthTime()
+        onUnlocked()
+    }
     val context = LocalContext.current
     
     // Show biometric prompt on first composition if available
@@ -78,181 +75,137 @@ fun LockScreen(
         }
     }
     
-    // Handle PIN verification
-    LaunchedEffect(pin) {
-        if (pin.length == 4) {
-            delay(100) // Small delay for better UX
-            if (AuthenticationManager.verifyPin(pin)) {
-                AuthenticationManager.updateLastAuthTime()
-                onUnlocked()
-            } else {
-                isError = true
-                attempts++
-
-                if (attempts >= maxAttempts) {
-                    // Real lockout: disable pad for 30 seconds
-                    val lockoutSeconds = 30
-                    isLockedOut = true
-                    lockoutSecondsLeft = lockoutSeconds
-                    errorMessage = context.getString(R.string.too_many_attempts)
-                    pin = ""
-                    isError = false
-                    scope.launch {
-                        for (remaining in lockoutSeconds - 1 downTo 0) {
-                            delay(1000)
-                            lockoutSecondsLeft = remaining
-                        }
-                        isLockedOut = false
-                        attempts = 0
-                        lockoutSecondsLeft = 0
-                        errorMessage = ""
-                    }
-                    return@LaunchedEffect
-                } else {
-                    errorMessage = context.getString(
-                        R.string.incorrect_pin_attempts,
-                        maxAttempts - attempts
-                    )
-                }
-
-                // Clear PIN after error
-                delay(500)
-                pin = ""
-                delay(1500)
-                isError = false
-            }
-        }
-    }
-    
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             // The drawer shows this on top of other content, which must not receive touches.
             .pointerInput(Unit) {}
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Spacer(modifier = Modifier.height(48.dp))
-            
-            // App Icon and Title
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    modifier = Modifier.size(72.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                Text(
-                    text = stringResource(R.string.seal_plus),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Text(
-                    text = stringResource(R.string.enter_pin_to_unlock),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                
-                Spacer(modifier = Modifier.height(32.dp))
-                
-                // PIN Dots
-                PinDots(
-                    pinLength = pin.length,
-                    isError = isError,
-                    maxLength = 4
-                )
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // Error Message (wrong PIN attempts)
-                AnimatedVisibility(
-                    visible = isError && errorMessage.isNotEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Text(
-                        text = errorMessage,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
+        val numberPad: @Composable (Dp) -> Unit = { buttonSize ->
+            NumberPad(
+                onNumberClick = pinState::onDigit,
+                onBackspaceClick = pinState::onBackspace,
+                onBiometricClick = if (useBiometric &&
+                    AuthenticationManager.isBiometricAvailable(context) &&
+                    context is FragmentActivity) {
+                    {
+                        AuthenticationManager.showBiometricPrompt(
+                            activity = context,
+                            title = context.getString(R.string.unlock_seal_plus),
+                            subtitle = context.getString(R.string.biometric_prompt_subtitle),
+                            allowDeviceCredential = false,
+                            onSuccess = {
+                                AuthenticationManager.updateLastAuthTime()
+                                onUnlocked()
+                            },
+                            onError = { error ->
+                                context.makeToast(error)
+                            },
+                            onFailed = {
+                                context.makeToast(context.getString(R.string.authentication_failed))
+                            }
+                        )
+                    }
+                } else null,
+                isEnabled = pinState.isEnabled,
+                buttonSize = buttonSize
+            )
+        }
 
-                // Lockout countdown message
-                AnimatedVisibility(
-                    visible = isLockedOut,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Text(
-                        text = if (lockoutSecondsLeft > 0)
-                            context.getString(R.string.too_many_attempts) + "\n" +
-                                context.getString(R.string.lockout_countdown, lockoutSecondsLeft)
-                        else errorMessage,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-            }
-            
-            // Number Pad
-            Column(
-                modifier = Modifier.padding(bottom = 32.dp)
+        if (maxWidth >= 480.dp && maxWidth > maxHeight && maxHeight < 600.dp) {
+            // Phone in landscape: header and pad do not fit below each other.
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                NumberPad(
-                    onNumberClick = { number ->
-                        if (pin.length < 4 && !isLockedOut) {
-                            pin += number
-                        }
-                    },
-                    onBackspaceClick = {
-                        if (pin.isNotEmpty() && !isLockedOut) {
-                            pin = pin.dropLast(1)
-                        }
-                    },
-                    onBiometricClick = if (useBiometric &&
-                        AuthenticationManager.isBiometricAvailable(context) &&
-                        context is FragmentActivity) {
-                        {
-                            AuthenticationManager.showBiometricPrompt(
-                                activity = context,
-                                title = context.getString(R.string.unlock_seal_plus),
-                                subtitle = context.getString(R.string.biometric_prompt_subtitle),
-                                allowDeviceCredential = false,
-                                onSuccess = {
-                                    AuthenticationManager.updateLastAuthTime()
-                                    onUnlocked()
-                                },
-                                onError = { error ->
-                                    context.makeToast(error)
-                                },
-                                onFailed = {
-                                    context.makeToast(context.getString(R.string.authentication_failed))
-                                }
-                            )
-                        }
-                    } else null,
-                    isEnabled = !isError && !isLockedOut
-                )
+                LockScreenHeader(state = pinState, modifier = Modifier.weight(1f))
+                Box(modifier = Modifier.weight(1f)) { numberPad(56.dp) }
             }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 32.dp, vertical = 64.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                LockScreenHeader(
+                    state = pinState,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 32.dp)
+                )
+                numberPad(72.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockScreenHeader(state: PinEntryState, modifier: Modifier = Modifier) {
+    // App Icon and Title
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+    ) {
+        Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = null,
+            modifier = Modifier.size(72.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            text = stringResource(R.string.seal_plus),
+            style = MaterialTheme.typography.headlineLarge,
+            // Nothing sets a default text colour here, and black is invisible on a dark theme.
+            color = MaterialTheme.colorScheme.onBackground,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = stringResource(R.string.enter_pin_to_unlock),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // PIN Dots
+        PinDots(
+            pinLength = state.pin.length,
+            isError = state.isError,
+            maxLength = 4
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Wrong PIN message, or the countdown of a lockout
+        AnimatedVisibility(
+            visible = state.isLockedOut || state.errorMessage.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Text(
+                text = if (state.isLockedOut)
+                    stringResource(R.string.too_many_attempts) + "\n" +
+                        stringResource(R.string.lockout_countdown, state.lockoutSecondsLeft)
+                else state.errorMessage,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
     }
 }
@@ -331,6 +284,7 @@ private fun NumberPad(
     onBackspaceClick: () -> Unit,
     onBiometricClick: (() -> Unit)?,
     isEnabled: Boolean,
+    buttonSize: Dp,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -351,7 +305,8 @@ private fun NumberPad(
                     NumberButton(
                         text = number,
                         onClick = { onNumberClick(number) },
-                        enabled = isEnabled
+                        enabled = isEnabled,
+                        size = buttonSize
                     )
                 }
             }
@@ -366,7 +321,7 @@ private fun NumberPad(
             if (onBiometricClick != null) {
                 IconButton(
                     onClick = onBiometricClick,
-                    modifier = Modifier.size(72.dp),
+                    modifier = Modifier.size(buttonSize),
                     enabled = isEnabled
                 ) {
                     Icon(
@@ -377,20 +332,21 @@ private fun NumberPad(
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.size(72.dp))
+                Spacer(modifier = Modifier.size(buttonSize))
             }
             
             // 0
             NumberButton(
                 text = "0",
                 onClick = { onNumberClick("0") },
-                enabled = isEnabled
+                enabled = isEnabled,
+                size = buttonSize
             )
             
             // Backspace
             IconButton(
                 onClick = onBackspaceClick,
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(buttonSize),
                 enabled = isEnabled
             ) {
                 Icon(
@@ -409,6 +365,7 @@ private fun NumberButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean,
+    size: Dp,
     modifier: Modifier = Modifier
 ) {
     var isPressed by remember { mutableStateOf(false) }
@@ -425,7 +382,7 @@ private fun NumberButton(
     Surface(
         onClick = onClick,
         modifier = modifier
-            .size(72.dp)
+            .size(size)
             .scale(scale),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant,

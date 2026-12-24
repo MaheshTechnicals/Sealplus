@@ -214,7 +214,6 @@ fun DownloadPageV2(
 ) {
     val view = LocalView.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val activity = context as? Activity
@@ -260,16 +259,7 @@ fun DownloadPageV2(
             UiAction.Cancel -> downloader.cancel(task)
             UiAction.Retry -> downloader.restart(task)
             UiAction.Delete -> {
-                scope.launch(Dispatchers.IO) {
-                    val state = downloader.getTaskStateMap()[task]
-                    val baseName =
-                        state?.videoInfo?.title
-                            ?.ifBlank { state.viewState.title.ifBlank { task.url } }
-                            ?: state?.viewState?.title
-                            ?: task.url
-                    FileUtil.deleteTempFilesForTask(baseName, state?.videoInfo?.id)
-                    downloader.remove(task)
-                }
+                downloader.remove(task)
             }
             UiAction.Resume -> downloader.resume(task)
             is UiAction.CopyErrorReport -> {

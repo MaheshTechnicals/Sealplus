@@ -1,13 +1,11 @@
 package com.junkfood.seal.ui.page.settings.command
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -158,8 +156,8 @@ fun OptionChipsDialog(onDismissRequest: () -> Unit = {}) {
     var text by remember { mutableStateOf("") }
     val addShortCuts = {
         scope.launch {
-            text.removeSuffix(" ").run {
-                if (shortcuts.find { it.option == this } == null)
+            text.trim().run {
+                if (isNotEmpty() && shortcuts.find { it.option == this } == null)
                     DatabaseUtil.insertShortcut(OptionShortcut(option = this))
                 text = ""
             }
@@ -176,20 +174,19 @@ fun OptionChipsDialog(onDismissRequest: () -> Unit = {}) {
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(bottom = 12.dp).padding(horizontal = 24.dp),
                 )
-                Column(
+                FlowRow(
                     modifier =
                         Modifier.padding(horizontal = 16.dp)
-                            .requiredHeight(400.dp)
-                            .horizontalScroll(rememberScrollState())
+                            // Leaves room for the text field below when the screen is low.
+                            .weight(1f, fill = false)
+                            .heightIn(max = 400.dp)
                             .verticalScroll(rememberScrollState())
                 ) {
-                    Row(modifier = Modifier.width(400.dp)) {
-                        shortcuts.forEach { item ->
-                            ShortcutChip(
-                                text = item.option,
-                                onRemove = { scope.launch { DatabaseUtil.deleteShortcut(item) } },
-                            )
-                        }
+                    shortcuts.forEach { item ->
+                        ShortcutChip(
+                            text = item.option,
+                            onRemove = { scope.launch { DatabaseUtil.deleteShortcut(item) } },
+                        )
                     }
                 }
                 val focusManager = LocalFocusManager.current

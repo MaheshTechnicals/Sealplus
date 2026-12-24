@@ -14,6 +14,8 @@ import com.junkfood.seal.App.Companion.isFDroidBuild
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.decodeTaskList
+import com.junkfood.seal.download.encodeTaskList
 import com.junkfood.seal.ui.theme.DEFAULT_SEED_COLOR
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.kyant.monet.PaletteStyle
@@ -27,8 +29,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 const val CUSTOM_COMMAND = "custom_command"
 const val CONCURRENT = "concurrent_fragments"
@@ -41,6 +41,9 @@ const val CONFIGURE = "configure"
 // User opt-out for the home-screen battery optimization reminder (issue #26). Off by default,
 // so the reminder keeps showing unless the user turns this on in General settings.
 const val BATTERY_POPUP_HIDDEN = "battery_popup_hidden"
+/** Home shows only downloads with a higher id. Set by "Clear all". */
+const val RECENT_CLEARED_ID = "recent_cleared_id"
+const val AUDIO_CONVERT_MIGRATED = "audio_convert_migrated"
 const val DARK_THEME_VALUE = "dark_theme_value"
 const val AUDIO_CONVERT = "audio_convert"
 const val AUDIO_CONVERSION_FORMAT = "audio_convert_format"
@@ -87,7 +90,6 @@ const val AUTO_UPDATE = "auto_update"
 const val UPDATE_CHANNEL = "update_channel"
 const val PRIVATE_MODE = "private_mode"
 private const val DYNAMIC_COLOR = "dynamic_color"
-const val CELLULAR_DOWNLOAD = "cellular_download"
 const val RATE_LIMIT = "rate_limit"
 const val MAX_RATE = "max_rate"
 private const val HIGH_CONTRAST = "high_contrast"
@@ -263,7 +265,6 @@ private val BooleanPreferenceDefaults =
         FORMAT_SELECTION to true,
         CONFIGURE to true,
         BATTERY_POPUP_HIDDEN to false,
-        CELLULAR_DOWNLOAD to false,
         YT_DLP_AUTO_UPDATE to true,
         NOTIFICATION to true,
         EMBED_METADATA to true,
@@ -314,11 +315,6 @@ fun String.getStringDefault() = StringPreferenceDefaults.getOrElse(this) { "" }
 
 object PreferenceUtil {
     private val kv: MMKV = MMKV.defaultMMKV()
-    private val json = Json {
-        ignoreUnknownKeys = true
-        allowStructuredMapKeys = true
-    }
-
     fun String.getInt(default: Int = IntPreferenceDefaults.getOrElse(this) { 0 }): Int =
         kv.decodeInt(this, default)
 
@@ -386,16 +382,19 @@ object PreferenceUtil {
             return false
         }
         
-        val networkRestriction = NETWORK_TYPE_RESTRICTION.getInt()
-        val isMetered = App.connectivityManager.isActiveNetworkMetered
-        
-        return when (networkRestriction) {
-            NETWORK_WIFI_ONLY -> !isMetered  // Only allow WiFi (non-metered)
-            NETWORK_MOBILE_ONLY -> isMetered  // Only allow Mobile (metered)
-            NETWORK_ANY -> true  // Allow any network type (both WiFi and Mobile)
-            else -> CELLULAR_DOWNLOAD.getBoolean() || !isMetered
+        return when (NETWORK_TYPE_RESTRICTION.getInt()) {
+            NETWORK_WIFI_ONLY -> !isOnMobileNetwork()
+            NETWORK_MOBILE_ONLY -> isOnMobileNetwork()
+            else -> true
         }
     }
+
+    /** Asks for the network type, not whether it is metered: a phone hotspot is Wi-Fi too. */
+    private fun isOnMobileNetwork(): Boolean =
+        App.connectivityManager.run {
+            getNetworkCapabilities(activeNetwork)
+                ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        }
 
     fun getNetworkPauseDelayMs(): Long {
         val seconds = NETWORK_PAUSE_DELAY_SECONDS.getInt().coerceIn(5, 120)
@@ -407,17 +406,10 @@ object PreferenceUtil {
             return R.string.network_unavailable
         }
         
-        val networkRestriction = NETWORK_TYPE_RESTRICTION.getInt()
-        val isMetered = App.connectivityManager.isActiveNetworkMetered
-        
-        return when (networkRestriction) {
-            NETWORK_WIFI_ONLY -> 
-                if (isMetered) R.string.wifi_only_restriction_message
-                else R.string.network_unavailable
-            NETWORK_MOBILE_ONLY -> 
-                if (!isMetered) R.string.mobile_only_restriction_message
-                else R.string.network_unavailable
-            else -> R.string.cellular_data_warning
+        return when (NETWORK_TYPE_RESTRICTION.getInt()) {
+            NETWORK_WIFI_ONLY -> R.string.wifi_only_restriction_message
+            NETWORK_MOBILE_ONLY -> R.string.mobile_only_restriction_message
+            else -> R.string.network_unavailable
         }
     }
 
@@ -467,7 +459,8 @@ object PreferenceUtil {
     fun getTemplate(): CommandTemplate {
         return templateListStateFlow.value.selectedTemplate
             ?: templateListStateFlow.value.firstOrNull()
-            ?: throw NoSuchElementException("No command template found")
+            // The list is still loading right after a start.
+            ?: CommandTemplate(id = 0, name = "", template = "")
     }
 
     suspend fun initializeTemplateSample() {
@@ -558,17 +551,12 @@ object PreferenceUtil {
         }
     }
 
-    fun encodeTaskListBackup(map: Map<Task, Task.State>) =
-        runCatching { json.encodeToString<Map<Task, Task.State>>(map) }
-            .onSuccess { kv.encode(TASK_LIST, it) }
-            .onFailure { it.printStackTrace() }
+    fun encodeTaskListBackup(map: Map<Task, Task.State>) {
+        kv.encode(TASK_LIST, encodeTaskList(map))
+    }
 
     fun decodeTaskListBackup(): Map<Task, Task.State> =
-        runCatching {
-                kv.decodeString(TASK_LIST)?.let { json.decodeFromString<Map<Task, Task.State>>(it) }
-            }
-            .onFailure { it.printStackTrace() }
-            .getOrNull() ?: emptyMap()
+        kv.decodeString(TASK_LIST)?.let(::decodeTaskList).orEmpty()
 
     fun getSavedLinks(): Set<String> = kv.decodeStringSet(SAVED_LINKS) ?: emptySet()
 

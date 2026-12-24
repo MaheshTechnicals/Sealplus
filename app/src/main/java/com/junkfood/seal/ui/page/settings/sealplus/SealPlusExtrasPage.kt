@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.page.settings.sealplus
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +62,7 @@ import com.junkfood.seal.util.SPONSOR_DIALOG_FREQUENCY
 import com.junkfood.seal.util.SPONSOR_FREQ_MONTHLY
 import com.junkfood.seal.util.SPONSOR_FREQ_OFF
 import com.junkfood.seal.util.SPONSOR_FREQ_WEEKLY
+import com.junkfood.seal.util.NotificationUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
@@ -92,6 +94,14 @@ fun SealPlusExtrasPage(
     var notificationErrorSound by remember { mutableStateOf(NOTIFICATION_ERROR_SOUND.getBoolean()) }
     var formatListView by remember { mutableStateOf(FORMAT_LIST_VIEW.getBoolean()) }
     
+    fun updateNotificationSetting(key: String, enabled: Boolean) {
+        key.updateBoolean(enabled)
+        // On Android 8+ these settings are part of the notification channels.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationUtil.createNotificationChannel()
+        }
+    }
+
     // Authentication state for AppLock settings
     var showAuthScreen by remember { mutableStateOf(false) }
     var isAuthenticated by remember { mutableStateOf(false) }
@@ -218,7 +228,7 @@ fun SealPlusExtrasPage(
             }
             
             item {
-                val aria2cConnectionOptions = listOf(2, 4, 8, 16, 32)
+                val aria2cConnectionOptions = listOf(2, 4, 8, 16) // aria2c allows at most 16
                 var aria2cConnections by remember {
                     mutableStateOf(ARIA2C_CONNECTIONS.getInt().let { saved ->
                         if (saved in aria2cConnectionOptions) saved else 16
@@ -265,8 +275,8 @@ fun SealPlusExtrasPage(
                         onValueChangeFinished = {
                             ARIA2C_CONNECTIONS.updateInt(aria2cConnections)
                         },
-                        valueRange = 0f..4f,
-                        steps = 3,
+                        valueRange = 0f..3f,
+                        steps = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -280,7 +290,7 @@ fun SealPlusExtrasPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "32",
+                            text = "16",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -440,7 +450,7 @@ fun SealPlusExtrasPage(
                     icon = Icons.Outlined.Notifications,
                     isChecked = notificationSound,
                     onClick = { 
-                        NOTIFICATION_SOUND.updateBoolean(!notificationSound)
+                        updateNotificationSetting(NOTIFICATION_SOUND, !notificationSound)
                         notificationSound = !notificationSound
                     }
                 )
@@ -454,7 +464,7 @@ fun SealPlusExtrasPage(
                     isChecked = notificationVibrate,
                     enabled = notificationSound,
                     onClick = { 
-                        NOTIFICATION_VIBRATE.updateBoolean(!notificationVibrate)
+                        updateNotificationSetting(NOTIFICATION_VIBRATE, !notificationVibrate)
                         notificationVibrate = !notificationVibrate
                     }
                 )
@@ -468,7 +478,7 @@ fun SealPlusExtrasPage(
                     isChecked = notificationLed,
                     enabled = notificationSound,
                     onClick = { 
-                        NOTIFICATION_LED.updateBoolean(!notificationLed)
+                        updateNotificationSetting(NOTIFICATION_LED, !notificationLed)
                         notificationLed = !notificationLed
                     }
                 )
@@ -482,7 +492,7 @@ fun SealPlusExtrasPage(
                     isChecked = notificationSuccessSound,
                     enabled = notificationSound,
                     onClick = { 
-                        NOTIFICATION_SUCCESS_SOUND.updateBoolean(!notificationSuccessSound)
+                        updateNotificationSetting(NOTIFICATION_SUCCESS_SOUND, !notificationSuccessSound)
                         notificationSuccessSound = !notificationSuccessSound
                     }
                 )
@@ -496,7 +506,7 @@ fun SealPlusExtrasPage(
                     isChecked = notificationErrorSound,
                     enabled = notificationSound,
                     onClick = { 
-                        NOTIFICATION_ERROR_SOUND.updateBoolean(!notificationErrorSound)
+                        updateNotificationSetting(NOTIFICATION_ERROR_SOUND, !notificationErrorSound)
                         notificationErrorSound = !notificationErrorSound
                     }
                 )

@@ -18,6 +18,17 @@ import okhttp3.Request
 
 private const val TAG = "ThumbnailUtil"
 
+/** The first file `<name>.<extension>`, `<name> (1).<extension>`, ... that does not exist in [dir]. */
+internal fun nextFreeFile(dir: File, name: String, extension: String): File {
+    var file = File(dir, "$name.$extension")
+    var counter = 1
+    while (file.exists()) {
+        file = File(dir, "$name ($counter).$extension")
+        counter++
+    }
+    return file
+}
+
 /** Output image container format for a downloaded thumbnail. */
 enum class ThumbnailFormat(val label: String, val extension: String, val mimeType: String) {
     JPG("JPG", "jpg", "image/jpeg"),
@@ -111,9 +122,9 @@ object ThumbnailUtil {
         }
 
     /**
-     * Re-encodes [sourceBytes] (always a JPG straight from YouTube) into the requested
-     * [format]/[quality]. When the request is effectively a no-op (Original quality, JPG
-     * output), the original bytes are returned untouched — this is the only way to guarantee
+     * Re-encodes [sourceBytes] (straight from YouTube, usually a JPG, sometimes a WebP) into the
+     * requested [format]/[quality]. When the request is effectively a no-op (Original quality, JPG
+     * source and output), the original bytes are returned untouched — this is the only way to guarantee
      * byte-for-byte fidelity with YouTube's own file, since any decode+re-encode cycle through
      * Android's JPEG encoder is technically lossy even at quality 100.
      */
@@ -124,7 +135,11 @@ object ThumbnailUtil {
         quality: ThumbnailQuality,
     ): Result<ByteArray> = withContext(Dispatchers.Default) {
         runCatching {
-            if (format == ThumbnailFormat.JPG && quality == ThumbnailQuality.ORIGINAL) {
+            if (
+                format == ThumbnailFormat.JPG &&
+                    quality == ThumbnailQuality.ORIGINAL &&
+                    isJpeg(sourceBytes)
+            ) {
                 return@runCatching sourceBytes
             }
             val bitmap = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size)
@@ -157,6 +172,10 @@ object ThumbnailUtil {
         }
     }
 
+    /** Every JPEG file starts with FF D8. */
+    internal fun isJpeg(bytes: ByteArray): Boolean =
+        bytes.size > 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
+
     /**
      * Writes [bytes] into `Downloads/SealPlus/Thumbnails/<fileName>.<ext>`, auto-numbering if a
      * file with that name already exists rather than overwriting it. Uses the exact same
@@ -171,24 +190,12 @@ object ThumbnailUtil {
         format: ThumbnailFormat,
     ): Result<String> = runCatching {
         val dir = File(FileUtil.getExternalDownloadDirectory(), "Thumbnails").apply { mkdirs() }
-        val safeName = sanitizeFileName(fileNameWithoutExtension)
-        var destFile = File(dir, "$safeName.${format.extension}")
-        var counter = 1
-        while (destFile.exists()) {
-            destFile = File(dir, "$safeName ($counter).${format.extension}")
-            counter++
-        }
+        val safeName = FileUtil.safeFileName(fileNameWithoutExtension)
+        val destFile = nextFreeFile(dir, safeName, format.extension)
         destFile.writeBytes(bytes)
         runCatching {
             MediaScannerConnection.scanFile(context, arrayOf(destFile.absolutePath), null, null)
         }
         destFile.absolutePath
     }.onFailure { Log.e(TAG, "Failed to save thumbnail: ${it.message}") }
-
-    fun sanitizeFileName(name: String): String =
-        name.ifBlank { "thumbnail" }
-            .replace(Regex("""[<>:"/\\|?*]"""), "_")
-            .trim()
-            .take(100)
-            .ifBlank { "thumbnail" }
 }

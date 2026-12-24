@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -73,6 +72,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.App
 import com.junkfood.seal.R
+import com.junkfood.seal.download.DownloaderV2
+import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.booleanState
 import com.junkfood.seal.ui.common.stringState
 import com.junkfood.seal.ui.component.BackButton
@@ -86,10 +87,8 @@ import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
-import com.junkfood.seal.ui.component.PreferencesHintCard
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.util.COMMAND_DIRECTORY
-import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.CUSTOM_OUTPUT_TEMPLATE
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
@@ -107,9 +106,11 @@ import com.junkfood.seal.util.SDCARD_DOWNLOAD
 import com.junkfood.seal.util.SDCARD_URI
 import com.junkfood.seal.util.SUBDIRECTORY_EXTRACTOR
 import com.junkfood.seal.util.SUBDIRECTORY_PLAYLIST_TITLE
+import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 
 private const val ytdlpOutputTemplateReference = "https://github.com/yt-dlp/yt-dlp#output-template"
 private val PublicDownloadsDirectory =
@@ -118,8 +119,23 @@ private val PublicDocumentDirectory =
     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).path
 private const val ytdlpFilesystemReference = "https://github.com/yt-dlp/yt-dlp#filesystem-options"
 
+/** Android 11+ also lets apps save videos in Movies and sound in Music, but no other kind of file. */
+private fun String.isMediaDirectoryFor(directory: Directory): Boolean {
+    val types =
+        when (directory) {
+            Directory.VIDEO -> listOf(Environment.DIRECTORY_MOVIES, Environment.DIRECTORY_DCIM)
+            Directory.AUDIO -> listOf(Environment.DIRECTORY_MUSIC, Environment.DIRECTORY_PODCASTS)
+            else -> emptyList()
+        }
+    return types.any {
+        "$this/".startsWith(Environment.getExternalStoragePublicDirectory(it).absolutePath + "/")
+    }
+}
+
 private fun String.isValidDirectory(): Boolean {
-    return isEmpty() || contains(PublicDownloadsDirectory) || contains(PublicDocumentDirectory)
+    return isEmpty() ||
+        "$this/".startsWith("$PublicDownloadsDirectory/") ||
+        "$this/".startsWith("$PublicDocumentDirectory/")
 }
 
 enum class Directory {
@@ -142,6 +158,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
             canScroll = { true },
         )
     val context = LocalContext.current
+    val downloader: DownloaderV2 = koinInject()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showSubdirectoryDialog by remember { mutableStateOf(false) }
@@ -170,8 +187,6 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
 
     var editingDirectory by remember { mutableStateOf(Directory.VIDEO) }
 
-    val isCustomCommandEnabled by remember { mutableStateOf(CUSTOM_COMMAND.getBoolean()) }
-
     var showOutputTemplateDialog by remember { mutableStateOf(false) }
 
     val storagePermissionLauncher =
@@ -182,6 +197,32 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
             (!audioDirectoryText.isValidDirectory() ||
                 !videoDirectoryText.isValidDirectory() ||
                 !customCommandDirectory.isValidDirectory())
+
+    fun onDirectoryPicked(uri: Uri) {
+        if (editingDirectory == Directory.SDCARD) {
+            App.updateDownloadDir(uri, editingDirectory)
+            sdcardUri = uri.toString()
+            return
+        }
+        // Android 11+ does not let the app write anywhere else. Keep the old folder.
+        if (
+            Build.VERSION.SDK_INT >= 30 &&
+                FileUtil.isPrimaryStorageUri(uri) &&
+                !FileUtil.getRealPath(uri).run {
+                    isValidDirectory() || isMediaDirectoryFor(editingDirectory)
+                }
+        ) {
+            context.makeToast(R.string.permission_issue_desc)
+            return
+        }
+        // Refuses folders outside the main storage and says so. Show what is really in use.
+        App.updateDownloadDir(uri, editingDirectory)
+        when (editingDirectory) {
+            Directory.AUDIO -> audioDirectoryText = App.audioDownloadDir
+            Directory.VIDEO -> videoDirectoryText = App.videoDownloadDir
+            else -> customCommandDirectory = COMMAND_DIRECTORY.getString()
+        }
+    }
 
     val launcher =
         rememberLauncherForActivityResult(
@@ -196,35 +237,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                 }
             }
         ) {
-            it?.let { uri ->
-                App.updateDownloadDir(uri, editingDirectory)
-                // Handle the SD card case outside the getRealPath() call since SD card
-                // URIs are content:// URIs that must be stored as-is, not converted to
-                // a file-system path. The old code had Directory.SDCARD inside an
-                // `if (editingDirectory != Directory.SDCARD)` guard — making that branch
-                // unreachable dead code. Fixed: SD card URI update is now handled first,
-                // before the path-based branches.
-                if (editingDirectory == Directory.SDCARD) {
-                    sdcardUri = uri.toString()
-                } else {
-                    val path = FileUtil.getRealPath(uri)
-                    when (editingDirectory) {
-                        Directory.AUDIO -> {
-                            audioDirectoryText = path
-                        }
-
-                        Directory.VIDEO -> {
-                            videoDirectoryText = path
-                        }
-
-                        Directory.CUSTOM_COMMAND -> {
-                            customCommandDirectory = path
-                        }
-
-                        else -> { /* SDCARD handled above */ }
-                    }
-                }
-            }
+            if (it != null) onDirectoryPicked(it)
         }
 
     fun openDirectoryChooser(directory: Directory = Directory.VIDEO) {
@@ -258,51 +271,35 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
         },
     ) {
         LazyColumn(modifier = Modifier, contentPadding = it) {
-            if (isCustomCommandEnabled)
-                item {
-                    PreferenceInfo(text = stringResource(id = R.string.custom_command_enabled_hint))
-                }
-
             if (showDirectoryAlert)
                 item {
-                    PreferencesHintCard(
-                        title = stringResource(R.string.permission_issue),
-                        description = stringResource(R.string.permission_issue_desc),
+                    PreferenceInfo(
+                        text =
+                            stringResource(R.string.permission_issue) +
+                                "\n" +
+                                stringResource(R.string.permission_issue_desc),
                         icon = Icons.Filled.SdCardAlert,
-                    ) {
-                        if (
-                            Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()
-                        ) {
-                            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                data = Uri.parse("package:" + context.packageName)
-                                if (resolveActivity(context.packageManager) != null)
-                                    context.startActivity(this)
-                            }
-                        }
-                    }
+                    )
                 }
             item { PreferenceSubtitle(text = stringResource(R.string.general_settings)) }
-            if (!isCustomCommandEnabled) {
-                item {
-                    PreferenceItem(
-                        title = stringResource(id = R.string.video_directory),
-                        description = videoDirectoryText,
-                        enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
-                        icon = Icons.Outlined.VideoLibrary,
-                    ) {
-                        openDirectoryChooser(directory = Directory.VIDEO)
-                    }
+            item {
+                PreferenceItem(
+                    title = stringResource(id = R.string.video_directory),
+                    description = videoDirectoryText,
+                    enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
+                    icon = Icons.Outlined.VideoLibrary,
+                ) {
+                    openDirectoryChooser(directory = Directory.VIDEO)
                 }
-                item {
-                    PreferenceItem(
-                        title = stringResource(id = R.string.audio_directory),
-                        description = audioDirectoryText,
-                        enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
-                        icon = Icons.Outlined.LibraryMusic,
-                    ) {
-                        openDirectoryChooser(directory = Directory.AUDIO)
-                    }
+            }
+            item {
+                PreferenceItem(
+                    title = stringResource(id = R.string.audio_directory),
+                    description = audioDirectoryText,
+                    enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
+                    icon = Icons.Outlined.LibraryMusic,
+                ) {
+                    openDirectoryChooser(directory = Directory.AUDIO)
                 }
             }
             item {
@@ -323,8 +320,6 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                     description =
                         sdcardUri.ifEmpty { stringResource(id = R.string.set_directory_desc) },
                     isChecked = sdcardDownload,
-                    enabled = !isCustomCommandEnabled,
-                    isSwitchEnabled = !isCustomCommandEnabled,
                     onChecked = {
                         if (sdcardUri.isNotEmpty()) {
                             sdcardDownload = !sdcardDownload
@@ -342,7 +337,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                     title = stringResource(id = R.string.subdirectory),
                     description = stringResource(id = R.string.subdirectory_desc),
                     icon = Icons.Outlined.SnippetFolder,
-                    enabled = !isCustomCommandEnabled && !sdcardDownload,
+                    enabled = !sdcardDownload,
                 ) {
                     showSubdirectoryDialog = true
                 }
@@ -353,7 +348,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                     title = stringResource(id = R.string.private_directory),
                     description = stringResource(R.string.private_directory_desc),
                     icon = Icons.Outlined.TabUnselected,
-                    enabled = !showDirectoryAlert && !sdcardDownload && !isCustomCommandEnabled,
+                    enabled = !sdcardDownload,
                     isChecked = isPrivateDirectoryEnabled,
                     onClick = {
                         isPrivateDirectoryEnabled = !isPrivateDirectoryEnabled
@@ -367,7 +362,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                     title = stringResource(R.string.output_template),
                     description = stringResource(id = R.string.output_template_desc),
                     icon = Icons.Outlined.FolderSpecial,
-                    enabled = !isCustomCommandEnabled && !sdcardDownload,
+                    enabled = !sdcardDownload,
                     onClick = { showOutputTemplateDialog = true },
                 )
             }
@@ -412,6 +407,16 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
             confirmButton = {
                 ConfirmButton {
                     showClearTempDialog = false
+                    val hasActiveTask =
+                        downloader.getTaskStateMap().values.any {
+                            it.downloadState is Task.DownloadState.Running ||
+                                it.downloadState is Task.DownloadState.FetchingInfo
+                        }
+                    if (hasActiveTask) {
+                        // Its unfinished files are in the folder that would be cleared.
+                        context.makeToast(R.string.task_running)
+                        return@ConfirmButton
+                    }
                     scope.launch(Dispatchers.IO) {
                         FileUtil.clearTempFiles(context.getConfigDirectory())
                         val count =
@@ -447,8 +452,13 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
         )
     }
     if (showCustomCommandDirectoryDialog) {
+        val onDismiss: () -> Unit = {
+            // Drop text that was not confirmed.
+            customCommandDirectory = COMMAND_DIRECTORY.getString()
+            showCustomCommandDirectoryDialog = false
+        }
         AlertDialog(
-            onDismissRequest = { showCustomCommandDirectoryDialog = false },
+            onDismissRequest = onDismiss,
             icon = { Icon(imageVector = Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = {
                 Text(
@@ -493,7 +503,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                     }
                 }
             },
-            dismissButton = { DismissButton { showCustomCommandDirectoryDialog = false } },
+            dismissButton = { DismissButton { onDismiss() } },
         )
     }
     if (showSubdirectoryDialog) {
@@ -534,12 +544,16 @@ fun OutputTemplateDialog(
     SealDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            ConfirmButton(enabled = error == 0) {
+            ConfirmButton(enabled = selectedItem != 3 || error == 0) {
                 // A custom template without an extension gets ".%(ext)s" appended, so
                 // "%(uploader)s - %(title)s" saves as a valid file name.
                 val custom =
-                    if (editingTemplate.contains("%(ext")) editingTemplate
-                    else editingTemplate + DownloadUtil.EXTENSION
+                    when {
+                        // Only reachable with a built-in template selected.
+                        error != 0 -> customTemplate
+                        editingTemplate.contains("%(ext") -> editingTemplate
+                        else -> editingTemplate + DownloadUtil.EXTENSION
+                    }
                 onConfirm(
                     when (selectedItem) {
                         1 -> DownloadUtil.OUTPUT_TEMPLATE_DEFAULT

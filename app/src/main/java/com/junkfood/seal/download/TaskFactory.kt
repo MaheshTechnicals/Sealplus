@@ -5,7 +5,9 @@ import com.junkfood.seal.download.Task.DownloadState.Idle
 import com.junkfood.seal.download.Task.DownloadState.ReadyWithInfo
 import com.junkfood.seal.util.DownloadUtil.DownloadPreferences
 import com.junkfood.seal.util.Format
+import com.junkfood.seal.util.MERGE_OUTPUT_MKV
 import com.junkfood.seal.util.PlaylistResult
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
 import kotlin.math.roundToInt
@@ -23,7 +25,6 @@ object TaskFactory {
         splitByChapter: Boolean,
         newTitle: String,
         selectedSubtitles: List<String>,
-        selectedAutoCaptions: List<String>,
         overridePreferences: DownloadPreferences? = null,
         isAudioOnlyDownload: Boolean? = null,
     ): TaskWithState {
@@ -42,39 +43,18 @@ object TaskFactory {
         val audioOnly = isAudioOnlyDownload ?: (audioOnlyFormats.isNotEmpty() && videoFormats.isEmpty())
         val mergeAudioStream = audioOnlyFormats.size > 1
         val formatId = formatList.joinToString(separator = "+") { it.formatId.toString() }
-        
-        // Check if we're merging video and audio (common for high-quality downloads)
-        val isMergingVideoAudio = videoFormats.isNotEmpty() && audioOnlyFormats.isNotEmpty()
-
-        val subtitleLanguage =
-            (selectedSubtitles + selectedAutoCaptions).joinToString(separator = ",")
 
         val preferences =
             (overridePreferences ?: DownloadPreferences.createFromPreferences())
-                .run {
-                    val shouldUseMp4 = if (isMergingVideoAudio) false else this.mergeToMkv
-                    
-                    copy(
-                        formatIdString = formatId,
-                        videoClips = videoClips,
-                        splitByChapter = splitByChapter,
-                        newTitle = newTitle,
-                        mergeAudioStream = mergeAudioStream,
-                        extractAudio = audioOnly,
-                        mergeToMkv = shouldUseMp4,
-                    )
-                }
-                .run {
-                    if (subtitleLanguage.isNotEmpty()) {
-                        copy(
-                            downloadSubtitle = true,
-                            autoSubtitle = selectedAutoCaptions.isNotEmpty(),
-                            subtitleLanguage = subtitleLanguage,
-                        )
-                    } else {
-                        this
-                    }
-                }
+                .copy(
+                    formatIdString = formatId,
+                    videoClips = videoClips,
+                    splitByChapter = splitByChapter,
+                    newTitle = newTitle,
+                    mergeAudioStream = mergeAudioStream,
+                    extractAudio = audioOnly,
+                )
+                .withSubtitles(selectedSubtitles, videoInfo, MERGE_OUTPUT_MKV.getBoolean())
 
         val task = Task(url = info.originalUrl.toString(), preferences = preferences)
         val state =
@@ -98,7 +78,9 @@ object TaskFactory {
         preferences: DownloadPreferences,
     ): List<TaskWithState> {
         checkNotNull(playlistResult.entries)
-        val indexEntryMap = indexList.associateWith { index -> playlistResult.entries[index - 1] }
+        // Sorted, because items can be ticked in any order and tasks start in creation order.
+        val indexEntryMap =
+            indexList.sorted().associateWith { index -> playlistResult.entries[index - 1] }
 
         val taskList =
             indexEntryMap.map { (index, entry) ->
@@ -120,4 +102,24 @@ object TaskFactory {
     }
 
     data class TaskWithState(val task: Task, val state: Task.State)
+}
+
+/**
+ * Downloads exactly the subtitles with these [languages]. They were picked by hand, so they replace
+ * the subtitle settings.
+ */
+internal fun DownloadPreferences.withSubtitles(
+    languages: List<String>,
+    videoInfo: VideoInfo,
+    alwaysRemuxToMkv: Boolean,
+): DownloadPreferences {
+    val needsAutoCaptions = languages.any { it !in videoInfo.subtitles }
+    return copy(
+        downloadSubtitle = languages.isNotEmpty(),
+        subtitleLanguage = languages.joinToString(separator = ","),
+        autoSubtitle = needsAutoCaptions,
+        // The picked caption can be a translation, and yt-dlp skips those by default here.
+        autoTranslatedSubtitles = needsAutoCaptions,
+        mergeToMkv = alwaysRemuxToMkv || (languages.isNotEmpty() && embedSubtitle),
+    )
 }

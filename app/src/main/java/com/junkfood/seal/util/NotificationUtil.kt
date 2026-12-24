@@ -16,6 +16,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
 import com.junkfood.seal.App.Companion.context
+import com.junkfood.seal.MainActivity
 import com.junkfood.seal.NotificationActionReceiver
 import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_CANCEL_TASK
 import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_ERROR_REPORT
@@ -24,9 +25,48 @@ import com.junkfood.seal.NotificationActionReceiver.Companion.ERROR_REPORT_KEY
 import com.junkfood.seal.NotificationActionReceiver.Companion.NOTIFICATION_ID_KEY
 import com.junkfood.seal.NotificationActionReceiver.Companion.TASK_ID_KEY
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.page.home.errorSummary
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 
 private const val TAG = "NotificationUtil"
+
+private const val RESULT_CHANNEL_PREFIX = "download_result_"
+private val VIBRATION_PATTERN = longArrayOf(0, 250, 250, 250)
+
+/**
+ * How a finished or failed download alerts the user. An app cannot change sound, vibration or
+ * light of an existing channel, so every combination has a channel of its own.
+ */
+internal data class ResultAlert(
+    val isError: Boolean,
+    val sound: Boolean,
+    val vibrate: Boolean,
+    val light: Boolean,
+) {
+    val channelId: String
+        get() = buildString {
+            append(RESULT_CHANNEL_PREFIX)
+            append(if (isError) "error" else "success")
+            if (sound) append("_sound")
+            if (vibrate) append("_vibrate")
+            if (light) append("_light")
+        }
+}
+
+/** [soundEnabled] is the main switch: without it there is no sound, vibration or light at all. */
+internal fun resultAlert(
+    isError: Boolean,
+    soundEnabled: Boolean,
+    kindEnabled: Boolean,
+    vibrate: Boolean,
+    light: Boolean,
+) =
+    ResultAlert(
+        isError = isError,
+        sound = soundEnabled && kindEnabled,
+        vibrate = soundEnabled && vibrate,
+        light = soundEnabled && light,
+    )
 
 @SuppressLint("StaticFieldLeak")
 object NotificationUtil {
@@ -34,69 +74,24 @@ object NotificationUtil {
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private const val PROGRESS_MAX = 100
     private const val PROGRESS_INITIAL = 0
-    private const val CHANNEL_ID = "download_notification"
+    private const val OLD_CHANNEL_ID = "download_notification"
+    private const val PROGRESS_CHANNEL_ID = "download_progress"
     private const val SERVICE_CHANNEL_ID = "download_service"
     private const val NOTIFICATION_GROUP_ID = "seal.download.notification"
     private const val DEFAULT_NOTIFICATION_ID = 100
     const val SERVICE_NOTIFICATION_ID = 123
     private lateinit var serviceNotification: Notification
 
-    //    private var builder =
-    //        NotificationCompat.Builder(context, CHANNEL_ID).setSmallIcon(R.drawable.ic_stat_seal)
-    private val commandNotificationBuilder =
-        NotificationCompat.Builder(context, CHANNEL_ID).setSmallIcon(R.drawable.ic_stat_seal)
-
     private fun applySmartNotificationSettings(
         builder: NotificationCompat.Builder,
-        isSuccess: Boolean = false,
-        isError: Boolean = false,
-        isProgress: Boolean = false
+        alert: ResultAlert? = null, // null: progress, which is always silent
     ) {
-        // Master notification sound switch
-        if (!NOTIFICATION_SOUND.getBoolean()) {
-            builder.setSound(null)
-            builder.setVibrate(null)
-            return
+        // Android 8+ takes these from the channel. The builder values are for older versions.
+        if (alert?.sound == true) {
+            builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
         }
-        
-        // Apply sound based on task status
-        val shouldPlaySound = when {
-            isSuccess -> NOTIFICATION_SUCCESS_SOUND.getBoolean()
-            isError -> NOTIFICATION_ERROR_SOUND.getBoolean()
-            isProgress -> false // Progress notifications should not play sound on every update
-            else -> false // Default: no sound
-        }
-        
-        if (shouldPlaySound) {
-            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            builder.setSound(soundUri)
-        } else {
-            builder.setSound(null)
-        }
-
-        // Apply vibration (only for completion/error, not progress)
-        if (NOTIFICATION_VIBRATE.getBoolean() && !isProgress) {
-            // Works on all Android versions including 13, 14, 15, 16+
-            builder.setVibrate(longArrayOf(0, 250, 250, 250))
-        } else {
-            builder.setVibrate(null)
-        }
-
-        // Apply LED indicator - Compatible with all Android versions
-        if (NOTIFICATION_LED.getBoolean()) {
-            val ledColor = when {
-                isSuccess -> Color.GREEN
-                isError -> Color.RED
-                isProgress -> Color.BLUE
-                else -> Color.BLUE
-            }
-            // LED only shows for non-progress notifications
-            // Note: LED support varies by device manufacturer, especially on Android 13+
-            // Some devices may not show LED even when configured
-            if (!isProgress) {
-                builder.setLights(ledColor, 1000, 1000)
-            }
-        }
+        if (alert?.vibrate == true) builder.setVibrate(VIBRATION_PATTERN)
+        if (alert?.light == true) builder.setLights(alert.lightColor, 1000, 1000)
         
         // Android 13+ (API 33+) specific enhancements
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -106,59 +101,107 @@ object NotificationUtil {
         
         // Android 12+ (API 31+) - Set notification category for better system handling
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            when {
-                isSuccess || isProgress -> builder.setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                isError -> builder.setCategory(NotificationCompat.CATEGORY_ERROR)
-            }
+            builder.setCategory(
+                if (alert?.isError == true) NotificationCompat.CATEGORY_ERROR
+                else NotificationCompat.CATEGORY_PROGRESS
+            )
         }
     }
 
+    private val ResultAlert.lightColor: Int
+        get() = if (isError) Color.RED else Color.GREEN
+
+    /** The user's current choices for a success or error notification. */
+    private fun currentAlert(isError: Boolean) =
+        resultAlert(
+            isError = isError,
+            soundEnabled = NOTIFICATION_SOUND.getBoolean(),
+            kindEnabled =
+                (if (isError) NOTIFICATION_ERROR_SOUND else NOTIFICATION_SUCCESS_SOUND).getBoolean(),
+            vibrate = NOTIFICATION_VIBRATE.getBoolean(),
+            light = NOTIFICATION_LED.getBoolean(),
+        )
+
+    /**
+     * Creates the channels for the current notification settings and removes outdated ones. Call it
+     * at app start and after one of these settings has changed.
+     */
     @RequiresApi(Build.VERSION_CODES.O)
     fun createNotificationChannel() {
-        val name = context.getString(R.string.channel_name)
-        val descriptionText = context.getString(R.string.channel_description)
-        val importance = NotificationManager.IMPORTANCE_DEFAULT
-        val channelGroup =
+        notificationManager.createNotificationChannelGroup(
             NotificationChannelGroup(NOTIFICATION_GROUP_ID, context.getString(R.string.download))
-        val channel =
-            NotificationChannel(CHANNEL_ID, name, importance).apply {
-                description = descriptionText
-                group = NOTIFICATION_GROUP_ID
-                // Enable sound, vibration, and LED - Compatible with Android 8.0+ (API 26+)
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    null
-                )
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 250, 250, 250)
-                enableLights(true)
-                lightColor = Color.BLUE
-                
-                // Android 13+ (API 33+) - Additional notification settings
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Allow badge on app icon
-                    setShowBadge(true)
-                }
-                
-                // Android 14+ (API 34+) compatibility - No specific changes needed
-                // The channel will work correctly with all features
-                
-                // Note: For Android 13+, POST_NOTIFICATIONS permission is already declared in manifest
-                // and requested at runtime in the app's permission flow
+        )
+
+        fun createSilentChannel(id: String, nameId: Int, descriptionId: Int) =
+            notificationManager.createNotificationChannel(
+                NotificationChannel(
+                        id,
+                        context.getString(nameId),
+                        NotificationManager.IMPORTANCE_LOW,
+                    )
+                    .apply {
+                        description = context.getString(descriptionId)
+                        group = NOTIFICATION_GROUP_ID
+                        setSound(null, null)
+                        enableVibration(false)
+                        enableLights(false)
+                    }
+            )
+        createSilentChannel(SERVICE_CHANNEL_ID, R.string.channel_name, R.string.service_title)
+        createSilentChannel(
+            PROGRESS_CHANNEL_ID,
+            R.string.channel_progress,
+            R.string.channel_description,
+        )
+
+        val alerts = listOf(currentAlert(isError = false), currentAlert(isError = true))
+        alerts.forEach { alert ->
+            notificationManager.createNotificationChannel(
+                NotificationChannel(
+                        alert.channelId,
+                        context.getString(
+                            if (alert.isError) R.string.channel_error else R.string.channel_success
+                        ),
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    )
+                    .apply {
+                        group = NOTIFICATION_GROUP_ID
+                        // A new channel plays the default sound unless told otherwise.
+                        if (!alert.sound) setSound(null, null)
+                        if (alert.vibrate) vibrationPattern = VIBRATION_PATTERN
+                        enableVibration(alert.vibrate)
+                        lightColor = alert.lightColor
+                        enableLights(alert.light)
+                    }
+            )
+        }
+
+        val currentIds = alerts.map { it.channelId }
+        notificationManager.notificationChannels
+            .map { it.id }
+            .filter {
+                it == OLD_CHANNEL_ID || (it.startsWith(RESULT_CHANNEL_PREFIX) && it !in currentIds)
             }
-        val serviceChannel =
-            NotificationChannel(SERVICE_CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
-                description = context.getString(R.string.service_title)
-                group = NOTIFICATION_GROUP_ID
-                // Service notifications should be silent
-                setSound(null, null)
-                enableVibration(false)
-                enableLights(false)
-            }
-        notificationManager.createNotificationChannelGroup(channelGroup)
-        notificationManager.createNotificationChannel(channel)
-        notificationManager.createNotificationChannel(serviceChannel)
+            .forEach(notificationManager::deleteNotificationChannel)
     }
+
+    /**
+     * Intent for a notification button. The system treats two PendingIntents that differ only in
+     * their extras as the same one, so each action also needs its own intent action.
+     */
+    private fun buttonIntent(notificationId: Int, action: Int, extraKey: String, extra: String) =
+        PendingIntent.getBroadcast(
+            context.applicationContext,
+            notificationId,
+            Intent(context.applicationContext, NotificationActionReceiver::class.java)
+                .setAction("${context.packageName}.notification.$action")
+                .putExtra(NOTIFICATION_ID_KEY, notificationId)
+                .putExtra(ACTION_KEY, action)
+                .putExtra(extraKey, extra),
+            PendingIntent.FLAG_ONE_SHOT or
+                PendingIntent.FLAG_IMMUTABLE or
+                PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     fun notifyProgress(
         title: String,
@@ -169,20 +212,7 @@ object NotificationUtil {
     ) {
         if (!NOTIFICATION.getBoolean()) return
         val pendingIntent =
-            taskId?.let {
-                Intent(context.applicationContext, NotificationActionReceiver::class.java)
-                    .putExtra(TASK_ID_KEY, taskId)
-                    .putExtra(NOTIFICATION_ID_KEY, notificationId)
-                    .putExtra(ACTION_KEY, ACTION_CANCEL_TASK)
-                    .run {
-                        PendingIntent.getBroadcast(
-                            context.applicationContext,
-                            notificationId,
-                            this,
-                            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE,
-                        )
-                    }
-            }
+            taskId?.let { buttonIntent(notificationId, ACTION_CANCEL_TASK, TASK_ID_KEY, it) }
 
         // FIX 1: Use progress < 0 (not <= 0) as indeterminate threshold.
         // progressPercentage.toInt() truncates 0.1%–0.9% to 0, so the old
@@ -199,7 +229,7 @@ object NotificationUtil {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_seal)
             .setContentTitle(title)
             .setProgress(PROGRESS_MAX, progress, isIndeterminate)
@@ -211,8 +241,7 @@ object NotificationUtil {
             builder.addAction(R.drawable.outline_cancel_24, context.getString(R.string.cancel), it)
         }
         
-        // Apply smart notification settings for progress notifications
-        applySmartNotificationSettings(builder, isProgress = true)
+        applySmartNotificationSettings(builder)
         
         notificationManager.notify(notificationId, builder.build())
     }
@@ -225,7 +254,7 @@ object NotificationUtil {
         if (!NOTIFICATION.getBoolean()) return
 
         val builder =
-            NotificationCompat.Builder(context, CHANNEL_ID)
+            NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_seal)
                 .setContentText(text)
                 .setOngoing(false)
@@ -245,15 +274,16 @@ object NotificationUtil {
         notificationManager.cancel(notificationId)
         if (!NOTIFICATION.getBoolean()) return
 
+        val alert = currentAlert(isError = false)
         val builder =
-            NotificationCompat.Builder(context, CHANNEL_ID)
+            NotificationCompat.Builder(context, alert.channelId)
                 .setSmallIcon(R.drawable.ic_stat_seal)
                 .setContentText(text)
                 .setOngoing(false)
                 .setAutoCancel(true)
         title?.let { builder.setContentTitle(title) }
         intent?.let { builder.setContentIntent(intent) }
-        applySmartNotificationSettings(builder, isSuccess = true)
+        applySmartNotificationSettings(builder, alert)
         notificationManager.notify(notificationId, builder.build())
     }
 
@@ -263,8 +293,9 @@ object NotificationUtil {
         text: String? = null,
     ) {
         //        notificationManager.cancel(notificationId)
+        val alert = currentAlert(isError = false)
         val builder =
-            NotificationCompat.Builder(context, CHANNEL_ID)
+            NotificationCompat.Builder(context, alert.channelId)
                 .setSmallIcon(R.drawable.ic_stat_seal)
                 .setContentText(text)
                 .setProgress(0, 0, false)
@@ -272,7 +303,7 @@ object NotificationUtil {
                 .setOngoing(false)
                 .setStyle(null)
         title?.let { builder.setContentTitle(title) }
-        applySmartNotificationSettings(builder, isSuccess = true)
+        applySmartNotificationSettings(builder, alert)
 
         notificationManager.notify(notificationId, builder.build())
     }
@@ -310,26 +341,28 @@ object NotificationUtil {
     ) {
         if (!NOTIFICATION.getBoolean()) return
 
-        val intent =
-            Intent()
-                .setClass(context, NotificationActionReceiver::class.java)
-                .putExtra(NOTIFICATION_ID_KEY, notificationId)
-                .putExtra(ERROR_REPORT_KEY, report)
-                .putExtra(ACTION_KEY, ACTION_ERROR_REPORT)
-
         val pendingIntent =
-            PendingIntent.getBroadcast(
+            buttonIntent(notificationId, ACTION_ERROR_REPORT, ERROR_REPORT_KEY, report)
+        val openAppIntent =
+            PendingIntent.getActivity(
                 context,
                 notificationId,
-                intent,
-                PendingIntent.FLAG_ONE_SHOT or
-                    PendingIntent.FLAG_IMMUTABLE or
-                    PendingIntent.FLAG_UPDATE_CURRENT,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-        NotificationCompat.Builder(context, CHANNEL_ID)
+        val text = context.getString(textId)
+        val alert = currentAlert(isError = true)
+        NotificationCompat.Builder(context, alert.channelId)
             .setSmallIcon(R.drawable.ic_stat_seal)
             .setContentTitle(title)
-            .setContentText(context.getString(textId))
+            .setContentText(text)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(listOfNotNull(text, errorSummary(report)).joinToString("\n"))
+            )
+            .setContentIntent(openAppIntent)
+            .setAutoCancel(true)
             .setOngoing(false)
             .addAction(
                 R.drawable.outline_content_copy_24,
@@ -337,7 +370,7 @@ object NotificationUtil {
                 pendingIntent,
             )
             .run {
-                applySmartNotificationSettings(this, isError = true)
+                applySmartNotificationSettings(this, alert)
                 notificationManager.notify(notificationId, build())
             }
     }
@@ -352,21 +385,9 @@ object NotificationUtil {
     ) {
         if (!NOTIFICATION.getBoolean()) return
 
-        val intent =
-            Intent(context.applicationContext, NotificationActionReceiver::class.java)
-                .putExtra(TASK_ID_KEY, taskId)
-                .putExtra(NOTIFICATION_ID_KEY, notificationId)
-                .putExtra(ACTION_KEY, ACTION_CANCEL_TASK)
+        val pendingIntent = buttonIntent(notificationId, ACTION_CANCEL_TASK, TASK_ID_KEY, taskId)
 
-        val pendingIntent =
-            PendingIntent.getBroadcast(
-                context.applicationContext,
-                notificationId,
-                intent,
-                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE,
-            )
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_seal)
             .setContentTitle(
                 "[${templateName}_${taskUrl}] " +
@@ -374,6 +395,7 @@ object NotificationUtil {
             )
             .setContentText(text)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setProgress(PROGRESS_MAX, progress, progress == -1)
             .addAction(
                 R.drawable.outline_cancel_24,
@@ -381,8 +403,7 @@ object NotificationUtil {
                 pendingIntent,
             )
         
-        // Apply smart notification settings
-        applySmartNotificationSettings(builder, isProgress = true)
+        applySmartNotificationSettings(builder)
         
         notificationManager.notify(notificationId, builder.build())
     }
@@ -410,7 +431,7 @@ object NotificationUtil {
      * Check if a specific notification channel is enabled
      * Useful for Android 8.0+ (API 26+) where users can disable specific channels
      */
-    fun isChannelEnabled(channelId: String = CHANNEL_ID): Boolean {
+    fun isChannelEnabled(channelId: String = PROGRESS_CHANNEL_ID): Boolean {
         return when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
                 val channel = notificationManager.getNotificationChannel(channelId)

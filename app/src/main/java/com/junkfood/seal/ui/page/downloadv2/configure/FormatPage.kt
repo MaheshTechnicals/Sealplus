@@ -114,13 +114,14 @@ import com.junkfood.seal.ui.page.download.VideoSelectionSlider
 import com.junkfood.seal.ui.page.settings.general.DialogCheckBoxItem
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.ui.theme.generateLabelColor
-import com.junkfood.seal.util.EXTRACT_AUDIO
+import com.junkfood.seal.util.AUTO_SUBTITLE
 import com.junkfood.seal.util.FORMAT_LIST_VIEW
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FORMAT_MP4_ONLY
 import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.FormatValidator
 import com.junkfood.seal.util.MERGE_MULTI_AUDIO_STREAM
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
@@ -131,6 +132,7 @@ import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
+import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.toHttpsUrl
 import kotlin.math.min
@@ -201,46 +203,12 @@ private fun getQualityScore(format: Format): Int {
     return fileSize.toInt()
 }
 
-/**
- * Calculate an audio quality score (higher is better).
- */
-private fun getAudioQualityScore(format: Format): Double {
-    return format.abr
-        ?: format.tbr
-        ?: format.fileSizeApprox
-        ?: format.fileSize
-        ?: 0.0
-}
-
-/**
- * Returns true if [videoInfo] comes from a platform that natively separates video-only
- * and audio-only streams (e.g. YouTube and Reddit). For these platforms the highest-quality
- * video track has no audio and must be merged with a separate audio stream.
- *
- * All other platforms serve fully-muxed video+audio streams, so the default download
- * should pick the best combined format directly — no merging required.
- */
-private fun requiresStreamMerging(videoInfo: VideoInfo): Boolean {
-    val extractor = videoInfo.extractor?.lowercase() ?: ""
-    val extractorKey = videoInfo.extractorKey.lowercase()
-    val url = (videoInfo.webpageUrl ?: videoInfo.originalUrl ?: "").lowercase()
-    return extractor.contains("youtube") ||
-        extractorKey.contains("youtube") ||
-        extractor.contains("reddit") ||
-        extractorKey.contains("reddit") ||
-        url.contains("youtube.com") ||
-        url.contains("youtu.be") ||
-        url.contains("reddit.com") ||
-        url.contains("redd.it")
-}
-
 private data class FormatConfig(
     val formatList: List<Format>,
     val videoClips: List<VideoClip>,
     val splitByChapter: Boolean,
     val newTitle: String,
     val selectedSubtitles: List<String>,
-    val selectedAutoCaptions: List<String>,
     val isAudioOnlyDownload: Boolean,
     val downloadDocs: Boolean = false,
 )
@@ -249,19 +217,19 @@ private data class FormatConfig(
 fun FormatPage(
     modifier: Modifier = Modifier,
     videoInfo: VideoInfo,
+    audioOnly: Boolean,
     downloader: DownloaderV2 = koinInject(),
     onNavigateBack: () -> Unit = {},
 ) {
-    if (videoInfo.formats.isNullOrEmpty()) return
-    val audioOnly = EXTRACT_AUDIO.getBoolean()
     val mergeAudioStream = MERGE_MULTI_AUDIO_STREAM.getBoolean()
     val subtitleLanguageRegex = SUBTITLE_LANGUAGE.getString()
     val downloadSubtitle = SUBTITLE.getBoolean()
     val initialSelectedSubtitles =
         if (downloadSubtitle) {
-            videoInfo
-                .run { subtitles.keys + automaticCaptions.keys }
-                .filterWithRegex(subtitleLanguageRegex)
+            videoInfo.subtitlesInLanguages(
+                languages = subtitleLanguageRegex,
+                includeAutoCaptions = AUTO_SUBTITLE.getBoolean(),
+            )
         } else {
             emptySet()
         }
@@ -270,10 +238,8 @@ fun FormatPage(
 
     var diffSubtitleLanguages by remember { mutableStateOf(emptySet<String>()) }
 
-    // Detect whether this site natively separates video and audio streams.
-    // Only YouTube and Reddit require stream merging; all other sites serve
-    // fully-muxed video+audio and should default to a direct combined download.
-    val siteSplitsStreams = requiresStreamMerging(videoInfo)
+    // The page can still be tapped while it slides out.
+    var isEnqueued by remember { mutableStateOf(false) }
 
     FormatPageImpl(
         modifier = modifier,
@@ -281,13 +247,14 @@ fun FormatPage(
         onNavigateBack = onNavigateBack,
         audioOnly = audioOnly,
         mergeAudioStream = !audioOnly && mergeAudioStream,
-        siteSplitsStreams = siteSplitsStreams,
         selectedSubtitleCodes = initialSelectedSubtitles,
-        isClippingAvailable = VIDEO_CLIP.getBoolean() && (videoInfo.duration ?: .0) >= 0,
+        isClippingAvailable = VIDEO_CLIP.getBoolean() && (videoInfo.duration ?: .0) > 0,
     ) { config ->
+        if (isEnqueued) return@FormatPageImpl
+        isEnqueued = true
         with(config) {
             diffSubtitleLanguages =
-                (selectedSubtitles + selectedAutoCaptions)
+                selectedSubtitles
                     .run { this - this.filterWithRegex(subtitleLanguageRegex) }
                     .toSet()
 
@@ -303,7 +270,6 @@ fun FormatPage(
                     splitByChapter = splitByChapter,
                     newTitle = newTitle,
                     selectedSubtitles = selectedSubtitles,
-                    selectedAutoCaptions = selectedAutoCaptions,
                     overridePreferences = null,
                     isAudioOnlyDownload = config.isAudioOnlyDownload,
                 )
@@ -422,14 +388,6 @@ private fun FormatPageImpl(
     videoInfo: VideoInfo = VideoInfo(),
     audioOnly: Boolean = false,
     mergeAudioStream: Boolean = false,
-    /**
-     * When true (YouTube, Reddit), the best-quality video track is video-only and
-     * must be merged with a separate audio stream. When false, the site serves
-     * fully-muxed video+audio and the default selection should prefer a combined
-     * format — merging is only used as a last resort (e.g. when no combined format
-     * is available).
-     */
-    siteSplitsStreams: Boolean = true,
     isClippingAvailable: Boolean = false,
     selectedSubtitleCodes: Set<String>,
     onNavigateBack: () -> Unit = {},
@@ -442,8 +400,10 @@ private fun FormatPageImpl(
     var validatedVideoOnlyFormats by remember { mutableStateOf<List<Format>>(emptyList()) }
     var validatedAudioOnlyFormats by remember { mutableStateOf<List<Format>>(emptyList()) }
     var validatedVideoAudioFormats by remember { mutableStateOf<List<Format>>(emptyList()) }
+    var invalidFormatCount by remember { mutableIntStateOf(0) }
 
-    if (videoInfo.formats.isNullOrEmpty()) return
+    // Empty for a site with a single download link. The suggested format is that link.
+    val allFormats = videoInfo.formats.orEmpty()
 
     // MP4-only filter: when enabled, only MP4-family formats are listed
     // (mp4 video / m4a audio). This is the modern yt-dlp container split — H.264 and
@@ -459,16 +419,16 @@ private fun FormatPageImpl(
 
     // Initial format separation (before validation)
     val rawVideoOnlyFormats =
-        videoInfo.formats.filter { it.vcodec != "none" && it.acodec == "none" }
+        allFormats.filter { it.vcodec != "none" && it.acodec == "none" }
             .reversed()
             .keepMp4("mp4")
     val rawAudioOnlyFormats =
-        videoInfo.formats.filter { it.acodec != "none" && it.vcodec == "none" }
+        allFormats.filter { it.acodec != "none" && it.vcodec == "none" }
             .reversed()
             .keepMp4("m4a")
     // Original video+audio combined formats (usually lower quality like 360p, 480p)
     val rawVideoAudioFormats =
-        videoInfo.formats.filter { it.acodec != "none" && it.vcodec != "none" }
+        allFormats.filter { it.acodec != "none" && it.vcodec != "none" }
             .reversed()
             .keepMp4("mp4")
     
@@ -476,24 +436,15 @@ private fun FormatPageImpl(
     LaunchedEffect(videoInfo, mp4Only) {
         isValidatingFormats = true
         try {
-            // Validate all format categories
+            // Validate all format categories. yt-dlp's order is kept: it knows the original language.
             validatedVideoOnlyFormats = FormatValidator.filterValidFormats(rawVideoOnlyFormats, checkUrlAccessibility = false)
-            validatedAudioOnlyFormats =
-                FormatValidator.filterValidFormats(rawAudioOnlyFormats, checkUrlAccessibility = false)
-                    .sortedWith(
-                        compareByDescending<Format> { getAudioQualityScore(it) }
-                            .thenByDescending { it.fileSizeApprox ?: it.fileSize ?: 0.0 }
-                    )
+            validatedAudioOnlyFormats = FormatValidator.filterValidFormats(rawAudioOnlyFormats, checkUrlAccessibility = false)
             validatedVideoAudioFormats = FormatValidator.filterValidFormats(rawVideoAudioFormats, checkUrlAccessibility = false)
-
-            // Drop "high resolution but implausibly tiny size" video formats so only
-            // genuine high-resolution + proper-size streams are shown (bitrate must justify
-            // the advertised resolution). Audio formats are left untouched.
-            val durationSec = videoInfo.duration ?: 0.0
-            validatedVideoOnlyFormats =
-                FormatValidator.filterImplausibleVideoSizes(validatedVideoOnlyFormats, durationSec)
-            validatedVideoAudioFormats =
-                FormatValidator.filterImplausibleVideoSizes(validatedVideoAudioFormats, durationSec)
+            invalidFormatCount =
+                rawVideoOnlyFormats.size + rawAudioOnlyFormats.size + rawVideoAudioFormats.size -
+                    validatedVideoOnlyFormats.size -
+                    validatedAudioOnlyFormats.size -
+                    validatedVideoAudioFormats.size
 
             // Deduplicate by resolution to avoid showing multiple formats for same resolution
             validatedVideoOnlyFormats = FormatValidator.deduplicateByResolution(validatedVideoOnlyFormats)
@@ -507,6 +458,7 @@ private fun FormatPageImpl(
             validatedVideoOnlyFormats = rawVideoOnlyFormats
             validatedAudioOnlyFormats = rawAudioOnlyFormats
             validatedVideoAudioFormats = rawVideoAudioFormats
+            invalidFormatCount = 0
         } finally {
             isValidatingFormats = false
         }
@@ -550,16 +502,6 @@ private fun FormatPageImpl(
         }
     }
     
-    // Find highest resolution format from allVideoFormats for suggested section
-    // This will be the best quality format based on resolution sorting
-    val highestVideoFormat = remember(audioOnly, allVideoFormats) {
-        if (!audioOnly && allVideoFormats.isNotEmpty()) {
-            allVideoFormats.firstOrNull() // Already sorted by quality, highest quality first
-        } else {
-            null
-        }
-    }
-
     val duration = videoInfo.duration ?: 0.0
 
     var isListView by remember { mutableStateOf(FORMAT_LIST_VIEW.getBoolean()) }
@@ -569,31 +511,17 @@ private fun FormatPageImpl(
     // Show all video formats by default (including merged high-quality ones)
     var videoAudioItemLimit by remember { mutableIntStateOf(Int.MAX_VALUE) }
 
+    val suggestedFormats = remember(videoInfo) { videoInfo.suggestedFormats() }
+    // For audio the user picks from the audio formats. Without any, the audio is taken from a video.
     val isSuggestedFormatAvailable =
-        !audioOnly &&
-            (!videoInfo.requestedFormats.isNullOrEmpty() ||
-                !videoInfo.requestedDownloads.isNullOrEmpty())
+        suggestedFormats.isNotEmpty() && (!audioOnly || rawAudioOnlyFormats.isEmpty())
 
     var isSuggestedFormatSelected by remember { mutableStateOf(isSuggestedFormatAvailable) }
 
     var selectedVideoAudioFormat by remember { mutableIntStateOf(NOT_SELECTED) }
     var selectedVideoOnlyFormat by remember { mutableIntStateOf(NOT_SELECTED) }
     val selectedAudioOnlyFormats = remember { mutableStateListOf<Int>() }
-    
-    // Clear invalid selections when validated lists change
-    LaunchedEffect(allVideoFormats.size, audioOnlyFormats.size, videoOnlyFormats.size) {
-        // Clear video+audio selection if index is now out of bounds
-        if (selectedVideoAudioFormat != NOT_SELECTED && selectedVideoAudioFormat >= allVideoFormats.size) {
-            selectedVideoAudioFormat = NOT_SELECTED
-        }
-        // Clear video-only selection if index is now out of bounds
-        if (selectedVideoOnlyFormat != NOT_SELECTED && selectedVideoOnlyFormat >= videoOnlyFormats.size) {
-            selectedVideoOnlyFormat = NOT_SELECTED
-        }
-        // Clear audio selections that are now out of bounds
-        selectedAudioOnlyFormats.removeAll { it >= audioOnlyFormats.size }
-    }
-    
+
     val context = LocalContext.current
 
     val uriHandler = LocalUriHandler.current
@@ -650,77 +578,13 @@ private fun FormatPageImpl(
         mergedVideoFormats,
         videoOnlyFormats,
         audioOnlyFormats,
-        videoAudioFormats,
         bestAudioFormat,
-        highestVideoFormat,
-        audioOnly,
-        siteSplitsStreams,
+        suggestedFormats,
     ) {
         derivedStateOf {
             mutableListOf<Format>().apply {
                 if (isSuggestedFormatSelected) {
-                    if (!audioOnly) {
-                        if (siteSplitsStreams) {
-                            // ── YouTube / Reddit path ────────────────────────────────────────
-                            // These platforms serve high-quality video as a video-only stream.
-                            // We must merge the best video-only track with the best audio track.
-                            if (highestVideoFormat != null) {
-                                val isMergedFormat = mergedVideoFormats.any { it.formatId == highestVideoFormat.formatId }
-                                if (isMergedFormat && bestAudioFormat != null) {
-                                    val originalVideoFormat = videoOnlyFormats.find {
-                                        it.formatId == highestVideoFormat.formatId
-                                    }
-                                    if (originalVideoFormat != null) {
-                                        add(originalVideoFormat)
-                                        add(bestAudioFormat)
-                                    }
-                                } else {
-                                    add(highestVideoFormat)
-                                }
-                            } else {
-                                videoInfo.requestedFormats?.let { addAll(it) }
-                                    ?: videoInfo.requestedDownloads?.forEach {
-                                        it.requestedFormats?.let { addAll(it) }
-                                    }
-                            }
-                        } else {
-                            // ── All other sites path ─────────────────────────────────────────
-                            // These platforms already provide fully-muxed video+audio streams.
-                            // Prefer the best combined format; only fall back to merging when
-                            // no combined formats exist at all.
-                            val bestCombined = videoAudioFormats
-                                .maxByOrNull { getQualityScore(it) }
-                            if (bestCombined != null) {
-                                // Direct combined stream — no merging needed.
-                                add(bestCombined)
-                            } else if (highestVideoFormat != null) {
-                                // No combined formats available: fall back to merge.
-                                val isMergedFormat = mergedVideoFormats.any { it.formatId == highestVideoFormat.formatId }
-                                if (isMergedFormat && bestAudioFormat != null) {
-                                    val originalVideoFormat = videoOnlyFormats.find {
-                                        it.formatId == highestVideoFormat.formatId
-                                    }
-                                    if (originalVideoFormat != null) {
-                                        add(originalVideoFormat)
-                                        add(bestAudioFormat)
-                                    }
-                                } else {
-                                    add(highestVideoFormat)
-                                }
-                            } else {
-                                videoInfo.requestedFormats?.let { addAll(it) }
-                                    ?: videoInfo.requestedDownloads?.forEach {
-                                        it.requestedFormats?.let { addAll(it) }
-                                    }
-                            }
-                        }
-                    } else {
-                        // Audio-only download: fall back to original requested formats.
-                        videoInfo.requestedFormats?.let { addAll(it) }
-                            ?: videoInfo.requestedDownloads?.forEach {
-                                it.requestedFormats?.let { addAll(it) }
-                            }
-                    }
+                    addAll(suggestedFormats)
                 } else {
                     selectedAudioOnlyFormats.forEach { index ->
                         audioOnlyFormats.getOrNull(index)?.let { add(it) }
@@ -758,8 +622,6 @@ private fun FormatPageImpl(
         mutableStateListOf<String>().apply { addAll(selectedSubtitleCodes) }
     }
 
-    val selectedAutoCaptions = remember { mutableStateListOf<String>() }
-
     Scaffold(
         modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
@@ -792,8 +654,7 @@ private fun FormatPageImpl(
                 selectedVideoAudioFormat != NOT_SELECTED || 
                 selectedVideoOnlyFormat != NOT_SELECTED || 
                 selectedAudioOnlyFormats.isNotEmpty()
-            val isNetworkAvailable = FormatValidator.isNetworkAvailable()
-            val canDownload = isFormatSelected && isNetworkAvailable && !isValidatingFormats
+            val canDownload = isFormatSelected && !isValidatingFormats
 
             AnimatedVisibility(
                 visible = isFormatSelected,
@@ -805,7 +666,9 @@ private fun FormatPageImpl(
                     expanded = isFabExpanded,
                     enabled = canDownload,
                     onClick = {
-                        if (canDownload) {
+                        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+                            context.makeToast(PreferenceUtil.getNetworkErrorMessage())
+                        } else if (canDownload) {
                             onDownloadPressed(
                                 FormatConfig(
                                     formatList = formatList,
@@ -815,7 +678,6 @@ private fun FormatPageImpl(
                                     splitByChapter = isSplittingVideo,
                                     newTitle = videoTitle,
                                     selectedSubtitles = selectedSubtitles,
-                                    selectedAutoCaptions = selectedAutoCaptions,
                                     isAudioOnlyDownload = audioOnly || (
                                         !isSuggestedFormatSelected && 
                                         selectedVideoAudioFormat == NOT_SELECTED && 
@@ -839,8 +701,7 @@ private fun FormatPageImpl(
                     },
                     text = {
                         Text(
-                            if (!isNetworkAvailable) "No Network"
-                            else if (isValidatingFormats) "Validating..."
+                            if (isValidatingFormats) "Validating..."
                             else if (selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty())
                                 stringResource(R.string.download_and_merge)
                             else stringResource(R.string.start_download)
@@ -874,7 +735,12 @@ private fun FormatPageImpl(
                         onClippingToggled = { isClippingVideo = !isClippingVideo },
                         onSplittingToggled = { isSplittingVideo = !isSplittingVideo },
                         onRename = { showRenameDialog = true },
-                        onOpenThumbnail = { uriHandler.openUri(thumbnail.toHttpsUrl()) },
+                        onOpenThumbnail = {
+                            thumbnail
+                                .toHttpsUrl()
+                                .takeIf { it.isNotBlank() }
+                                ?.let { uriHandler.openUri(it) }
+                        },
                     )
                 }
             }
@@ -892,6 +758,10 @@ private fun FormatPageImpl(
                         onClick = {
                             mp4Only = !mp4Only
                             FORMAT_MP4_ONLY.updateBoolean(mp4Only)
+                            // Selections are positions in the lists, and the lists change now.
+                            selectedVideoAudioFormat = NOT_SELECTED
+                            selectedVideoOnlyFormat = NOT_SELECTED
+                            selectedAudioOnlyFormats.clear()
                         },
                         label = stringResource(R.string.mp4_only),
                         colors = FilterChipDefaults.filterChipColors(
@@ -1046,7 +916,7 @@ private fun FormatPageImpl(
                 }
             }
 
-            if (suggestedSubtitleMap.isNotEmpty()) {
+            if (suggestedSubtitleMap.isNotEmpty() || otherSubtitleMap.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -1124,27 +994,10 @@ private fun FormatPageImpl(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // Display the highest format from allVideoFormats (merged format)
-                        val displayFormat = if (highestVideoFormat != null && !audioOnly) {
-                            // Check if it's a merged format to show proper info
-                            val isMergedFormat = mergedVideoFormats.any { it.formatId == highestVideoFormat.formatId }
-                            
-                            if (isMergedFormat && bestAudioFormat != null) {
-                                // Show as merged format (video + audio)
-                                val originalVideoFormat = videoOnlyFormats.find { 
-                                    it.formatId == highestVideoFormat.formatId 
-                                }
-                                listOfNotNull(originalVideoFormat, bestAudioFormat)
-                            } else {
-                                // Original combined format
-                                listOf(highestVideoFormat)
-                            }
-                        } else null
-                        
                         SuggestedFormatItem(
                             modifier = Modifier.weight(1f),
                             videoInfo = videoInfo,
-                            overrideFormats = displayFormat,
+                            overrideFormats = suggestedFormats,
                             selected = isSuggestedFormatSelected,
                             onClick = onClick,
                         )
@@ -1156,9 +1009,8 @@ private fun FormatPageImpl(
             if (!isValidatingFormats) {
                 val totalRawFormats = rawVideoOnlyFormats.size + rawAudioOnlyFormats.size + rawVideoAudioFormats.size
                 val totalValidatedFormats = videoOnlyFormats.size + audioOnlyFormats.size + videoAudioFormats.size
-                val filteredCount = totalRawFormats - totalValidatedFormats
-                
-                if (filteredCount > 0) {
+
+                if (invalidFormatCount > 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Surface(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
@@ -1167,7 +1019,7 @@ private fun FormatPageImpl(
                         ) {
                             PreferenceInfo(
                                 modifier = Modifier.fillMaxWidth(),
-                                text = "$filteredCount format(s) filtered out (DRM-protected, unsupported codec, or invalid URL)",
+                                text = "$invalidFormatCount format(s) filtered out (DRM-protected, unsupported codec, or invalid URL)",
                                 applyPaddings = true,
                             )
                         }
@@ -1294,9 +1146,7 @@ private fun FormatPageImpl(
                         if (selectedAudioOnlyFormats.contains(index)) {
                             selectedAudioOnlyFormats.remove(index)
                         } else {
-                            // Force single audio when merging with a video-only format;
-                            // otherwise respect the multi-audio-stream preference.
-                            if (!mergeAudioStream || selectedVideoOnlyFormat != NOT_SELECTED) {
+                            if (!mergeAudioStream) {
                                 selectedAudioOnlyFormats.clear()
                             }
                             // Clear combined video+audio (incompatible with separate audio).
@@ -1354,12 +1204,6 @@ private fun FormatPageImpl(
                                 // Do NOT clear selectedAudioOnlyFormats — it can coexist for merging.
                                 selectedVideoAudioFormat = NOT_SELECTED
                                 isSuggestedFormatSelected = false
-                                // If multiple audios are selected, keep only one for a clean merge.
-                                if (selectedAudioOnlyFormats.size > 1) {
-                                    val first = selectedAudioOnlyFormats.first()
-                                    selectedAudioOnlyFormats.clear()
-                                    selectedAudioOnlyFormats.add(first)
-                                }
                                 index
                             }
                     }
@@ -1401,9 +1245,9 @@ private fun FormatPageImpl(
         SubtitleSelectionDialog(
             suggestedSubtitles = suggestedSubtitleMap,
             autoCaptions = otherSubtitleMap,
-            selectedSubtitles = selectedSubtitles,
+            initialSelection = selectedSubtitles,
             onDismissRequest = { showSubtitleSelectionDialog = false },
-            onConfirm = { subs, autoSubs ->
+            onConfirm = { subs ->
                 selectedSubtitles.run {
                     clear()
                     addAll(subs)
@@ -1505,25 +1349,25 @@ private fun (List<SubtitleFormat>).getSubtitleName(): String? = firstOrNull()?.n
 private fun SubtitleSelectionDialog(
     suggestedSubtitles: Map<String, List<SubtitleFormat>>,
     autoCaptions: Map<String, List<SubtitleFormat>>,
-    selectedSubtitles: List<String>,
+    initialSelection: List<String>,
     onDismissRequest: () -> Unit = {},
-    onConfirm: (subs: List<String>, autoSubs: List<String>) -> Unit = { _, _ -> },
+    onConfirm: (List<String>) -> Unit = {},
 ) {
     var searchText by remember { mutableStateOf("") }
+    val initiallySelected = remember { initialSelection.toList() }
     val selectedSubtitles = remember {
-        mutableStateListOf<String>().apply { addAll(selectedSubtitles) }
+        mutableStateListOf<String>().apply { addAll(initiallySelected) }
     }
-    val selectedAutoCaptions = remember { mutableStateListOf<String>() }
 
     val suggestedSubtitlesFiltered =
         suggestedSubtitles.filterWithSearchText(searchText).sortedWithSelection(selectedSubtitles)
     val autoCaptionsFiltered =
-        autoCaptions.filterWithSearchText(searchText).sortedWithSelection(selectedSubtitles)
+        autoCaptions.filterWithSearchText(searchText).sortedWithSelection(initiallySelected)
 
     SealDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         onDismissRequest = onDismissRequest,
-        confirmButton = { ConfirmButton { onConfirm(selectedSubtitles, selectedAutoCaptions) } },
+        confirmButton = { ConfirmButton { onConfirm(selectedSubtitles) } },
         dismissButton = { DismissButton { onDismissRequest() } },
         title = { Text(text = stringResource(id = R.string.subtitle_language)) },
         icon = { Icon(imageVector = Icons.Outlined.Subtitles, contentDescription = null) },
@@ -1580,12 +1424,12 @@ private fun SubtitleSelectionDialog(
                             item(key = code) {
                                 DialogCheckBoxItem(
                                     modifier = Modifier.animateItem(),
-                                    checked = selectedAutoCaptions.contains(code),
+                                    checked = selectedSubtitles.contains(code),
                                     onValueChange = {
-                                        if (selectedAutoCaptions.contains(code)) {
-                                            selectedAutoCaptions.remove(code)
+                                        if (selectedSubtitles.contains(code)) {
+                                            selectedSubtitles.remove(code)
                                         } else {
-                                            selectedAutoCaptions.add(code)
+                                            selectedSubtitles.add(code)
                                         }
                                     },
                                     text = formats.first().run { name ?: protocol ?: code },
@@ -1626,7 +1470,7 @@ private fun SubtitleSelectionDialogPreview() {
         SubtitleSelectionDialog(
             suggestedSubtitles = subMap,
             autoCaptions = captionsMap,
-            selectedSubtitles = listOf(),
+            initialSelection = listOf(),
         )
     }
 }
@@ -1846,10 +1690,20 @@ private fun ClickableTextAction(
     }
 }
 
+/** The setting is free text, so parts of it that are not a valid regex match nothing. */
 fun <T : Collection<String>> T.filterWithRegex(subtitleLanguageRegex: String): Set<String> {
-    val regexGroup = subtitleLanguageRegex.split(',')
-    return filter { language -> regexGroup.any { Regex(it).matchEntire(language) != null } }.toSet()
+    val regexGroup =
+        subtitleLanguageRegex.split(',').mapNotNull { runCatching { Regex(it) }.getOrNull() }
+    return filter { language -> regexGroup.any { it.matches(language) } }.toSet()
 }
+
+/** The subtitles that the subtitle settings would download for this video. */
+internal fun VideoInfo.subtitlesInLanguages(
+    languages: String,
+    includeAutoCaptions: Boolean,
+): Set<String> =
+    (if (includeAutoCaptions) subtitles.keys + automaticCaptions.keys else subtitles.keys)
+        .filterWithRegex(languages)
 
 @Composable
 @Preview

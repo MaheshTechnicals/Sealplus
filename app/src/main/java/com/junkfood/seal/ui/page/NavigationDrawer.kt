@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.page
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,10 +52,12 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,6 +104,11 @@ fun NavigationDrawer(
     var showHiddenContentAuthScreen by remember { mutableStateOf(false) }
     var hiddenContentAuthDone by remember { mutableStateOf(false) }
 
+    // Rotating a large phone switches between the two layouts below. Movable, so that the open page
+    // (for example the browser) moves along instead of starting again.
+    val currentContent by rememberUpdatedState(content)
+    val page = remember { movableContentOf { currentContent() } }
+
     Box(modifier = Modifier.fillMaxSize()) {
     when (windowWidth) {
         WindowWidthSizeClass.Compact,
@@ -123,7 +131,7 @@ fun NavigationDrawer(
                         )
                     }
                 },
-                content = content,
+                content = page,
             )
         }
         WindowWidthSizeClass.Expanded -> {
@@ -172,15 +180,22 @@ fun NavigationDrawer(
                             Spacer(Modifier.weight(1f))
                         }
                     }
-                    content()
+                    page()
                 }
             }
         }
     }
 
+    // Added when the drawer opens, so it comes before the back handler of the page below. Home
+    // would otherwise show its exit dialog.
+    if (drawerState.isOpen) {
+        BackHandler { scope.launch { drawerState.close() } }
+    }
+
     // Full-screen LockScreen overlay — rendered outside the narrow ModalDrawerSheet
     // so it covers the entire display.
     if (showHiddenContentAuthScreen && !hiddenContentAuthDone) {
+        BackHandler { showHiddenContentAuthScreen = false }
         Box(modifier = Modifier.fillMaxSize()) {
             LockScreen(
                 onUnlocked = {

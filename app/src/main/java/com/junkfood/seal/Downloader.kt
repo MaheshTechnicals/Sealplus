@@ -177,7 +177,7 @@ object Downloader {
                 .combine(mutableQuickDownloadCount) { isRunning, cnt ->
                     if (!isRunning) cnt > 0 else true
                 }
-                .collect { if (it) startService() else stopService() }
+                .collect { if (it) startService(this@Downloader) else stopService(this@Downloader) }
         }
     }
 
@@ -216,7 +216,7 @@ object Downloader {
         val key = makeKey(url, template.name)
         NotificationUtil.finishNotification(
             notificationId = key.toNotificationId(),
-            title = key,
+            title = template.name,
             text = context.getString(R.string.status_completed),
         )
         mutableTaskList.run {

@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.ThumbnailFormat
 import com.junkfood.seal.util.ThumbnailQuality
 import com.junkfood.seal.util.ThumbnailUtil
+import com.junkfood.seal.util.makeToast
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Backs the "Thumbnail Downloader" tool: given a YouTube URL, resolves the highest-resolution
@@ -33,6 +37,7 @@ class ThumbnailDownloadViewModel : ViewModel() {
 
     private var debounceJob: Job? = null
     private var fetchJob: Job? = null
+    private var fetchTaskKey = ""
 
     // Small in-memory cache keyed by video ID so re-entering/re-pasting the same URL in the
     // same session (e.g. after navigating away and back) is instant instead of re-running
@@ -82,10 +87,13 @@ class ThumbnailDownloadViewModel : ViewModel() {
      */
     fun updateUrl(url: String) {
         debounceJob?.cancel()
-        fetchJob?.cancel()
+        stopToolFetch(fetchJob, fetchTaskKey)
         val trimmed = url.trim()
         val videoId = ThumbnailUtil.extractVideoId(trimmed)
         val isValid = videoId != null
+
+        // Nothing of the previous video may stay on the page of another one.
+        if (videoId != mutableViewStateFlow.value.videoId) clearPreview()
 
         mutableViewStateFlow.update {
             it.copy(
@@ -96,10 +104,7 @@ class ThumbnailDownloadViewModel : ViewModel() {
             )
         }
 
-        if (!isValid) {
-            clearPreview()
-            return
-        }
+        if (!isValid) return
 
         // Cache hit — show instantly, no network round trip, no loading skeleton.
         previewCache[videoId]?.let { cached ->
@@ -124,49 +129,54 @@ class ThumbnailDownloadViewModel : ViewModel() {
     }
 
     private fun fetchPreview(url: String, videoId: String) {
-        fetchJob?.cancel()
+        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+            mutableViewStateFlow.update {
+                it.copy(errorMessage = App.context.getString(PreferenceUtil.getNetworkErrorMessage()))
+            }
+            return
+        }
         mutableViewStateFlow.update { it.copy(isFetching = true, errorMessage = null) }
+        val taskKey = "ThumbnailTool_${UUID.randomUUID()}"
+        fetchTaskKey = taskKey
         fetchJob = viewModelScope.launch(Dispatchers.IO) {
-            DownloadUtil.fetchVideoInfoFromUrl(url = url)
+            DownloadUtil.fetchVideoInfoFromUrl(url = url, taskKey = taskKey)
                 .onSuccess { info ->
                     val bestThumbnailUrl =
                         ThumbnailUtil.resolveBestThumbnailUrl(videoId, info.thumbnail)
-                    val title = info.title.ifBlank { "Untitled video" }
+                    val title = info.title.ifBlank { App.context.getString(R.string.untitled_video) }
                     val channelName = (info.uploader ?: info.channel).orEmpty()
 
-                    previewCache[videoId] = PreviewData(title, channelName, bestThumbnailUrl)
-                    if (previewCache.size > maxCacheSize) {
-                        previewCache.remove(previewCache.keys.first())
-                    }
+                    // updateUrl() cancels this job on the main thread, so a stale result can never
+                    // be applied to a different URL.
+                    withContext(Dispatchers.Main) {
+                        previewCache[videoId] = PreviewData(title, channelName, bestThumbnailUrl)
+                        if (previewCache.size > maxCacheSize) {
+                            previewCache.remove(previewCache.keys.first())
+                        }
 
-                    // Guard against a stale response landing after the user has since typed a
-                    // different URL — only apply the result if it still matches.
-                    if (mutableViewStateFlow.value.videoId != videoId &&
-                        mutableViewStateFlow.value.url.trim() != url
-                    ) {
-                        return@onSuccess
+                        mutableViewStateFlow.update {
+                            it.copy(
+                                isFetching = false,
+                                videoId = videoId,
+                                title = title,
+                                channelName = channelName,
+                                thumbnailUrl = bestThumbnailUrl,
+                                fileName = it.fileName.ifBlank { title },
+                                errorMessage = null,
+                            )
+                        }
+                        refreshFileSizeEstimate(bestThumbnailUrl)
                     }
-
-                    mutableViewStateFlow.update {
-                        it.copy(
-                            isFetching = false,
-                            videoId = videoId,
-                            title = title,
-                            channelName = channelName,
-                            thumbnailUrl = bestThumbnailUrl,
-                            fileName = it.fileName.ifBlank { title },
-                            errorMessage = null,
-                        )
-                    }
-                    refreshFileSizeEstimate(bestThumbnailUrl)
                 }
                 .onFailure { th ->
-                    mutableViewStateFlow.update {
-                        it.copy(
-                            isFetching = false,
-                            errorMessage = th.message
-                                ?: App.context.getString(R.string.thumbnail_fetch_failed),
-                        )
+                    withContext(Dispatchers.Main) {
+                        mutableViewStateFlow.update {
+                            it.copy(
+                                isFetching = false,
+                                errorMessage = th.message
+                                    ?: App.context.getString(R.string.thumbnail_fetch_failed),
+                            )
+                        }
                     }
                 }
         }
@@ -181,6 +191,7 @@ class ThumbnailDownloadViewModel : ViewModel() {
                 title = null,
                 channelName = null,
                 thumbnailUrl = null,
+                fileName = "",
                 downloadSuccess = false,
                 savedFilePath = null,
                 fileSizeBytes = null,
@@ -201,10 +212,12 @@ class ThumbnailDownloadViewModel : ViewModel() {
     /** Downloads the raw thumbnail once so the summary can show an initial file-size estimate. */
     private fun refreshFileSizeEstimate(thumbnailUrl: String) {
         sizeEstimateJob?.cancel()
+        rawThumbnailBytes = null
+        mutableViewStateFlow.update { it.copy(fileSizeBytes = null) }
         sizeEstimateJob = viewModelScope.launch(Dispatchers.IO) {
             ThumbnailUtil.downloadThumbnailBytes(thumbnailUrl).onSuccess { bytes ->
-                rawThumbnailBytes = bytes
-                applySizeEstimateFromCache()
+                withContext(Dispatchers.Main) { rawThumbnailBytes = bytes }
+                applySizeEstimateFromCache(bytes)
             }
         }
     }
@@ -220,8 +233,7 @@ class ThumbnailDownloadViewModel : ViewModel() {
         }
     }
 
-    private suspend fun applySizeEstimateFromCache(raw: ByteArray? = rawThumbnailBytes) {
-        val bytes = raw ?: return
+    private suspend fun applySizeEstimateFromCache(bytes: ByteArray) {
         val state = mutableViewStateFlow.value
         ThumbnailUtil.encodeThumbnail(bytes, state.format, state.quality).onSuccess { encoded ->
             mutableViewStateFlow.update { it.copy(fileSizeBytes = encoded.size.toLong()) }
@@ -238,10 +250,14 @@ class ThumbnailDownloadViewModel : ViewModel() {
 
     fun clearAll() {
         debounceJob?.cancel()
-        fetchJob?.cancel()
+        stopToolFetch(fetchJob, fetchTaskKey)
         sizeEstimateJob?.cancel()
         rawThumbnailBytes = null
         mutableViewStateFlow.value = ViewState()
+    }
+
+    override fun onCleared() {
+        stopToolFetch(fetchJob, fetchTaskKey)
     }
 
     /**
@@ -257,11 +273,13 @@ class ThumbnailDownloadViewModel : ViewModel() {
         mutableViewStateFlow.update {
             it.copy(isDownloading = true, downloadSuccess = false, errorMessage = null)
         }
+        // Read together with the state above, so both belong to the same video.
+        val cachedBytes = rawThumbnailBytes
 
         viewModelScope.launch(Dispatchers.IO) {
             // Reuse the raw bytes already fetched for the file-size estimate when available,
             // instead of re-downloading the same thumbnail from YouTube a second time.
-            val rawBytesResult = rawThumbnailBytes?.let { Result.success(it) }
+            val rawBytesResult = cachedBytes?.let { Result.success(it) }
                 ?: ThumbnailUtil.downloadThumbnailBytes(thumbnailUrl)
             rawBytesResult
                 .mapCatching { rawBytes ->
@@ -281,21 +299,28 @@ class ThumbnailDownloadViewModel : ViewModel() {
                 }
                 .onSuccess { savedPath ->
                     mutableViewStateFlow.update {
-                        it.copy(
-                            isDownloading = false,
-                            downloadSuccess = true,
-                            savedFilePath = savedPath,
-                        )
+                        // The page may already show another video.
+                        if (it.videoId != state.videoId) it.copy(isDownloading = false)
+                        else
+                            it.copy(
+                                isDownloading = false,
+                                downloadSuccess = true,
+                                savedFilePath = savedPath,
+                            )
                     }
                 }
                 .onFailure { th ->
                     mutableViewStateFlow.update {
-                        it.copy(
-                            isDownloading = false,
-                            errorMessage = th.message
-                                ?: App.context.getString(R.string.thumbnail_download_failed),
-                        )
+                        if (it.videoId != state.videoId) it.copy(isDownloading = false)
+                        else
+                            it.copy(
+                                isDownloading = false,
+                                errorMessage = th.message
+                                    ?: App.context.getString(R.string.thumbnail_download_failed),
+                            )
                     }
+                    // The error card is at the top of the page, far above the Download button.
+                    App.context.makeToast(R.string.thumbnail_download_failed)
                 }
         }
     }

@@ -49,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -72,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.junkfood.seal.MainActivity
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.ui.common.AsyncImageImpl
@@ -117,19 +117,16 @@ fun VideoDetailDrawer(
     val hapticFeedback = LocalHapticFeedback.current
     BackHandler(sheetState.targetValue == ModalBottomSheetValue.Expanded) { onDismissRequest() }
 
-    val onReDownload =
-        remember(info) {
-            {
-                context.startActivity(
-                    Intent().apply {
-                        action = Intent.ACTION_SEND
-                        setPackage(context.packageName)
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, info.videoUrl)
-                    }
-                )
+    val onReDownload = {
+        onDismissRequest()
+        context.startActivity(
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_SEND
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, info.videoUrl)
             }
-        }
+        )
+    }
 
     val shareTitle = stringResource(id = R.string.share)
     with(info) {
@@ -154,7 +151,10 @@ fun VideoDetailDrawer(
             onOpenLink = {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                 onDismissRequest()
-                uriHandler.openUri(videoUrl)
+                // The saved link can be empty, or no installed app can open it.
+                uriHandler
+                    .runCatching { openUri(videoUrl) }
+                    .onFailure { context.makeToast(R.string.open_link_failed) }
             },
             onShareFile = {
                 view.slightHapticFeedback()
@@ -434,7 +434,7 @@ fun VideoDetailDrawerImpl(
                         ),
                         onClick = {
                             clipboardManager.setText(AnnotatedString(videoPath))
-                            context.makeToast(R.string.link_copied)
+                            context.makeToast(R.string.info_copied)
                         },
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {

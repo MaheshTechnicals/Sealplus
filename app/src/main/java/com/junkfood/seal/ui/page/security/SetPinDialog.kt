@@ -6,7 +6,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.CheckCircle
@@ -50,9 +52,17 @@ fun SetPinDialog(
     var errorMessage by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // The confirmed PIN is being hashed and stored.
+    val isSaving = state == SetPinState.CONFIRM_NEW_PIN && confirmPin.length == 4
     
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            when {
+                // The PIN is stored already, so closing early must still finish the setup.
+                state == SetPinState.SUCCESS -> onPinSet()
+                !isSaving -> onDismiss()
+            }
+        },
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = false
@@ -67,6 +77,7 @@ fun SetPinDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -184,7 +195,7 @@ fun SetPinDialog(
                                     else -> {}
                                 }
                             },
-                            isEnabled = state in listOf(SetPinState.ENTER_NEW_PIN, SetPinState.CONFIRM_NEW_PIN)
+                            isEnabled = currentPin.length < 4
                         )
                     }
                     SetPinState.SUCCESS -> {
@@ -211,6 +222,7 @@ fun SetPinDialog(
                     // Cancel Button
                     TextButton(
                         onClick = onDismiss,
+                        enabled = !isSaving,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(stringResource(android.R.string.cancel))

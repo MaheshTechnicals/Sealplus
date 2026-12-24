@@ -47,7 +47,6 @@ import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
 import com.junkfood.seal.util.AUDIO_CONVERT
 import com.junkfood.seal.util.CROP_ARTWORK
-import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.DownloadUtil.toFormatSorter
 import com.junkfood.seal.util.EMBED_METADATA
@@ -66,6 +65,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
+import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VIDEO_FORMAT
 import com.junkfood.seal.util.VIDEO_QUALITY
@@ -102,6 +102,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
     //    val audioFormat by remember(showAudioFormatDialog) {
     // mutableStateOf(PreferenceStrings.getAudioFormatDesc()) }
     var convertAudio by AUDIO_CONVERT.booleanState
+    var useCustomAudioPreset by USE_CUSTOM_AUDIO_PRESET.booleanState
     var isFormatSortingEnabled by FORMAT_SORTING.booleanState
     //    val audioQuality by remember(showAudioQualityDialog) {
     // mutableStateOf(PreferenceStrings.getAudioQualityDesc()) }
@@ -120,14 +121,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
             )
         },
         content = {
-            val isCustomCommandEnabled by remember { mutableStateOf(CUSTOM_COMMAND.getBoolean()) }
             LazyColumn(contentPadding = it) {
-                if (isCustomCommandEnabled)
-                    item {
-                        PreferenceInfo(
-                            text = stringResource(id = R.string.custom_command_enabled_hint)
-                        )
-                    }
                 item { PreferenceSubtitle(text = stringResource(id = R.string.audio)) }
                 item {
                     PreferenceSwitch(
@@ -135,7 +129,6 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         description = stringResource(id = R.string.extract_audio_summary),
                         icon = Icons.Outlined.MusicNote,
                         isChecked = audioSwitch,
-                        enabled = !isCustomCommandEnabled,
                         onClick = {
                             audioSwitch = !audioSwitch
                             PreferenceUtil.updateValue(EXTRACT_AUDIO, audioSwitch)
@@ -166,12 +159,17 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(R.string.convert_audio_format),
                         description = PreferenceStrings.getAudioConvertDesc(convertFormat),
                         icon = Icons.Outlined.Sync,
-                        enabled = audioSwitch && !isCustomCommandEnabled,
+                        enabled = audioSwitch,
                         onClick = { showAudioConvertDialog = true },
-                        isChecked = convertAudio,
+                        // Converting is part of the custom audio preset, see "Best quality".
+                        isChecked = convertAudio && useCustomAudioPreset,
                         onChecked = {
-                            convertAudio = !convertAudio
+                            convertAudio = !(convertAudio && useCustomAudioPreset)
                             AUDIO_CONVERT.updateBoolean(convertAudio)
+                            if (convertAudio) {
+                                useCustomAudioPreset = true
+                                USE_CUSTOM_AUDIO_PRESET.updateBoolean(true)
+                            }
                         },
                     )
                 }
@@ -179,7 +177,6 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                     PreferenceSwitch(
                         title = stringResource(id = R.string.embed_metadata),
                         description = stringResource(id = R.string.embed_metadata_desc),
-                        enabled = audioSwitch && !isCustomCommandEnabled,
                         isChecked = embedMetadata,
                         icon = Icons.Outlined.ArtTrack,
                         onClick = {
@@ -193,7 +190,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(R.string.crop_artwork),
                         description = stringResource(R.string.crop_artwork_desc),
                         icon = Icons.Outlined.Crop,
-                        enabled = embedMetadata && audioSwitch && !isCustomCommandEnabled,
+                        enabled = embedMetadata,
                         isChecked = isArtworkCroppingEnabled,
                     ) {
                         isArtworkCroppingEnabled = !isArtworkCroppingEnabled
@@ -206,7 +203,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(R.string.video_format_preference),
                         description = PreferenceStrings.getVideoFormatLabel(videoFormat),
                         icon = Icons.Outlined.VideoFile,
-                        enabled = !audioSwitch && !isCustomCommandEnabled && !isFormatSortingEnabled,
+                        enabled = !audioSwitch && !isFormatSortingEnabled,
                     ) {
                         showVideoFormatDialog = true
                     }
@@ -216,7 +213,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(id = R.string.video_quality),
                         description = PreferenceStrings.getVideoResolutionDesc(videoQuality),
                         icon = Icons.Outlined.HighQuality,
-                        enabled = !audioSwitch && !isCustomCommandEnabled && !isFormatSortingEnabled,
+                        enabled = !audioSwitch && !isFormatSortingEnabled,
                     ) {
                         showVideoQualityDialog = true
                     }
@@ -242,9 +239,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         isChecked = (downloadSubtitle && embedSubtitle) || remuxToMkv,
                         icon = Icons.Outlined.Movie,
                         enabled =
-                            !(downloadSubtitle && embedSubtitle) &&
-                                !isCustomCommandEnabled &&
-                                !audioSwitch,
+                            !(downloadSubtitle && embedSubtitle) && !audioSwitch,
                         onClick = {
                             remuxToMkv = !remuxToMkv
                             MERGE_OUTPUT_MKV.updateBoolean(remuxToMkv)
@@ -262,7 +257,6 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                     PreferenceItem(
                         title = stringResource(id = R.string.subtitle),
                         icon = Icons.Outlined.Subtitles,
-                        enabled = !isCustomCommandEnabled,
                         description = stringResource(id = R.string.subtitle_desc),
                     ) {
                         navigateToSubtitlePage()
@@ -273,7 +267,6 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(id = R.string.format_sorting),
                         icon = Icons.Outlined.Sort,
                         description = stringResource(id = R.string.format_sorting_desc),
-                        enabled = !isCustomCommandEnabled,
                         isChecked = isFormatSortingEnabled,
                         onChecked = {
                             isFormatSortingEnabled = !isFormatSortingEnabled
@@ -286,7 +279,6 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                     PreferenceSwitch(
                         title = stringResource(id = R.string.format_selection),
                         icon = Icons.Outlined.VideoSettings,
-                        enabled = !isCustomCommandEnabled,
                         description = stringResource(id = R.string.format_selection_desc),
                         isChecked = isFormatSelectionEnabled,
                     ) {
@@ -300,7 +292,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         description = stringResource(id = R.string.clip_video_desc),
                         icon = Icons.Outlined.ContentCut,
                         isChecked = isVideoClipEnabled,
-                        enabled = !isCustomCommandEnabled && isFormatSelectionEnabled,
+                        enabled = isFormatSelectionEnabled,
                     ) {
                         if (!isVideoClipEnabled) showVideoClipDialog = true
                         else {
@@ -323,7 +315,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                                 showMergeAudioDialog = true
                             }
                         },
-                        enabled = !isCustomCommandEnabled && isFormatSelectionEnabled,
+                        enabled = isFormatSelectionEnabled,
                     )
                 }
             }

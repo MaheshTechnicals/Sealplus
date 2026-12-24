@@ -14,6 +14,9 @@ import com.junkfood.seal.database.objects.SavedCommentSet
 import com.junkfood.seal.database.objects.SavedVideoInfo
 import kotlinx.coroutines.flow.Flow
 
+/** 250,000 characters are at most 1 MB of UTF-8, which fits into a cursor window of 2 MB. */
+private const val COMMENTS_PART_LENGTH = 250_000
+
 @Dao
 interface VideoInfoDao {
 
@@ -115,11 +118,36 @@ interface VideoInfoDao {
 
     @Insert suspend fun insertSavedCommentSet(commentSet: SavedCommentSet): Long
 
-    @Query("SELECT * FROM SavedCommentSet ORDER BY savedAtMillis DESC")
+    // Without the comments ('[]'): a row that is bigger than the cursor window cannot be read.
+    @Query(
+        "SELECT id, videoTitle, uploader, videoUrl, thumbnailUrl, '[]' AS commentsJson, " +
+            "commentCount, savedAtMillis FROM SavedCommentSet ORDER BY savedAtMillis DESC"
+    )
     fun getSavedCommentSetFlow(): Flow<List<SavedCommentSet>>
 
-    @Query("SELECT * FROM SavedCommentSet WHERE id = :id")
-    suspend fun getSavedCommentSetById(id: Int): SavedCommentSet?
+    @Query(
+        "SELECT id, videoTitle, uploader, videoUrl, thumbnailUrl, '[]' AS commentsJson, " +
+            "commentCount, savedAtMillis FROM SavedCommentSet WHERE id = :id"
+    )
+    suspend fun getSavedCommentSetWithoutComments(id: Int): SavedCommentSet?
+
+    @Query("SELECT substr(commentsJson, :start, :length) FROM SavedCommentSet WHERE id = :id")
+    suspend fun getCommentsJsonPart(id: Int, start: Int, length: Int): String?
+
+    /** The whole set. The comments are read in parts, so their size does not matter. */
+    @Transaction
+    suspend fun getSavedCommentSetById(id: Int): SavedCommentSet? {
+        val commentSet = getSavedCommentSetWithoutComments(id) ?: return null
+        val json = StringBuilder()
+        var start = 1 // substr() counts from 1
+        while (true) {
+            val part = getCommentsJsonPart(id, start, COMMENTS_PART_LENGTH).orEmpty()
+            json.append(part)
+            if (part.length < COMMENTS_PART_LENGTH) break
+            start += COMMENTS_PART_LENGTH
+        }
+        return commentSet.copy(commentsJson = json.toString())
+    }
 
     @Query("DELETE FROM SavedCommentSet WHERE id = :id") suspend fun deleteSavedCommentSetById(id: Int)
 }

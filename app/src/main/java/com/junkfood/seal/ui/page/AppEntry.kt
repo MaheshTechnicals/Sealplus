@@ -30,6 +30,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.junkfood.seal.App
 import com.junkfood.seal.R
+import com.junkfood.seal.database.objects.CookieProfile
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.common.Route
@@ -119,6 +120,15 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
         }
     }
 
+    // Only Home reads the shared link and opens the sheet, so a link that arrives while another
+    // page is open has to bring Home back first.
+    val sharedUrl by dialogViewModel.sharedUrlFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(sharedUrl) {
+        if (sharedUrl.isNotBlank() && navController.currentDestination?.route != Route.HOME) {
+            navController.popBackStack(route = Route.HOME, inclusive = false)
+        }
+    }
+
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     var currentTopDestination by rememberSaveable { mutableStateOf(currentRoute) }
 
@@ -154,6 +164,14 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                 animatedComposable(Route.HOME) {
                     NewHomePage(
                         dialogViewModel = dialogViewModel,
+                        onNavigateToCookieGeneratorPage = { url ->
+                            cookiesViewModel.setEditingProfile(
+                                CookieProfile(id = 0, url = url, content = "")
+                            )
+                            navController.navigate(Route.COOKIE_GENERATOR_WEBVIEW) {
+                                launchSingleTop = true
+                            }
+                        },
                         onMenuOpen = {
                             view.slightHapticFeedback()
                             scope.launch { drawerState.open() }

@@ -3,6 +3,7 @@ package com.junkfood.seal.ui.page.browser
 import android.net.Uri
 import com.junkfood.seal.App
 import java.util.concurrent.ConcurrentHashMap
+import com.junkfood.seal.util.PreferenceUtil
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -96,8 +99,8 @@ object MediaSniffer {
     private val audioExtensions = setOf("mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac")
     private val streamExtensions = setOf("m3u8", "mpd")
 
-    /** Enough bytes to find the MP4 'tkhd' box in files whose 'moov' box is at the start or end. */
-    private const val HEADER_PROBE_BYTES = 2 * 1024 * 1024
+    /** Enough for the first MP4 boxes, and for the video's size at the start of the 'moov' box. */
+    private const val HEADER_PROBE_BYTES = 64 * 1024
     private const val MANIFEST_MAX_BYTES = 512 * 1024
     private const val MAIN_VIDEO_MIN_BYTES = 1_000_000L
     private const val MIN_MEDIA_BYTES = 10_000L
@@ -110,6 +113,9 @@ object MediaSniffer {
 
     private val _items = MutableStateFlow<List<SniffedMedia>>(emptyList())
     val items: StateFlow<List<SniffedMedia>> = _items.asStateFlow()
+
+    /** A page can show many videos at once. More requests than this would slow the page down. */
+    private val probeLimit = Semaphore(3)
 
     // Probes are best effort, so keep the timeouts short and never block the browser.
     private val probeClient by lazy {
@@ -193,9 +199,17 @@ object MediaSniffer {
         }
         if (!added) return
         App.applicationScope.launch(Dispatchers.IO) {
-            when (kind) {
-                SniffedKind.Stream -> resolveManifest(media)
-                else -> probeFile(url, pageUrl, pageUserAgent)
+            probeLimit.withPermit {
+                // The user may have removed it, or cleared the list, while it was waiting.
+                if (_items.value.none { it.url == url }) return@withPermit
+                when (kind) {
+                    SniffedKind.Stream -> resolveManifest(media)
+                    // Reading a file's details can wait until its own download is allowed.
+                    else ->
+                        if (PreferenceUtil.isNetworkAvailableForDownload()) {
+                            probeFile(url, pageUrl, pageUserAgent)
+                        }
+                }
             }
         }
     }
@@ -286,13 +300,28 @@ object MediaSniffer {
 
     /** Reads width and height from the first video track ('tkhd' box) of an MP4 file. */
     private fun probeMp4Dimensions(url: String, headers: Map<String, String>, length: Long?): Pair<Int, Int>? {
-        fetchRange(url, headers, 0, HEADER_PROBE_BYTES - 1L)?.let { parseTkhdDimensions(it) }?.let {
-            return it
-        }
-        // moov box is often at the end of the file (not "fast start").
-        if (length != null && length > HEADER_PROBE_BYTES) {
-            val start = length - HEADER_PROBE_BYTES
-            fetchRange(url, headers, start, length - 1)?.let { return parseTkhdDimensions(it) }
+        val start = fetchRange(url, headers, 0, HEADER_PROBE_BYTES - 1L) ?: return null
+        parseTkhdDimensions(start)?.let { return it }
+        // The 'moov' box is often after the media data (not "fast start").
+        val moov = moovAfterMediaData(start) ?: return null
+        if (length != null && moov >= length) return null
+        return fetchRange(url, headers, moov, moov + HEADER_PROBE_BYTES - 1)?.let { parseTkhdDimensions(it) }
+    }
+
+    /** Position right after the 'mdat' box, or null when [bytes] is not the start of such a file. */
+    internal fun moovAfterMediaData(bytes: ByteArray): Long? {
+        var at = 0L
+        while (at + 16 <= bytes.size) {
+            val i = at.toInt()
+            val type = String(bytes, i + 4, 4, Charsets.US_ASCII)
+            var size = be32(bytes, i).toLong() and 0xFFFFFFFFL
+            // 1 means that the real size follows as a 64-bit number.
+            if (size == 1L) {
+                size = (be32(bytes, i + 8).toLong() shl 32) or (be32(bytes, i + 12).toLong() and 0xFFFFFFFFL)
+            }
+            if (size < 8 || size > Long.MAX_VALUE - bytes.size) return null
+            at += size
+            if (type == "mdat") return at
         }
         return null
     }

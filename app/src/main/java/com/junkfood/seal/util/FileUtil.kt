@@ -17,27 +17,16 @@ import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.R
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-const val AUDIO_REGEX = "(mp3|aac|opus|m4a)$"
+const val AUDIO_REGEX = "(mp3|aac|opus|m4a|flac|wav|ogg|oga)$"
 const val THUMBNAIL_REGEX = "\\.(jpg|png)$"
 const val SUBTITLE_REGEX = "\\.(lrc|vtt|srt|ass|json3|srv.|ttml)$"
 private const val PRIVATE_DIRECTORY_SUFFIX = ".SealPlus"
 
 object FileUtil {
-    private val TEMP_SUFFIXES =
-        listOf(
-            ".part",
-            ".ytdl",
-            ".aria2",
-            ".tmp",
-            ".temp",
-            ".partial",
-            ".download",
-            ".info.json",
-        )
-
     fun openFileFromResult(downloadResult: Result<List<String>>) {
         val filePaths = downloadResult.getOrNull()
         if (filePaths.isNullOrEmpty()) return
@@ -134,6 +123,31 @@ object FileUtil {
                 }
             }
 
+    /**
+     * Adds [files] and what belongs to them (subtitles, thumbnail) to the media library, and returns
+     * the paths of the media files. [includeFolder] takes the whole folder, for split chapters.
+     */
+    fun scanSavedFiles(files: List<File>, includeFolder: Boolean = false): List<String> {
+        val related =
+            files.flatMap { file ->
+                file.parentFile
+                    ?.listFiles { other ->
+                        other.isFile &&
+                            (includeFolder ||
+                                other.name.startsWith(file.nameWithoutExtension + "."))
+                    }
+                    ?.toList()
+                    .orEmpty()
+            }
+        val paths = (files + related).map { it.absolutePath }.distinct()
+        MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
+        return if (includeFolder) {
+            paths.filterNot {
+                it.contains(Regex(THUMBNAIL_REGEX)) || it.contains(Regex(SUBTITLE_REGEX))
+            }
+        } else files.map { it.absolutePath }
+    }
+
     fun scanDownloadDirectoryToMediaLibrary(downloadDir: String) =
         File(downloadDir)
             .walkTopDown()
@@ -221,49 +235,28 @@ object FileUtil {
         return count
     }
 
-    fun deleteTempFilesByBaseName(baseName: String): Int {
-        val safeName = baseName.trim()
-        if (safeName.length < 3) return 0
-        val tempDir = getExternalTempDir()
-        var count = 0
-        tempDir.walkTopDown().forEach {
-            // The temp folder itself holds the files of every task, so it is never a match.
-            if (it != tempDir && matchesTempBaseName(it.name, safeName)) {
-                if (it.isDirectory) {
-                    if (it.deleteRecursively()) count++
-                } else if (shouldDeleteTempFile(it.name) && it.delete()) {
-                    count++
-                }
-            }
-        }
-        return count
+    /** Deletes the partial files of the download with this [taskId]. */
+    fun deleteTempFilesForTask(taskId: String) {
+        getTaskTempDir(taskId).deleteRecursively()
     }
 
-    fun deleteTempFilesForTask(baseName: String, videoId: String?): Int {
-        val idDir =
-            taskTempDir(getExternalTempDir(), videoId) ?: return deleteTempFilesByBaseName(baseName)
-        return if (idDir.exists() && idDir.deleteRecursively()) 1 else 0
-    }
+    /** Characters that Android or yt-dlp's output template do not accept in a file name. */
+    private val unsafeNameCharacters = Regex("[\\\\/:*?\"<>|%\\[\\]&=\\p{Cntrl}]")
 
     /**
-     * Folder name for a video id, or null when the id has no usable name.
-     *
-     * The id comes from the website and can be anything. Direct-file URLs use the whole URL (with
-     * its signed query string) as the id, and "/sdcard/Download" or ".." would point outside the
-     * temp folder. Every place that turns an id into a path must use this name.
+     * File name limit is 255 bytes, and most non-Latin letters take 3 bytes each. The rest is left
+     * for " (2)", an extension and yt-dlp's own endings such as ".f137.mp4.part-Frag1000.part".
      */
-    internal fun safeTempChild(id: String?): String? =
-        id?.replace(Regex("[\\\\/:*?\"<>|%&=\\[\\]\\p{Cntrl}]"), "_")
-            ?.trim()
-            ?.takeUtf8Bytes(120)
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+    private const val MAX_NAME_BYTES = 180
 
-    /** The temp folder of one download, always directly inside [tempDir], or null if [id] has none. */
-    internal fun taskTempDir(tempDir: File, id: String?): File? =
-        safeTempChild(id)?.let { tempDir.resolve(it) }?.takeIf {
-            it.canonicalFile.parentFile == tempDir.canonicalFile
-        }
+    /** Turns [title] into a safe file name without an extension. Leading dots would hide the file. */
+    internal fun safeFileName(title: String): String =
+        title
+            .replace(unsafeNameCharacters, "_")
+            .trimStart('.', ' ')
+            .takeUtf8Bytes(MAX_NAME_BYTES)
+            .trim()
+            .ifBlank { "video" }
 
     /** The longest start of this text that fits in [maxBytes] of UTF-8, without cutting a character. */
     internal fun String.takeUtf8Bytes(maxBytes: Int): String {
@@ -284,22 +277,6 @@ object FileUtil {
         return substring(0, end)
     }
 
-    private fun matchesTempBaseName(name: String, baseName: String): Boolean {
-        val prefixMatch = name.startsWith(baseName, ignoreCase = true)
-        if (!prefixMatch) return false
-        if (name.length == baseName.length) return true
-        val next = name[baseName.length]
-        return next == '.' || next == '_' || next == '-' || next == ' ' || next == '[' || next == '('
-    }
-
-    private fun shouldDeleteTempFile(name: String): Boolean {
-        if (TEMP_SUFFIXES.any { suffix -> name.endsWith(suffix, ignoreCase = true) }) return true
-        val lowerName = name.lowercase()
-        return lowerName.contains(".part") ||
-            lowerName.contains(".ytdl") ||
-            lowerName.contains(".aria2")
-    }
-
     fun Context.getConfigDirectory(): File = cacheDir
 
     fun Context.getConfigFile(suffix: String = "") = File(getConfigDirectory(), "config$suffix.txt")
@@ -312,15 +289,21 @@ object FileUtil {
             createEmptyFile(".nomedia")
         }
 
-    /** Temp folder for the video with this [id], created if needed. */
-    fun getExternalTempDir(id: String): File = getSdcardTempDir(id).also { it.mkdirs() }
-
     /**
-     * Folder where files wait before they are moved to the SD card. Everything in it is moved, so
-     * a video whose id has no usable name gets [UNNAMED_TEMP_DIR], never the shared temp folder.
+     * Folder for the unfinished files of one task. The video id is not used, because sites choose it:
+     * two streams can both be called "index", and an id can contain a path.
      */
-    fun getSdcardTempDir(id: String): File =
-        getExternalTempDir().let { taskTempDir(it, id) ?: it.resolve(UNNAMED_TEMP_DIR) }
+    fun getTaskTempDir(taskId: String): File =
+        getExternalTempDir().resolve(UUID.nameUUIDFromBytes(taskId.toByteArray()).toString())
+
+    /** Up to 3.1.0 the folder had the name of the video id. Keeps what such a task has so far. */
+    fun adoptOldTempDir(taskId: String, videoId: String) {
+        val tempDir = getExternalTempDir()
+        val old = tempDir.resolve(videoId)
+        val isInTempDir = videoId.isNotBlank() && old.canonicalFile.parentFile == tempDir.canonicalFile
+        val new = getTaskTempDir(taskId)
+        if (isInTempDir && old.isDirectory && !new.exists()) old.renameTo(new)
+    }
 
     fun Context.getArchiveFile(): File = filesDir.createEmptyFile("archive.txt").getOrThrow()
 
@@ -376,5 +359,4 @@ object FileUtil {
     }
 
     private const val TAG = "FileUtil"
-    private const val UNNAMED_TEMP_DIR = "unnamed"
 }

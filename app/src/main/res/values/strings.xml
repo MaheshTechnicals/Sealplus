@@ -677,7 +677,7 @@
     <string name="video_info_download_short_desc">Fetch title, tags &amp; description</string>
     <string name="video_info_download_subtitle">Fetch and save video metadata</string>
     <string name="comment_download">Comment Download</string>
-    <string name="comment_download_desc">Extract and download all comments from any video, including replies, timestamps, and author information for offline analysis.</string>
+    <string name="comment_download_desc">Fetch the comments of a YouTube video, including replies, dates, and authors, and export them as TXT, CSV, or JSON.</string>
     <string name="comment_download_short_desc">Download all video comments</string>
     <string name="thumbnail_download">Thumbnail Download</string>
 
@@ -714,8 +714,8 @@
     <string name="likes">Likes</string>
     <string name="description">Description</string>
     <string name="tags">Tags</string>
-    <string name="thumbnail_download_desc">Download high-quality video thumbnails in multiple resolutions with support for various image format conversions and custom sizing.</string>
-    <string name="thumbnail_download_short_desc">Save thumbnails in multiple sizes</string>
+    <string name="thumbnail_download_desc">Save the thumbnail of a YouTube video in the highest available resolution as JPG, PNG, or WEBP.</string>
+    <string name="thumbnail_download_short_desc">Save YouTube thumbnails as images</string>
     <string name="coming_soon_placeholder">Coming Soon</string>
 
     <!-- Thumbnail Downloader tool strings -->
@@ -795,5 +795,50 @@
     <string name="browser_download_link">Download link</string>
     <string name="browser_image_saved">Image saved: %1$s</string>
     <string name="browser_download_failed">Download failed</string>
+    <string name="channel_progress">Download progress</string>
+    <string name="channel_success">Download finished</string>
+    <string name="channel_error">Download failed</string>
+    <string name="status_downloading_video">Downloading video…</string>
+    <string name="status_downloading_audio">Downloading audio…</string>
+    <string name="clear_recent">Clear recent downloads?</string>
+    <string name="clear_recent_desc">This empties the list on Home, with all failed and canceled downloads. Your files and the download history stay.</string>
+    <string name="no_results_found">No results found</string>
+    <string name="open_link_failed">Could not open this link</string>
+    <string name="onboarding_welcome_title">Welcome to Seal Plus</string>
+    <string name="onboarding_welcome_desc">Your ultimate video downloader powered by yt-dlp. Download videos, audio, and playlists from your favorite platforms with ease.</string>
+    <string name="onboarding_downloads_title">Powerful Downloads</string>
+    <string name="onboarding_downloads_desc">Download in multiple formats and quality options. Choose from video, audio-only, or custom formats with advanced configuration.</string>
+    <string name="onboarding_customize_title">Highly Customizable</string>
+    <string name="onboarding_customize_desc">Extensive settings to personalize your experience. Control download directory, network preferences, themes, and much more.</string>
+    <string name="onboarding_privacy_title">Privacy &amp; Security</string>
+    <string name="onboarding_privacy_desc">Your downloads are private and secure. Optional app lock with PIN or biometric authentication keeps your content safe.</string>
+    <string name="next">Next</string>
+    <string name="get_started">Get Started</string>
+    <string name="untitled_video">Untitled video</string>
+    <string name="saved">Saved</string>
+    <string name="description_available">Description available</string>
+    <plurals name="tag_count">
+        <item quantity="one">%d tag</item>
+        <item quantity="other">%d tags</item>
+    </plurals>
+    <string name="comments_copied">Comments copied to clipboard</string>
+    <string name="comments_too_long_to_copy">Too much text to copy. Export the comments instead.</string>
+    <string name="png_quality_note">PNG is always saved without quality loss.</string>
+    <string name="video_links">Video links</string>
+    <string name="batch_url_hint">Paste one or more links here…</string>
+    <string name="paste_from_clipboard">Paste from clipboard</string>
+    <string name="urls_pasted">Links added!</string>
+    <plurals name="link_count">
+        <item quantity="one">%d link</item>
+        <item quantity="other">%d links</item>
+    </plurals>
+    <string name="collapse">Collapse</string>
+    <string name="view_all">View all</string>
+    <string name="download_video">Download video</string>
+    <string name="video_settings">Video settings</string>
+    <string name="audio_settings">Audio settings</string>
+    <string name="quality_best">Best</string>
+    <string name="current_selection">Current selection</string>
+    <string name="format_sorting_decides_quality">Format sorting decides the quality</string>
 </resources>
 

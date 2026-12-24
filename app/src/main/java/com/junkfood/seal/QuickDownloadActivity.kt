@@ -3,9 +3,9 @@ package com.junkfood.seal
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -18,7 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.SettingsProvider
+import com.junkfood.seal.ui.common.StoragePermissionEffect
 import com.junkfood.seal.ui.common.ThemedToastHost
+import com.junkfood.seal.ui.common.needsStoragePermission
 import com.junkfood.seal.ui.page.downloadv2.configure.Config
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
@@ -40,7 +42,8 @@ import org.koin.androidx.viewmodel.ext.android.getViewModel
 
 private const val TAG = "QuickDownloadActivity"
 
-class QuickDownloadActivity : ComponentActivity() {
+/** AppCompatActivity applies the app's own language below Android 13. */
+class QuickDownloadActivity : AppCompatActivity() {
     private var sharedUrlCached: String = ""
 
     private fun Intent.getSharedURL(): String? {
@@ -52,10 +55,7 @@ class QuickDownloadActivity : ComponentActivity() {
             }
 
             Intent.ACTION_SEND -> {
-                intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sharedContent ->
-                    intent.removeExtra(Intent.EXTRA_TEXT)
-                    matchUrlFromSharedText(sharedContent)
-                }
+                intent.getStringExtra(Intent.EXTRA_TEXT)?.let { matchUrlFromSharedText(it) }
             }
 
             else -> {
@@ -87,14 +87,21 @@ class QuickDownloadActivity : ComponentActivity() {
 
         val viewModel: DownloadDialogViewModel = getViewModel()
 
-        if (!CONFIGURE.getBoolean()) {
+        // Without the permission the window stays open to ask for it (Android 10 and older).
+        if (!CONFIGURE.getBoolean() && !needsStoragePermission()) {
             // "Configure before download" is off: enqueue with saved preferences and close.
             viewModel.startDownload(listOf(sharedUrlCached))
             finish()
             return
         }
 
-        viewModel.postAction(Action.ShowSheet(listOf(sharedUrlCached)))
+        // A recreated window still shows what the user was choosing, unless the process was killed.
+        val isNew =
+            viewModel.sheetValueFlow.value == DownloadDialogViewModel.SheetValue.Hidden &&
+                viewModel.selectionStateFlow.value == SelectionState.Idle
+        if (isNew) {
+            viewModel.postAction(Action.ShowSheet(listOf(sharedUrlCached)))
+        }
 
         setContent {
             SettingsProvider(calculateWindowSizeClass(this).widthSizeClass) {
@@ -102,6 +109,8 @@ class QuickDownloadActivity : ComponentActivity() {
                     darkTheme = LocalDarkTheme.current.isDarkTheme(),
                     isHighContrastModeEnabled = LocalDarkTheme.current.isHighContrastModeEnabled,
                 ) {
+                    StoragePermissionEffect()
+
                     var preferences by remember {
                         mutableStateOf(DownloadUtil.DownloadPreferences.createFromPreferences())
                     }
@@ -122,7 +131,9 @@ class QuickDownloadActivity : ComponentActivity() {
                             showDialog = true
                         } else if (sheetValue == DownloadDialogViewModel.SheetValue.Hidden) {
                             launch { sheetState.hide() }
-                                .invokeOnCompletion {
+                                .invokeOnCompletion { cause ->
+                                    // Cancelled when a new link opens the sheet again.
+                                    if (cause != null) return@invokeOnCompletion
                                     showDialog = false
                                     if (selectionState == SelectionState.Idle) {
                                         this@QuickDownloadActivity.finish()
@@ -169,5 +180,17 @@ class QuickDownloadActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Another link was shared while this window was open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val url = intent.getSharedURL()?.takeIf { it.isNotEmpty() } ?: return
+        sharedUrlCached = url
+        val viewModel: DownloadDialogViewModel = getViewModel()
+        viewModel.postAction(Action.Reset)
+        viewModel.startDownload(listOf(url))
+        if (!CONFIGURE.getBoolean()) finish()
     }
 }

@@ -1,8 +1,13 @@
 package com.junkfood.seal.ui.page.settings.general
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +34,6 @@ import androidx.compose.material.icons.outlined.MoneyOff
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.PrintDisabled
 import androidx.compose.material.icons.outlined.RemoveDone
@@ -68,7 +72,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.App
 import com.junkfood.seal.R
@@ -85,14 +91,12 @@ import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.page.download.NotificationPermissionDialog
 import com.junkfood.seal.util.BATTERY_POPUP_HIDDEN
 import com.junkfood.seal.util.CONFIGURE
-import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.DEBUG
 import com.junkfood.seal.util.DISABLE_PREVIEW
 import com.junkfood.seal.util.DOWNLOAD_ARCHIVE
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.NOTIFICATION
 import com.junkfood.seal.util.NotificationUtil
-import com.junkfood.seal.util.PLAYLIST
 import com.junkfood.seal.util.PRIVATE_MODE
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -123,7 +127,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
     val downloadSubtitle by SUBTITLE.booleanState
 
     var displayErrorReport by DEBUG.booleanState
-    var downloadPlaylist by remember { mutableStateOf(PLAYLIST.getBoolean()) }
     var isSponsorBlockEnabled by remember { mutableStateOf(SPONSORBLOCK.getBoolean()) }
     var downloadNotification by remember { mutableStateOf(NOTIFICATION.getBoolean()) }
 
@@ -133,17 +136,30 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
     var isNotificationPermissionGranted by remember {
         mutableStateOf(NotificationUtil.areNotificationsEnabled())
     }
-    var isNotificationDenied by remember { mutableStateOf(false) }
+    // The user may come back from the system settings.
+    LifecycleResumeEffect(Unit) {
+        isNotificationPermissionGranted = NotificationUtil.areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
 
     val notificationPermissionLauncher =
         if (Build.VERSION.SDK_INT >= 33)
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                if (!granted) {
-                    context.makeToast(R.string.permission_denied)
-                    isNotificationDenied = true
-                } else {
+                if (granted) {
                     isNotificationPermissionGranted = true
-                    isNotificationDenied = false
+                    NOTIFICATION.updateBoolean(true)
+                    downloadNotification = true
+                } else if (
+                    context is Activity &&
+                        !ActivityCompat.shouldShowRequestPermissionRationale(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        )
+                ) {
+                    // The system does not ask again, so only its settings page can help.
+                    context.openNotificationSettings()
+                } else {
+                    context.makeToast(R.string.permission_denied)
                 }
             }
         else null
@@ -175,18 +191,11 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
             )
         },
         content = {
-            val isCustomCommandEnabled by remember { mutableStateOf(CUSTOM_COMMAND.getBoolean()) }
             LazyColumn(modifier = Modifier, contentPadding = it) {
                 //                item {
                 //                    SettingTitle(text = stringResource(id =
                 // R.string.general_settings))
                 //                }
-                if (isCustomCommandEnabled)
-                    item {
-                        PreferenceInfo(
-                            text = stringResource(id = R.string.custom_command_enabled_hint)
-                        )
-                    }
                 item {
                     var ytdlpVersion by remember {
                         mutableStateOf(
@@ -210,7 +219,8 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                             }
                         },
                         onClick = {
-                            scope.launch {
+                            // Not tied to this page: the update goes on when the user leaves it.
+                            App.applicationScope.launch(Dispatchers.Main) {
                                 runCatching {
                                         isUpdating = true
                                         UpdateUtil.updateYtDlp()
@@ -218,17 +228,13 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                                     }
                                     .onFailure { th ->
                                         th.printStackTrace()
-                                        App.applicationScope.launch(Dispatchers.Main) {
-                                            App.context.makeToast(R.string.yt_dlp_update_fail)
-                                        }
+                                        App.context.makeToast(R.string.yt_dlp_update_fail)
                                     }
                                     .onSuccess {
-                                        App.applicationScope.launch(Dispatchers.Main) {
-                                            context.makeToast(
-                                                context.getString(R.string.yt_dlp_up_to_date) +
-                                                    " (${YT_DLP_VERSION.getString()})"
-                                            )
-                                        }
+                                        context.makeToast(
+                                            context.getString(R.string.yt_dlp_up_to_date) +
+                                                " (${YT_DLP_VERSION.getString()})"
+                                        )
                                     }
                                 isUpdating = false
                             }
@@ -261,9 +267,9 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                             else Icons.Outlined.NotificationsActive,
                         isChecked = downloadNotification && isNotificationPermissionGranted,
                         onClick = {
-                            if (isNotificationDenied) {
+                            if (!isNotificationPermissionGranted) {
                                 showNotificationDialog = true
-                            } else if (isNotificationPermissionGranted) {
+                            } else {
                                 if (downloadNotification) NotificationUtil.cancelAllNotifications()
                                 downloadNotification = !downloadNotification
                                 PreferenceUtil.updateValue(NOTIFICATION, downloadNotification)
@@ -307,7 +313,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                     PreferenceSwitch(
                         title = stringResource(id = R.string.create_thumbnail),
                         description = stringResource(id = R.string.create_thumbnail_summary),
-                        enabled = !isCustomCommandEnabled,
                         icon = Icons.Outlined.Image,
                         isChecked = thumbnailSwitch,
                         onClick = {
@@ -323,7 +328,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                         icon =
                             if (displayErrorReport) Icons.Outlined.Print
                             else Icons.Outlined.PrintDisabled,
-                        enabled = !isCustomCommandEnabled,
                         onClick = {
                             displayErrorReport = !displayErrorReport
                             PreferenceUtil.updateValue(DEBUG, displayErrorReport)
@@ -342,7 +346,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                             if (isPrivateModeEnabled) Icons.Outlined.HistoryToggleOff
                             else Icons.Outlined.History,
                         isChecked = isPrivateModeEnabled,
-                        enabled = !isCustomCommandEnabled,
                         onClick = {
                             isPrivateModeEnabled = !isPrivateModeEnabled
                             PreferenceUtil.updateValue(PRIVATE_MODE, isPrivateModeEnabled)
@@ -357,7 +360,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                             if (isPreviewDisabled) Icons.Outlined.VisibilityOff
                             else Icons.Outlined.Visibility,
                         isChecked = isPreviewDisabled,
-                        enabled = !isCustomCommandEnabled,
                         onClick = {
                             isPreviewDisabled = !isPreviewDisabled
                             PreferenceUtil.updateValue(DISABLE_PREVIEW, isPreviewDisabled)
@@ -366,20 +368,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                 }
 
                 item { PreferenceSubtitle(text = stringResource(R.string.advanced_settings)) }
-                item {
-                    PreferenceSwitch(
-                        title = stringResource(id = R.string.download_playlist),
-                        onClick = {
-                            downloadPlaylist = !downloadPlaylist
-                            PreferenceUtil.updateValue(PLAYLIST, downloadPlaylist)
-                        },
-                        icon = Icons.Outlined.PlaylistAddCheck,
-                        enabled = !isCustomCommandEnabled,
-                        description = stringResource(R.string.download_playlist_desc),
-                        isChecked = downloadPlaylist,
-                    )
-                }
-
                 item {
                     PreferenceSwitchWithDivider(
                         title = stringResource(id = R.string.download_archive),
@@ -405,7 +393,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                         title = stringResource(R.string.sponsorblock),
                         description = stringResource(R.string.sponsorblock_desc),
                         icon = Icons.Outlined.MoneyOff,
-                        enabled = !isCustomCommandEnabled,
                         isChecked = isSponsorBlockEnabled,
                         onChecked = {
                             isSponsorBlockEnabled = !isSponsorBlockEnabled
@@ -443,13 +430,24 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
         NotificationPermissionDialog(
             onDismissRequest = { showNotificationDialog = false },
             onPermissionGranted = {
-                notificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
-                NOTIFICATION.updateBoolean(true)
-                downloadNotification = true
                 showNotificationDialog = false
+                // Before Android 13 there is no permission to ask for, only the system switch.
+                notificationPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    ?: context.openNotificationSettings()
             },
         )
     }
+}
+
+private fun Context.openNotificationSettings() {
+    val intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(SystemSettings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        }
+    runCatching { startActivity(intent) }.onFailure { makeToast(R.string.permission_denied) }
 }
 
 @Composable

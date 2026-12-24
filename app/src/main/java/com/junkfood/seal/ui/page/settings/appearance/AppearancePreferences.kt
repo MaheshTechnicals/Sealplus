@@ -169,13 +169,7 @@ fun AppearancePreferences(onNavigateBack: () -> Unit, onNavigateTo: (String) -> 
                                 isSelected = { isSelected },
                                 tonalPalettes =
                                     Color.Black.toTonalPalettes(PaletteStyle.Monochrome),
-                                onClick = {
-                                    PreferenceUtil.switchDynamicColor(enabled = false)
-                                    PreferenceUtil.modifyThemeSeedColor(
-                                        Color.Black.toArgb(),
-                                        STYLE_MONOCHROME,
-                                    )
-                                },
+                                onClick = { selectColor(Color.Black, STYLE_MONOCHROME) },
                             )
                         }
                     }
@@ -203,12 +197,18 @@ fun AppearancePreferences(onNavigateBack: () -> Unit, onNavigateTo: (String) -> 
                     }
                 }
                 if (DynamicColors.isDynamicColorAvailable()) {
+                    val isDynamicColorEnabled = LocalDynamicColorSwitch.current
                     PreferenceSwitch(
                         title = stringResource(id = R.string.dynamic_color),
                         description = stringResource(id = R.string.dynamic_color_desc),
                         icon = Icons.Outlined.Colorize,
-                        isChecked = LocalDynamicColorSwitch.current,
-                        onClick = { PreferenceUtil.switchDynamicColor() },
+                        isChecked = isDynamicColorEnabled,
+                        onClick = {
+                            PreferenceUtil.switchDynamicColor(!isDynamicColorEnabled)
+                            if (!isDynamicColorEnabled) {
+                                PreferenceUtil.switchGradientDarkMode(enabled = false)
+                            }
+                        },
                     )
                 }
                 val isDarkTheme = LocalDarkTheme.current.isDarkTheme()
@@ -263,9 +263,15 @@ fun RowScope.ColorButton(
             LocalSeedColor.current == color.toArgb() &&
             LocalPaletteStyleIndex.current == index
     ColorButtonImpl(modifier = modifier, tonalPalettes = tonalPalettes, isSelected = { isSelect }) {
-        PreferenceUtil.switchDynamicColor(enabled = false)
-        PreferenceUtil.modifyThemeSeedColor(color.toArgb(), index)
+        selectColor(color, index)
     }
+}
+
+/** Gradient Dark has fixed colors, so it is turned off to make the chosen color visible. */
+private fun selectColor(color: Color, paletteStyleIndex: Int) {
+    PreferenceUtil.switchDynamicColor(enabled = false)
+    PreferenceUtil.switchGradientDarkMode(enabled = false)
+    PreferenceUtil.modifyThemeSeedColor(color.toArgb(), paletteStyleIndex)
 }
 
 @Composable

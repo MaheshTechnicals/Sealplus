@@ -2,7 +2,9 @@ package com.junkfood.seal.ui.page.home
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -47,7 +49,9 @@ import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Folder
@@ -98,36 +102,51 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.DownloaderV2
@@ -147,6 +166,7 @@ import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.theme.GradientDarkColors
+import com.junkfood.seal.util.DISABLE_PREVIEW
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
@@ -163,6 +183,9 @@ import com.junkfood.seal.util.BATTERY_POPUP_HIDDEN
 import com.junkfood.seal.util.BatteryUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
+import com.junkfood.seal.util.PreferenceUtil.updateBoolean
+import com.junkfood.seal.util.PreferenceUtil.updateInt
+import com.junkfood.seal.util.RECENT_CLEARED_ID
 import com.junkfood.seal.util.PreferenceUtil.getLong
 import com.junkfood.seal.util.PreferenceUtil.updateLong
 import androidx.compose.animation.core.LinearEasing
@@ -178,7 +201,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -207,6 +229,7 @@ fun NewHomePage(
     onNavigateToVideoInfoDownload: () -> Unit = {},
     onNavigateToThumbnailDownload: () -> Unit = {},
     onNavigateToCommentDownload: () -> Unit = {},
+    onNavigateToCookieGeneratorPage: (String) -> Unit = {},
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
 ) {
@@ -218,7 +241,7 @@ fun NewHomePage(
     val scope = rememberCoroutineScope()
     
     var showExitDialog by remember { mutableStateOf(false) }
-    var urlText by remember { mutableStateOf("") }
+    var urlText by rememberSaveable { mutableStateOf("") }
     val keyboardController = LocalSoftwareKeyboardController.current
 
     // Pre-fill URL from share intent and auto-open the download dialog.
@@ -237,20 +260,24 @@ fun NewHomePage(
         }
     }
     
-    // Get lifecycle owner
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // The activity, not the navigation entry: the entry also resumes on every return to Home.
+    val lifecycleOwner =
+        activity as? LifecycleOwner ?: androidx.lifecycle.compose.LocalLifecycleOwner.current
     
     // State to track lifecycle and force refresh
     var lifecycleRefreshTrigger by remember { mutableStateOf(0) }
     
     // Monitor lifecycle events to trigger refresh when screen resumes
     DisposableEffect(lifecycleOwner) {
+        // addObserver() repeats the events up to the current state. Those are not a real resume.
+        var isReplay = true
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_RESUME && !isReplay) {
                 lifecycleRefreshTrigger++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        isReplay = false
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
@@ -259,7 +286,8 @@ fun NewHomePage(
     // Permission states
     var showNotificationPermissionDialog by remember { mutableStateOf(false) }
     var showBatteryOptimizationDialog by remember { mutableStateOf(false) }
-    var permissionsChecked by remember { mutableStateOf(false) }
+    // Saved, so the dialogs do not come back each time the user returns to Home.
+    var permissionsChecked by rememberSaveable { mutableStateOf(false) }
     var showSponsorDialog by remember { mutableStateOf(false) }
     
     // Check notification permission
@@ -275,10 +303,8 @@ fun NewHomePage(
     }
     
     // Check battery optimization
-    // NOTE: no cooldown/dismissal flag at all — this reminder should show every single time the
-    // app is opened for as long as battery optimization is still not disabled, since disabling
-    // it is required for reliable background downloads. There's nothing to remember between
-    // launches: shouldPromptBatteryDialog() always reflects the live, real-time system state.
+    // The dialog is shown once. The foreground service keeps downloads running on most phones, and
+    // for those that stop it anyway (Xiaomi, Oppo, Vivo...) Settings always offers the same option.
     //
     // This is a directly settable mutableStateOf (not a remember(key) derived value) because we
     // need to refresh it from TWO independent triggers: (1) lifecycleRefreshTrigger on every
@@ -293,7 +319,13 @@ fun NewHomePage(
     var isBatteryOptimizationDisabled by remember {
         mutableStateOf(BatteryUtil.isIgnoringBatteryOptimizations(context))
     }
-    val shouldPromptBatteryDialog = { !isBatteryOptimizationDisabled }
+    val shouldPromptBatteryDialog = {
+        !isBatteryOptimizationDisabled && !BATTERY_POPUP_HIDDEN.getBoolean()
+    }
+    val closeBatteryDialog = {
+        showBatteryOptimizationDialog = false
+        BATTERY_POPUP_HIDDEN.updateBoolean(true)
+    }
 
     LaunchedEffect(lifecycleRefreshTrigger) {
         isBatteryOptimizationDisabled = BatteryUtil.isIgnoringBatteryOptimizations(context)
@@ -347,30 +379,12 @@ fun NewHomePage(
         }
     }
     
-    // Monitor permission state changes to show next dialog when user returns from settings
-    LaunchedEffect(hasNotificationPermission, isBatteryOptimizationDisabled) {
-        if (permissionsChecked) {
-            // If notification dialog was shown and is now dismissed
-            if (!showNotificationPermissionDialog && hasNotificationPermission && shouldPromptBatteryDialog()) {
-                // Show battery optimization dialog after notification permission is granted
-                showBatteryOptimizationDialog = true
-            }
-        }
-    }
-
-    // Re-prompt on every app resume, even when isBatteryOptimizationDisabled's VALUE hasn't
-    // changed. NOTE: the effect above only fires when hasNotificationPermission or
-    // isBatteryOptimizationDisabled actually CHANGE VALUE — if battery optimization was already
-    // restricted before this resume and is STILL restricted after it (the common case: the user
-    // dismissed the dialog without touching the setting), the boolean is identical and that
-    // effect does not re-run. That silently broke the requirement that this dialog show every
-    // single time the app is opened/resumed for as long as the setting is wrong — it only
-    // actually resurfaced after a full process restart (which resets permissionsChecked), not on
-    // a simple background→foreground resume. Keying directly on lifecycleRefreshTrigger (which
-    // increments on every ON_RESUME, regardless of whether the derived booleans changed) closes
-    // that gap.
+    // Shows the battery dialog after the user grants the notification permission in the system
+    // settings. The counter is 0 until the first real resume, so returning to Home from another
+    // page does not count.
     LaunchedEffect(lifecycleRefreshTrigger) {
-        if (permissionsChecked &&
+        if (lifecycleRefreshTrigger > 0 &&
+            permissionsChecked &&
             !showNotificationPermissionDialog &&
             hasNotificationPermission &&
             shouldPromptBatteryDialog()
@@ -379,10 +393,9 @@ fun NewHomePage(
         }
     }
     
-    // Always-on collection: LaunchedEffect is tied to the composition lifetime (not Android
-    // lifecycle), so Room emissions are NEVER missed — not when on the back stack, not when
-    // the app is backgrounded, not during navigation transitions. This prevents the stale-card
-    // bug where a deletion on VideoListPage wasn't reflected until the process was killed.
+    // LaunchedEffect follows the composition, not the Android lifecycle, so changes made while the
+    // app is in the background are not missed. On other pages Home is not composed; it reads the
+    // list again when it comes back.
     var recentDownloads by remember { mutableStateOf(emptyList<DownloadedVideoInfo>()) }
     LaunchedEffect(Unit) {
         DatabaseUtil.getVisibleDownloadHistoryFlow().collect { list ->
@@ -401,8 +414,10 @@ fun NewHomePage(
     }
     
     // Get recent 5 downloads (remove duplicates by video URL and path to prevent duplicate cards)
-    val recentFiveDownloads = remember(recentDownloads) {
+    var clearedId by remember { mutableIntStateOf(RECENT_CLEARED_ID.getInt(0)) }
+    val recentFiveDownloads = remember(recentDownloads, clearedId) {
         recentDownloads
+            .filter { it.id > clearedId }
             .distinctBy { it.videoUrl + it.videoPath } // Use both URL and path to ensure uniqueness
             .takeLast(5)
             .reversed()
@@ -412,12 +427,21 @@ fun NewHomePage(
     // SnapshotStateMap is a stable reference; derivedStateOf tracks snapshot reads internally.
     val taskStateMap = downloader.getTaskStateMap()
 
-    // Build the set of URLs that currently have an *active* (non-completed) task so we can
-    // suppress those entries from the "completed" database section and avoid dual-listing.
+    // Build the set of URLs that are being downloaded right now so we can suppress those entries
+    // from the "completed" database section and avoid dual-listing. A canceled, failed or paused
+    // task does not hide an earlier finished download of the same link.
     val activeTaskUrls by remember {
         derivedStateOf {
             taskStateMap
-                .filter { (_, state) -> state.downloadState !is Task.DownloadState.Completed }
+                .filter { (_, state) ->
+                    when (state.downloadState) {
+                        is Task.DownloadState.Running,
+                        is Task.DownloadState.FetchingInfo,
+                        Task.DownloadState.ReadyWithInfo,
+                        Task.DownloadState.Idle -> true
+                        else -> false
+                    }
+                }
                 .keys
                 .map { it.url }
                 .toSet()
@@ -477,47 +501,29 @@ fun NewHomePage(
         }
     }
 
-    // Exclude recent-DB entries whose URL still has a live (non-completed) active task so items
+    // Exclude recent-DB entries whose URL is being downloaded right now so items
     // don't appear in both sections simultaneously during the Running → Completed transition.
     // Also exclude optimistically hidden items so the card vanishes before the DB Flow re-emits.
     val recentFiveDownloadsFiltered = remember(recentFiveDownloads, activeTaskUrls, localHiddenIds) {
         recentFiveDownloads.filter { it.videoUrl !in activeTaskUrls && it.id !in localHiddenIds }
     }
 
-    // Prune Completed tasks from the in-memory taskStateMap as soon as their DB row is confirmed
-    // present. taskStateMap lives inside the process-scoped DownloaderV2 singleton, so a
-    // Completed task otherwise lingers there FOREVER (it's only ever removed via the Active
-    // Downloads card's own delete button). If left unpruned and the user later deletes/hides
-    // that same item from History or Recent Downloads, the DB row disappears but the stale
-    // Completed task does not — so it silently satisfies the "not yet synced to DB" condition
-    // in activeDownloads below and gets wrongly resurrected as a ghost card. This only became
-    // visible after a fresh process start because enqueueFromBackup() never restores Completed
-    // tasks, masking the leak on cold boot. Pruning here, right when we know the DB has taken
-    // over as source of truth, closes that gap.
-    // Checked against the FULL visible download list (not just the last-5 window used for the
-    // Recent Downloads cards) so a task that ages out of the top 5 still gets pruned instead of
-    // resurfacing indefinitely.
-    val allVisibleIdentifiers = remember(recentDownloads) {
-        recentDownloads.flatMap { download ->
-            listOf(
-                download.videoUrl,
-                download.videoPath,
-                "${download.videoUrl}|${download.videoPath}"
-            )
-        }.toSet()
+    // What "Clear" removes from the queue. Everything that can still continue stays.
+    val clearableTasks by remember(recentDownloadIdentifiers) {
+        derivedStateOf {
+            activeDownloads
+                .filter { (_, state) ->
+                    state.downloadState is Task.DownloadState.Canceled ||
+                        state.downloadState is Task.DownloadState.Error ||
+                        state.downloadState is Task.DownloadState.Completed
+                }
+                .map { (task, _) -> task }
+        }
     }
-    LaunchedEffect(allVisibleIdentifiers) {
-        taskStateMap.entries
-            .filter { (task, state) ->
-                val downloadState = state.downloadState
-                downloadState is Task.DownloadState.Completed &&
-                    (allVisibleIdentifiers.contains(task.url) ||
-                        allVisibleIdentifiers.contains(downloadState.filePath) ||
-                        allVisibleIdentifiers.contains("${task.url}|${downloadState.filePath}"))
-            }
-            .map { it.key }
-            .forEach { task -> downloader.remove(task) }
-    }
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    // "Disable preview": no thumbnails on the cards of running downloads. Read once per visit.
+    val showThumbnails = remember { !DISABLE_PREVIEW.getBoolean() }
 
     // Hoisted state for the Spotify-style swipeable download-details sheet: holds the index
     // (within recentFiveDownloadsFiltered) of the card whose details are being viewed, or null
@@ -600,14 +606,11 @@ fun NewHomePage(
         )
     }
     
-    // Battery Optimization Dialog — no dismissal state is persisted, so this simply hides for
-    // the current screen visit. It will show again on the next app open/resume as long as
-    // battery optimization is still not disabled (see shouldPromptBatteryDialog above).
-    // The user can opt out of this reminder in General settings (issue #26).
-    if (showBatteryOptimizationDialog && !BATTERY_POPUP_HIDDEN.getBoolean()) {
+    // Battery Optimization Dialog — closing it in any way means it is not shown again.
+    if (showBatteryOptimizationDialog) {
         AlertDialog(
             onDismissRequest = {
-                showBatteryOptimizationDialog = false
+                closeBatteryDialog()
             },
             icon = { 
                 Icon(
@@ -645,7 +648,7 @@ fun NewHomePage(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showBatteryOptimizationDialog = false
+                        closeBatteryDialog()
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             // Wrap in try-catch: on some OEM ROMs (e.g. HarmonyOS 4.x) an
                             // intent may pass resolveActivity() but still throw a
@@ -679,7 +682,7 @@ fun NewHomePage(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        showBatteryOptimizationDialog = false
+                        closeBatteryDialog()
                     }
                 ) {
                     Text(
@@ -747,7 +750,7 @@ fun NewHomePage(
                     IconButton(onClick = onMenuOpen) {
                         Icon(
                             imageVector = Icons.Outlined.Menu,
-                            contentDescription = "Menu",
+                            contentDescription = stringResource(R.string.show_navigation_drawer),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -763,7 +766,7 @@ fun NewHomePage(
                     IconButton(onClick = onNavigateToSupport) {
                         Icon(
                             imageVector = Icons.Outlined.AttachMoney,
-                            contentDescription = "Support Developer",
+                            contentDescription = stringResource(R.string.sponsor),
                             tint = MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -828,21 +831,20 @@ fun NewHomePage(
                     onDownloadClick = {
                         if (urlText.isNotBlank()) {
                             view.slightHapticFeedback()
-                            dialogViewModel.startDownload(listOf(urlText))
-                            urlText = ""
+                            // Keep the text when the download is refused, e.g. without network.
+                            if (dialogViewModel.startDownload(listOf(urlFromInput(urlText)))) {
+                                urlText = ""
+                            }
                             keyboardController?.hide()
                         } else {
                             context.makeToast(R.string.url_empty)
                         }
                     },
                     onPasteClick = {
-                        val clipText = clipboardManager.getText()?.text
-                        if (clipText != null) {
-                            context.matchUrlFromClipboard(clipText)?.let { url ->
-                                urlText = url
-                                context.makeToast(R.string.paste_msg)
-                            } ?: context.makeToast(R.string.paste_fail_msg)
-                        }
+                        // Shows its own message, also when there is no link.
+                        val url =
+                            context.matchUrlFromClipboard(clipboardManager.getText()?.text ?: "")
+                        if (url.isNotEmpty()) urlText = url
                     }
                 )
             }
@@ -893,6 +895,20 @@ fun NewHomePage(
                                 )
                             }
                         }
+                        if (clearableTasks.isNotEmpty() || recentFiveDownloadsFiltered.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    view.slightHapticFeedback()
+                                    showClearDialog = true
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteSweep,
+                                    contentDescription = stringResource(R.string.clear),
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -913,6 +929,7 @@ fun NewHomePage(
                     ActiveDownloadCard(
                         task = task,
                         state = state,
+                        showThumbnail = showThumbnails,
                         onAction = { action ->
                             view.slightHapticFeedback()
                             when (action) {
@@ -952,7 +969,7 @@ fun NewHomePage(
                                     val shareTitle = context.getString(R.string.share)
                                     FileUtil.createIntentForSharingFile(action.filePath)?.let {
                                         context.startActivity(Intent.createChooser(it, shareTitle))
-                                    }
+                                    } ?: context.makeToast(R.string.file_unavailable)
                                 }
                             }
                         }
@@ -988,14 +1005,7 @@ fun NewHomePage(
                             confirmButton = {
                                 ConfirmButton {
                                     showActiveDeleteDialog = false
-                                    scope.launch(Dispatchers.IO) {
-                                        val videoId = state.videoInfo?.id
-                                        val baseName =
-                                            state.videoInfo?.title?.ifBlank { deleteTitle }
-                                                ?: deleteTitle
-                                        FileUtil.deleteTempFilesForTask(baseName, videoId)
-                                        downloader.remove(task)
-                                    }
+                                    downloader.remove(task)
                                 }
                             },
                             dismissButton = { DismissButton { showActiveDeleteDialog = false } },
@@ -1040,7 +1050,7 @@ fun NewHomePage(
                             val shareTitle = context.getString(R.string.share)
                             FileUtil.createIntentForSharingFile(currentDownloadInfo.videoPath)?.let {
                                 context.startActivity(Intent.createChooser(it, shareTitle))
-                            }
+                            } ?: context.makeToast(R.string.file_unavailable)
                             Unit
                         }
                     }
@@ -1067,9 +1077,12 @@ fun NewHomePage(
                     val stableOnHide: () -> Unit = remember {
                         {
                             view.slightHapticFeedback()
-                            localHiddenIds = currentLocalHiddenIds + currentDownloadInfo.id
-                            scope.launch(Dispatchers.IO) {
-                                DatabaseUtil.hideItem(currentDownloadInfo)
+                            val info = currentDownloadInfo
+                            localHiddenIds = currentLocalHiddenIds + info.id
+                            // Must finish after leaving Home: the file is moved first, then the
+                            // new path is saved.
+                            App.applicationScope.launch(Dispatchers.IO) {
+                                DatabaseUtil.hideItem(info)
                             }
                             Unit
                         }
@@ -1113,11 +1126,6 @@ fun NewHomePage(
                                     val info = currentDownloadInfo
                                     localHiddenIds = currentLocalHiddenIds + info.id
                                     scope.launch(Dispatchers.IO) {
-                                        val baseName =
-                                            File(info.videoPath)
-                                                .nameWithoutExtension
-                                                .ifEmpty { info.videoTitle }
-                                        FileUtil.deleteTempFilesForTask(baseName, info.videoId)
                                         DatabaseUtil.deleteInfoList(
                                             infoList = listOf(info),
                                             deleteFile = false
@@ -1136,6 +1144,36 @@ fun NewHomePage(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showClearDialog) {
+        SealDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text(text = stringResource(R.string.clear_recent)) },
+            icon = {
+                Icon(
+                    Icons.Outlined.DeleteSweep,
+                    null,
+                    tint = MaterialTheme.colorScheme.tertiary
+                )
+            },
+            text = {
+                Text(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    text = stringResource(R.string.clear_recent_desc),
+                )
+            },
+            confirmButton = {
+                ConfirmButton {
+                    showClearDialog = false
+                    clearableTasks.forEach { downloader.remove(it) }
+                    // Only this list starts again. The history page keeps every entry.
+                    clearedId = recentDownloads.maxOfOrNull { it.id } ?: clearedId
+                    RECENT_CLEARED_ID.updateInt(clearedId)
+                }
+            },
+            dismissButton = { DismissButton { showClearDialog = false } },
+        )
     }
 
     // Spotify-style swipeable details sheet for recent downloads. A single sheet instance is
@@ -1170,16 +1208,18 @@ fun NewHomePage(
     
     LaunchedEffect(sheetValue) {
         if (sheetValue == DownloadDialogViewModel.SheetValue.Expanded) {
+            // Presets can change on other pages and in Quick Download, so read them on every open.
+            preferences = DownloadUtil.DownloadPreferences.createFromPreferences()
             showDialog = true
         } else {
             launch { sheetState.hide(); showDialog = false }
         }
     }
     
-    // Config() reads MMKV preferences — memoize it to avoid 5 MMKV reads/sec during
-    // active downloads when the 200ms progress throttle triggers recompositions.
-    val dialogConfig = remember { Config() }
     if (showDialog) {
+        // Remembered because Config() reads preferences, and inside the if so that every open
+        // starts from the saved choice.
+        val dialogConfig = remember { Config() }
         DownloadDialog(
             state = dialogState,
             sheetState = sheetState,
@@ -1187,6 +1227,11 @@ fun NewHomePage(
             preferences = preferences,
             onPreferencesUpdate = { preferences = it },
             onActionPost = { dialogViewModel.postAction(it) },
+            onNavigateToCookieGeneratorPage = { url ->
+                // An open sheet would bring the app back to Home.
+                dialogViewModel.postAction(Action.HideSheet)
+                onNavigateToCookieGeneratorPage(url)
+            },
         )
     }
     
@@ -1231,47 +1276,13 @@ fun URLInputField(
         }
     }
 
-    // Gradient animation for the placeholder text
-    val infiniteTransition = rememberInfiniteTransition(label = "placeholderGradient")
-    val gradientShift by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "placeholderShift"
-    )
-
-    val gradientColors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.primary,
-    )
-
-    val gradientBrush = Brush.linearGradient(
-        colors = gradientColors,
-        start = Offset(gradientShift, 0f),
-        end = Offset(gradientShift + 400f, 0f),
-        tileMode = TileMode.Mirror
-    )
-    
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp),
-        placeholder = {
-            Text(
-                text = fullPlaceholder.take(displayedLength),
-                style = MaterialTheme.typography.bodyLarge.merge(
-                    TextStyle(brush = gradientBrush)
-                )
-            )
-        },
+            .heightIn(min = 64.dp),
+        placeholder = { GradientPlaceholder(text = fullPlaceholder.take(displayedLength)) },
         singleLine = true,
         shape = RoundedCornerShape(32.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -1285,7 +1296,7 @@ fun URLInputField(
                     IconButton(onClick = onPasteClick) {
                         Icon(
                             imageVector = Icons.Outlined.ContentPaste,
-                            contentDescription = "Paste",
+                            contentDescription = stringResource(R.string.paste),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -1323,6 +1334,62 @@ fun URLInputField(
     )
 }
 
+/** Text with a moving gradient. The position is read while drawing, so nothing recomposes. */
+@Composable
+private fun GradientPlaceholder(text: String) {
+    val gradientShift = rememberInfiniteTransition(label = "placeholderGradient").animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "placeholderShift"
+    )
+
+    val gradientColors = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.primary,
+    )
+
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            // Own layer, so SrcIn below paints only the letters.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = gradientColors,
+                        start = Offset(gradientShift.value, 0f),
+                        end = Offset(gradientShift.value + 400f, 0f),
+                        tileMode = TileMode.Mirror
+                    ),
+                    blendMode = BlendMode.SrcIn
+                )
+            }
+    )
+}
+
+/** Size and date of a downloaded file. */
+private data class FileFacts(val sizeBytes: Long, val lastModified: Long)
+
+/** Null when the file is gone. Files on the SD card are content URIs. Call off the main thread. */
+private fun readFileFacts(context: Context, path: String): FileFacts? =
+    if (path.startsWith("content://")) {
+        DocumentFile.fromSingleUri(context, Uri.parse(path))
+            ?.takeIf { it.exists() }
+            ?.let { FileFacts(it.length(), it.lastModified()) }
+    } else {
+        File(path).takeIf { it.exists() }?.let { FileFacts(it.length(), it.lastModified()) }
+    }
+
 @Composable
 fun RecentDownloadCard(
     downloadInfo: DownloadedVideoInfo,
@@ -1337,11 +1404,13 @@ fun RecentDownloadCard(
 ) {
     val isDarkTheme = LocalDarkTheme.current.isDarkTheme()
     val isGradientDark = LocalGradientDarkMode.current
+    val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     // Use produceState so fileExists is re-checked on every recomposition trigger (refreshKey
-    // changes on ON_RESUME), and also whenever the video path itself changes.
-    val fileExists by produceState(initialValue = java.io.File(downloadInfo.videoPath).exists(), key1 = downloadInfo.videoPath, key2 = refreshKey) {
-        value = java.io.File(downloadInfo.videoPath).exists()
+    // changes on ON_RESUME), and also whenever the video path itself changes. True until known,
+    // so an existing file does not flash as missing.
+    val fileExists by produceState(initialValue = true, key1 = downloadInfo.videoPath, key2 = refreshKey) {
+        value = withContext(Dispatchers.IO) { readFileFacts(context, downloadInfo.videoPath) != null }
     }
 
     Card(
@@ -1431,7 +1500,7 @@ fun RecentDownloadCard(
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "More options",
+                        contentDescription = stringResource(R.string.show_more_actions),
                         tint = MaterialTheme.colorScheme.secondary
                     )
                 }
@@ -1521,7 +1590,8 @@ fun ActiveDownloadCard(
     task: Task,
     state: Task.State,
     onAction: (UiAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showThumbnail: Boolean = true,
 ) {
     val isDarkTheme = LocalDarkTheme.current.isDarkTheme()
     val isGradientDark = LocalGradientDarkMode.current
@@ -1616,11 +1686,13 @@ fun ActiveDownloadCard(
             val pct = if (progress >= 0) " ${(progress * 100).toInt()}%" else ""
             when (downloadPhase) {
                 "merging" -> stringResource(R.string.status_merging)
-                "video"   -> "Downloading video...$pct"
-                "audio"   -> "Downloading audio...$pct"
+                // The phases above assume video first. An audio download has only audio.
+                "video"   ->
+                    if (task.preferences.extractAudio) stringResource(R.string.status_downloading_audio) + pct
+                    else stringResource(R.string.status_downloading_video) + pct
+                "audio"   -> stringResource(R.string.status_downloading_audio) + pct
                 "fetching" -> stringResource(R.string.fetching_info)
-                else -> if (progress >= 0) "Downloading... ${(progress * 100).toInt()}%"
-                        else stringResource(R.string.status_downloading)
+                else -> stringResource(R.string.status_downloading) + pct
             }
         }
         is Task.DownloadState.Paused -> if (progress >= 0) stringResource(R.string.status_paused) + " ${(progress * 100).toInt()}%" else stringResource(R.string.status_paused)
@@ -1651,7 +1723,7 @@ fun ActiveDownloadCard(
     // Example line: "45.3% of 10.00MiB at 2.50MiB/s ETA 00:03"
     val speedEtaText = if (downloadState is Task.DownloadState.Running && progressText.isNotEmpty()) {
         val speed = Regex("""at\s+([\d.]+\s*\S+/s)""").find(progressText)?.groupValues?.get(1)
-        val eta = Regex("""ETA\s+(\d+:\d+)""").find(progressText)?.groupValues?.get(1)
+        val eta = Regex("""ETA\s+(\d+(?::\d+)+)""").find(progressText)?.groupValues?.get(1)
         when {
             speed != null && eta != null -> "$speed  •  ETA $eta"
             speed != null -> speed
@@ -1659,6 +1731,10 @@ fun ActiveDownloadCard(
             else -> null
         }
     } else null
+
+    val errorText = remember(downloadState) {
+        (downloadState as? Task.DownloadState.Error)?.let { errorSummary(it.throwable.message) }
+    }
     
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1683,7 +1759,7 @@ fun ActiveDownloadCard(
             ) {
                 // Thumbnail
                 // Page thumbnail (set when the download starts) before the site info arrives.
-                (state.viewState.thumbnailUrl?.takeIf { it.isNotBlank() } ?: state.videoInfo?.thumbnail)?.let { thumbnailUrl ->
+                (state.viewState.thumbnailUrl?.takeIf { it.isNotBlank() } ?: state.videoInfo?.thumbnail)?.takeIf { showThumbnail }?.let { thumbnailUrl ->
                     AsyncImage(
                         model = thumbnailUrl,
                         contentDescription = null,
@@ -1722,40 +1798,21 @@ fun ActiveDownloadCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    if (errorText != null) {
                         Text(
-                            text = statusText,
+                            text = errorText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = statusColor,
-                            fontWeight = FontWeight.Medium
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        
-                        // Show Queue badge for Idle or ReadyWithInfo tasks
-                        if (downloadState is Task.DownloadState.Idle || downloadState is Task.DownloadState.ReadyWithInfo) {
-                            androidx.compose.material3.Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = if (isGradientDark && isDarkTheme) {
-                                    GradientDarkColors.GradientSecondaryStart.copy(alpha = 0.3f)
-                                } else {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                }
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.queue_status),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isGradientDark && isDarkTheme) {
-                                        GradientDarkColors.GradientSecondaryEnd
-                                    } else {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    },
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
                     }
 
                     // Speed + ETA line — only shown during active download
@@ -1804,7 +1861,7 @@ fun ActiveDownloadCard(
                     IconButton(onClick = { showMenu = true }) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = "More options",
+                            contentDescription = stringResource(R.string.show_more_actions),
                             tint = MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -1864,6 +1921,23 @@ fun ActiveDownloadCard(
                                         imageVector = Icons.Outlined.PlayArrow,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            )
+                        }
+                        
+                        if (downloadState is Task.DownloadState.Error) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.copy_error_report)) },
+                                onClick = {
+                                    onAction(UiAction.CopyErrorReport(downloadState.throwable))
+                                    showMenu = false
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                             )
@@ -2332,6 +2406,8 @@ fun RecentDownloadDetailsDialog(
                 // Disable swipe gestures entirely when there's nothing to swipe to — keeps a
                 // single-item list on its one and only details page with no dead gesture area.
                 userScrollEnabled = downloadInfoList.size > 1,
+                // Stay on the same video when a finished download shifts the list.
+                key = { downloadInfoList[it].id },
             ) { page ->
                 RecentDownloadDetailsContent(
                     downloadInfo = downloadInfoList[page],
@@ -2418,7 +2494,9 @@ private fun RecentDownloadDetailsContent(
             )
             
             // Grid Layout for Details
-            val file = java.io.File(downloadInfo.videoPath)
+            val fileFacts = produceState<FileFacts?>(initialValue = null, key1 = downloadInfo.videoPath) {
+                value = withContext(Dispatchers.IO) { readFileFacts(context, downloadInfo.videoPath) }
+            }.value
             val fileExtension = downloadInfo.videoPath.substringAfterLast(".", "")
             
             Column(
@@ -2441,12 +2519,11 @@ private fun RecentDownloadDetailsContent(
                         )
                     }
                     
-                    if (file.exists()) {
-                        val fileSize = file.length()
+                    if (fileFacts != null) {
                         DetailCard(
                             icon = Icons.Outlined.Storage,
                             label = stringResource(R.string.file_size),
-                            value = fileSize.toFileSizeText(),
+                            value = fileFacts.sizeBytes.toFileSizeText(),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2466,12 +2543,15 @@ private fun RecentDownloadDetailsContent(
                         value = withContext(Dispatchers.IO) {
                             val retriever = android.media.MediaMetadataRetriever()
                             try {
-                                if (file.exists()) {
-                                    retriever.setDataSource(downloadInfo.videoPath)
-                                    val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                                    val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                                    if (width != null && height != null) "${width}x${height}" else "N/A"
-                                } else "N/A"
+                                val path = downloadInfo.videoPath
+                                if (path.startsWith("content://")) {
+                                    retriever.setDataSource(context, Uri.parse(path))
+                                } else {
+                                    retriever.setDataSource(path)
+                                }
+                                val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                                val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                                if (width != null && height != null) "${width}x${height}" else "N/A"
                             } catch (e: Exception) {
                                 "N/A"
                             } finally {
@@ -2510,9 +2590,9 @@ private fun RecentDownloadDetailsContent(
                         onClick = { showFilePathDialog = true }
                     )
                     
-                    val downloadDate = if (file.exists()) {
+                    val downloadDate = if (fileFacts != null) {
                         java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.getDefault())
-                            .format(java.util.Date(file.lastModified()))
+                            .format(java.util.Date(fileFacts.lastModified))
                     } else {
                         "N/A"
                     }
@@ -2740,7 +2820,7 @@ fun AnimatedGlowingPlus() {
     val infiniteTransition = rememberInfiniteTransition(label = "plusGlow")
 
     // Animate the gradient offset to make colors flow continuously
-    val gradientShift by infiniteTransition.animateFloat(
+    val gradientShift = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1500f,
         animationSpec = infiniteRepeatable(
@@ -2751,7 +2831,7 @@ fun AnimatedGlowingPlus() {
     )
 
     // Animate glow intensity (pulsing alpha for the shadow)
-    val glowAlpha by infiniteTransition.animateFloat(
+    val glowAlpha = infiniteTransition.animateFloat(
         initialValue = 0.4f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -2769,28 +2849,36 @@ fun AnimatedGlowingPlus() {
         MaterialTheme.colorScheme.primary,
     )
 
-    val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = glowAlpha * 0.6f)
+    val glowColor = MaterialTheme.colorScheme.primary
+    val style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold)
+    val textMeasurer = rememberTextMeasurer()
+    val plus = remember(textMeasurer, style) { textMeasurer.measure("+", style) }
+    val size = with(LocalDensity.current) { DpSize(plus.size.width.toDp(), plus.size.height.toDp()) }
 
-    val gradientBrush = Brush.linearGradient(
-        colors = gradientColors,
-        start = Offset(gradientShift, 0f),
-        end = Offset(gradientShift + 500f, 500f),
-        tileMode = TileMode.Mirror
-    )
-
-    Text(
-        text = "+",
-        style = MaterialTheme.typography.displayMedium.merge(
-            TextStyle(
-                brush = gradientBrush,
-                shadow = Shadow(
-                    color = glowColor,
-                    offset = Offset.Zero,
-                    blurRadius = 16f * glowAlpha
+    // Drawn by hand so the animation values are read while drawing. As parameters of Text they
+    // would recompose and lay out this part of Home on every frame.
+    Spacer(
+        modifier = Modifier
+            .size(size)
+            .semantics { contentDescription = "+" }
+            .drawBehind {
+                val shift = gradientShift.value
+                val glow = glowAlpha.value
+                drawText(
+                    textLayoutResult = plus,
+                    brush = Brush.linearGradient(
+                        colors = gradientColors,
+                        start = Offset(shift, 0f),
+                        end = Offset(shift + 500f, 500f),
+                        tileMode = TileMode.Mirror
+                    ),
+                    shadow = Shadow(
+                        color = glowColor.copy(alpha = glow * 0.6f),
+                        offset = Offset.Zero,
+                        blurRadius = 16f * glow
+                    )
                 )
-            )
-        ),
-        fontWeight = FontWeight.Bold
+            }
     )
 }
 

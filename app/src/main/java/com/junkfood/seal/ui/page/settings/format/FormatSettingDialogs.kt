@@ -688,7 +688,9 @@ fun FormatSortingDialog(
     onDismissRequest: () -> Unit = {},
     onConfirm: (String) -> Unit = {},
 ) {
-    var sortingFields by remember(fields) { mutableStateOf(fields) }
+    // Counts imports, so that importing also replaces edited text when [fields] did not change.
+    var importCount by remember { mutableIntStateOf(0) }
+    var sortingFields by remember(fields, importCount) { mutableStateOf(fields) }
     SealDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = { DismissButton { onDismissRequest() } },
@@ -728,6 +730,7 @@ fun FormatSortingDialog(
                         icon = Icons.Outlined.SettingsSuggest,
                     ) {
                         onImport()
+                        importCount++
                     }
                     OutlinedButtonChip(
                         label = stringResource(R.string.yt_dlp_docs),
@@ -820,16 +823,10 @@ private const val sortingFormats = "https://github.com/yt-dlp/yt-dlp#sorting-for
 
 @Composable
 fun SubtitleLanguageDialog(onDismissRequest: () -> Unit) {
-    var languages by SUBTITLE_LANGUAGE.stringState
+    val languages by SUBTITLE_LANGUAGE.stringState
     SubtitleLanguageDialogImpl(
         onDismissRequest = onDismissRequest,
         initialLanguages = languages,
-        onReset = {
-            SUBTITLE_LANGUAGE.let {
-                languages = it.getStringDefault()
-                it.updateString(languages)
-            }
-        },
         onConfirm = { SUBTITLE_LANGUAGE.updateString(it) },
     )
 }
@@ -839,7 +836,6 @@ fun SubtitleLanguageDialog(onDismissRequest: () -> Unit) {
 private fun SubtitleLanguageDialogImpl(
     onDismissRequest: () -> Unit = {},
     initialLanguages: String = "en.*,.*-orig",
-    onReset: () -> Unit = {},
     onConfirm: (String) -> Unit = {},
 ) {
     var languages by remember(initialLanguages) { mutableStateOf(initialLanguages) }
@@ -879,13 +875,13 @@ private fun SubtitleLanguageDialogImpl(
                         label = stringResource(id = R.string.reset),
                         icon = Icons.Outlined.Sync,
                     ) {
-                        onReset()
+                        languages = SUBTITLE_LANGUAGE.getStringDefault()
                     }
                     OutlinedButtonChip(
                         label = stringResource(R.string.yt_dlp_docs),
                         icon = Icons.AutoMirrored.Outlined.OpenInNew,
                     ) {
-                        uriHandler.openUri(sortingFormats)
+                        uriHandler.openUri(subtitleOptions)
                     }
                 }
             }

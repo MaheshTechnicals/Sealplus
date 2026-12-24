@@ -109,7 +109,7 @@ fun YtdlpUpdateChannelDialog(modifier: Modifier = Modifier, onDismissRequest: ()
                     selected = ytdlpUpdateChannel == YT_DLP_STABLE,
                     action = {
                         ChannelBadge(
-                            text = "Stable",
+                            text = stringResource(id = R.string.stable_channel),
                             containerColor = MaterialTheme.colorScheme.primary,
                         )
                     },

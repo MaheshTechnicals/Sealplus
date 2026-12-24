@@ -95,7 +95,11 @@ fun SponsorBlockDialog(onDismissRequest: () -> Unit) {
         confirmButton = {
             ConfirmButton {
                 onDismissRequest()
-                PreferenceUtil.encodeString(SPONSORBLOCK_CATEGORIES, categories)
+                // yt-dlp needs a value here. Without one it reads the next option as the value.
+                PreferenceUtil.encodeString(
+                    SPONSORBLOCK_CATEGORIES,
+                    categories.ifBlank { "default" },
+                )
             }
         },
     )

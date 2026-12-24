@@ -150,38 +150,31 @@ fun CookieProfilePage(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showManualCookieDialog by remember { mutableStateOf(false) }
 
-    fun refreshCookies() {
-        scope.launch {
-            // Do the heavy IO work (CookieManager read + file write) on IO dispatcher,
-            // then assign the result back on the main thread where Compose state lives.
-            val list = withContext(Dispatchers.IO) {
-                DownloadUtil.getCookieListFromDatabase().getOrNull()?.also { result ->
-                    // writeContentToFile uses File.writeText() which can throw IOException
-                    // (e.g. disk full). Wrapping in runCatching prevents the exception
-                    // from propagating out of this supervised coroutine — an unhandled
-                    // exception in rememberCoroutineScope reaches the thread's uncaught
-                    // exception handler and can trigger a crash dialog.
-                    runCatching {
-                        FileUtil.writeContentToFile(result.toCookiesFileContent(), context.getCookiesFile())
-                    }
-                }
+    suspend fun loadCookies() {
+        // Do the heavy IO work (CookieManager read + file write) on IO dispatcher,
+        // then assign the result back on the main thread where Compose state lives.
+        cookieList = withContext(Dispatchers.IO) {
+            // This fails when there is no cookie at all, for example after "Clear all cookies".
+            val list = DownloadUtil.getCookieListFromDatabase().getOrNull().orEmpty()
+            // writeContentToFile uses File.writeText() which can throw IOException
+            // (e.g. disk full). Wrapping in runCatching prevents the exception
+            // from propagating out of this supervised coroutine — an unhandled
+            // exception in rememberCoroutineScope reaches the thread's uncaught
+            // exception handler and can trigger a crash dialog.
+            runCatching {
+                val file = context.getCookiesFile()
+                if (list.isEmpty()) file.delete()
+                else FileUtil.writeContentToFile(list.toCookiesFileContent(), file)
             }
-            // State mutation on main thread — satisfies Compose snapshot threading contract.
-            list?.let { cookieList = it }
+            list
         }
     }
 
-    LaunchedEffect(cookieRefreshKey) {
-        val list = withContext(Dispatchers.IO) {
-            DownloadUtil.getCookieListFromDatabase().getOrNull()?.also { result ->
-                runCatching {
-                    FileUtil.writeContentToFile(result.toCookiesFileContent(), context.getCookiesFile())
-                }
-            }
-        }
-        // Back on main (LaunchedEffect dispatcher) — safe to mutate Compose state.
-        list?.let { cookieList = it }
+    fun refreshCookies() {
+        scope.launch { loadCookies() }
     }
+
+    LaunchedEffect(cookieRefreshKey) { loadCookies() }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -388,13 +381,14 @@ fun CookieProfilePage(
     if (showClearCookieDialog) {
         ClearCookiesDialog(onDismissRequest = { showClearCookieDialog = false }) {
             view.slightHapticFeedback()
-            scope.launch(Dispatchers.IO) {
-                CookieManager.getInstance().removeAllCookies(null)
-                withContext(Dispatchers.Main) { cookieRefreshKey++ }
-            }
+            // Removing takes a moment, so read again only when it is done.
+            CookieManager.getInstance().removeAllCookies { cookieRefreshKey++ }
         }
     }
 }
+
+/** New profiles start with "https://", which is not a website yet. */
+private fun String.hasWebsite() = substringAfter("://").isNotBlank()
 
 @Composable
 fun CookieGeneratorDialog(
@@ -409,6 +403,12 @@ fun CookieGeneratorDialog(
     val profile = state.editingCookieProfile
     val url = profile.url
     val hasManualCookies = profile.content.isNotEmpty()
+    var showUrlError by remember { mutableStateOf(false) }
+
+    // Both ways to add cookies need the address of the website.
+    fun withUrl(action: () -> Unit) {
+        if (url.hasWebsite()) action() else showUrlError = true
+    }
 
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { CookieManager.getInstance().flush() } }
     AlertDialog(
@@ -421,9 +421,18 @@ fun CookieGeneratorDialog(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     value = url,
                     label = { Text("URL") },
-                    onValueChange = { cookiesViewModel.updateUrl(it) },
+                    onValueChange = {
+                        showUrlError = false
+                        cookiesViewModel.updateUrl(it)
+                    },
+                    isError = showUrlError,
+                    supportingText =
+                        if (showUrlError) {
+                            { Text(stringResource(R.string.url_empty)) }
+                        } else null,
                     trailingIcon = {
                         PasteFromClipBoardButton {
+                            showUrlError = false
                             cookiesViewModel.updateUrl(context.matchUrlFromClipboard(it))
                         }
                     },
@@ -433,14 +442,14 @@ fun CookieGeneratorDialog(
 
                 // Option 1: generate via the in-app WebView browser
                 TextButtonWithIcon(
-                    onClick = { navigateToCookieGeneratorPage() },
+                    onClick = { withUrl(navigateToCookieGeneratorPage) },
                     icon = Icons.Outlined.GeneratingTokens,
                     text = stringResource(id = R.string.generate_new_cookies),
                 )
 
                 // Option 2: paste cookies from an external browser (Firefox, Kiwi…)
                 TextButtonWithIcon(
-                    onClick = { onPasteCookiesManually() },
+                    onClick = { withUrl(onPasteCookiesManually) },
                     icon = Icons.Outlined.ContentPaste,
                     text = stringResource(id = R.string.paste_cookies_manually),
                 )
@@ -726,8 +735,7 @@ fun ManualCookieInputDialog(
                     ) {
                         DismissButton { onDismissRequest() }
                         ConfirmButton(
-                            enabled = profile.url.trim().length > "https://".length &&
-                                      cookieText.isNotBlank(),
+                            enabled = profile.url.hasWebsite() && cookieText.isNotBlank(),
                         ) {
                             cookiesViewModel.updateContent(cookieText)
                             scope.launch(Dispatchers.IO) {

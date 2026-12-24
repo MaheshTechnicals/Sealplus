@@ -12,15 +12,17 @@ import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.VideoInfo
+import com.junkfood.seal.util.YoutubeDLInfo
 import com.junkfood.seal.util.makeToast
 import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 
 private const val TAG = "DownloadDialogViewModel"
 
@@ -29,9 +31,10 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     sealed interface SelectionState {
         data object Idle : SelectionState
 
-        data class PlaylistSelection(val result: PlaylistResult) : SelectionState
+        data class PlaylistSelection(val result: PlaylistResult, val audioOnly: Boolean = false) :
+            SelectionState
 
-        data class FormatSelection(val info: VideoInfo) : SelectionState
+        data class FormatSelection(val info: VideoInfo, val audioOnly: Boolean) : SelectionState
     }
 
     sealed interface SheetState {
@@ -100,18 +103,18 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
      * Starts a download for [urlList]. Opens the configure sheet only when the
      * "Configure before download" preference is on; otherwise downloads right away
      * with the saved preferences.
+     *
+     * @return false if the download was refused. The user has already seen the reason.
      */
-    fun startDownload(urlList: List<String>) {
+    fun startDownload(urlList: List<String>): Boolean {
         if (CONFIGURE.getBoolean()) {
-            postAction(Action.ShowSheet(urlList))
-        } else {
-            postAction(
-                Action.DownloadWithPreset(
-                    urlList = urlList,
-                    preferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
-                )
-            )
+            showDialog(Action.ShowSheet(urlList))
+            return true
         }
+        return downloadWithPreset(
+            urlList = urlList,
+            preferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
+        )
     }
 
     fun setSharedUrl(url: String) {
@@ -126,6 +129,9 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         get() = sheetStateFlow.value
 
     fun postAction(action: Action) {
+        // The sheet can still be tapped while it slides out. That must not download twice.
+        val startsDownload = action is Action.DownloadWithPreset || action is Action.RunCommand
+        if (startsDownload && sheetValueFlow.value == SheetValue.Hidden) return
         with(action) {
             when (this) {
                 is Action.ProceedWithURLs -> proceedWithUrls(this)
@@ -153,61 +159,37 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
 
     private fun fetchPlaylist(action: Action.FetchPlaylist) {
         val (url, preferences) = action
-
-        // Check network availability before fetching
-        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
-            val message = PreferenceUtil.getNetworkErrorMessage()
-            App.context.makeToast(message)
-            return
+        val taskKey = "FetchPlaylist_$url"
+        fetch(action, url, preferences, taskKey) {
+            DownloadUtil.getPlaylistOrVideoInfo(
+                playlistURL = url,
+                downloadPreferences = preferences,
+                taskKey = taskKey,
+            )
         }
-
-        val job =
-            viewModelScope.launch(Dispatchers.IO) {
-                DownloadUtil.getPlaylistOrVideoInfo(
-                        playlistURL = url,
-                        downloadPreferences = preferences,
-                    )
-                    .onSuccess { info ->
-                        withContext(Dispatchers.Main) {
-                            // Reset sheetState from Loading to InputUrl BEFORE calling
-                            // hideDialog(). Without this, hideDialog() sees sheetState is
-                            // still Loading and calls cancel() → state.job.cancel() on the
-                            // currently-executing coroutine (self-cancellation) and
-                            // YoutubeDL.destroyProcessById() on the already-finished process.
-                            // Resetting to InputUrl first makes hideDialog()'s cancel()
-                            // guard (is SheetState.Loading) false, so cancel() is skipped.
-                            mSheetStateFlow.update { SheetState.InputUrl }
-                            when (info) {
-                                is PlaylistResult -> {
-                                    mSelectionStateFlow.update {
-                                        SelectionState.PlaylistSelection(result = info)
-                                    }
-                                }
-
-                                is VideoInfo -> {
-                                    mSelectionStateFlow.update {
-                                        SelectionState.FormatSelection(info = info)
-                                    }
-                                }
-                            }
-                            hideDialog()
-                        }
-                    }
-                    .onFailure { th ->
-                        // Must dispatch to Main — state updates observed by Compose must
-                        // come from the Main thread. fetchFormat() already does this correctly
-                        // at line 201; fetchPlaylist() was missing the withContext wrapper.
-                        withContext(Dispatchers.Main) {
-                            mSheetStateFlow.update { SheetState.Error(action = action, throwable = th) }
-                        }
-                    }
-            }
-        mSheetStateFlow.update { SheetState.Loading(taskKey = "FetchPlaylist_$url", job = job) }
     }
 
     private fun fetchFormat(action: Action.FetchFormats) {
-        val (url, audioOnly, preferences) = action
+        val (url, audioOnly) = action
+        val preferences = action.preferences.copy(extractAudio = audioOnly)
+        val taskKey = "FetchFormat_$url"
+        fetch(action, url, preferences, taskKey) {
+            DownloadUtil.fetchVideoInfoFromUrl(
+                url = url,
+                preferences = preferences,
+                taskKey = taskKey,
+            )
+        }
+    }
 
+    /** Shows the loading page while [block] runs, then opens the page for its result. */
+    private fun fetch(
+        action: Action,
+        url: String,
+        preferences: DownloadUtil.DownloadPreferences,
+        taskKey: String,
+        block: () -> Result<YoutubeDLInfo>,
+    ) {
         // Check network availability before fetching
         if (!PreferenceUtil.isNetworkAvailableForDownload()) {
             val message = PreferenceUtil.getNetworkErrorMessage()
@@ -215,44 +197,69 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
             return
         }
 
+        cancel()
         val job =
-            viewModelScope.launch(Dispatchers.IO) {
-                DownloadUtil.fetchVideoInfoFromUrl(
-                        url = url,
-                        preferences = preferences.copy(extractAudio = audioOnly),
-                        taskKey = "FetchFormat_$url",
-                    )
-                    .onSuccess { info ->
-                        withContext(Dispatchers.Main) {
-                            mSelectionStateFlow.update {
-                                SelectionState.FormatSelection(info = info)
-                            }
-                            hideDialog()
-                        }
-                    }
+            viewModelScope.launch {
+                // Interruptible, so that canceling also stops a fetch whose process has not
+                // started yet. cancel() cannot find that one by its key.
+                val result = runInterruptible(Dispatchers.IO) { block() }
+                // The user may have closed the sheet or opened another link by now.
+                if ((sheetState as? SheetState.Loading)?.job != coroutineContext[Job]) return@launch
+                result
+                    .onSuccess { info -> onInfoFetched(url, preferences, info) }
                     .onFailure { th ->
-                        withContext(Dispatchers.Main) {
+                        if (th !is YoutubeDL.CanceledException && th !is CancellationException) {
                             mSheetStateFlow.update { SheetState.Error(action, throwable = th) }
                         }
                     }
             }
+        mSheetStateFlow.update { SheetState.Loading(taskKey = taskKey, job = job) }
+    }
 
-        mSheetStateFlow.update { SheetState.Loading(taskKey = "FetchFormat_$url", job = job) }
+    private fun onInfoFetched(
+        url: String,
+        preferences: DownloadUtil.DownloadPreferences,
+        info: YoutubeDLInfo,
+    ) {
+        val audioOnly = preferences.extractAudio
+        when (info) {
+            is PlaylistResult ->
+                showSelection(SelectionState.PlaylistSelection(info, audioOnly = audioOnly))
+
+            is VideoInfo ->
+                when {
+                    info.type == "playlist" ->
+                        fetchPlaylist(Action.FetchPlaylist(url, preferences))
+
+                    !info.formats.isNullOrEmpty() || info.suggestedFormats().isNotEmpty() ->
+                        showSelection(SelectionState.FormatSelection(info, audioOnly = audioOnly))
+
+                    // One video in several parts has no formats to choose from.
+                    else -> downloadWithPreset(listOf(url), preferences)
+                }
+        }
+    }
+
+    private fun showSelection(state: SelectionState) {
+        mSelectionStateFlow.update { state }
+        // The sheet keeps its loading page while it slides out.
+        mSheetValueFlow.update { SheetValue.Hidden }
     }
 
     private fun downloadWithPreset(
         urlList: List<String>,
         preferences: DownloadUtil.DownloadPreferences,
-    ) {
+    ): Boolean {
         // Check network availability based on user's network type restriction
         if (!PreferenceUtil.isNetworkAvailableForDownload()) {
             val message = PreferenceUtil.getNetworkErrorMessage()
             App.context.makeToast(message)
-            return
+            return false
         }
         
         urlList.forEach { downloader.enqueue(Task(url = it, preferences = preferences)) }
         hideDialog()
+        return true
     }
 
     private fun runCommand(
@@ -274,6 +281,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 preferences = preferences,
             )
         downloader.enqueue(task)
+        hideDialog()
     }
 
     private fun hideDialog() {
@@ -288,6 +296,8 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     }
 
     private fun showDialog(action: Action.ShowSheet) {
+        // A second link can arrive while the first one is still loading.
+        cancel()
         val urlList = action.urlList
         if (!urlList.isNullOrEmpty()) {
             mSheetStateFlow.update { SheetState.Configure(urlList) }

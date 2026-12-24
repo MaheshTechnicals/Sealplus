@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,6 +68,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,13 +180,14 @@ fun MoreToolsPage(
         },
         containerColor = backgroundColor,
     ) { paddingValues ->
+        val layoutDirection = LocalLayoutDirection.current
         // Adaptive column count: scales from a single column on narrow phones up to several
         // columns on tablets/foldables/landscape, instead of a hardcoded fixed count.
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 176.dp),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = paddingValues.calculateStartPadding(layoutDirection) + 16.dp,
+                end = paddingValues.calculateEndPadding(layoutDirection) + 16.dp,
                 top = paddingValues.calculateTopPadding() + 4.dp,
                 bottom = paddingValues.calculateBottomPadding() + 24.dp,
             ),

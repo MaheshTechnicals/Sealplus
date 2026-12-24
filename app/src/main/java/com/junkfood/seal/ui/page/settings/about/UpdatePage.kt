@@ -53,6 +53,7 @@ import com.junkfood.seal.util.STABLE
 import com.junkfood.seal.util.UPDATE_CHANNEL
 import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.makeToast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,10 +156,13 @@ fun UpdatePage(onNavigateBack: () -> Unit) {
                                             isLoading = false
                                         }
                                         .onFailure {
+                                            if (it is CancellationException) throw it
                                             it.printStackTrace()
-                                            App.applicationScope.launch(Dispatchers.Main) {
-                                                context.makeToast(R.string.app_update_failed)
-                                            }
+                                            context.makeToast(
+                                                if (PreferenceUtil.isNetworkAvailable())
+                                                    R.string.app_update_failed
+                                                else R.string.network_unavailable
+                                            )
                                             isLoading = false
                                         }
                                 }

@@ -33,9 +33,14 @@ data class Task(
 
     val timeCreated: Long = System.currentTimeMillis()
 
-    override fun compareTo(other: Task): Int {
-        return timeCreated.compareTo(other.timeCreated)
-    }
+    /** Oldest first. The items of one playlist can be created in the same millisecond. */
+    override fun compareTo(other: Task): Int =
+        compareValuesBy(
+            this,
+            other,
+            { it.timeCreated },
+            { (it.type as? TypeInfo.Playlist)?.index },
+        )
 
     @Serializable
     enum class PauseReason {

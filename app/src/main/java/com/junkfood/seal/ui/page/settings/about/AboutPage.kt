@@ -117,6 +117,7 @@ fun AboutPage(
             ) {
                 item {
                     Card(
+                        onClick = onNavigateToUpdatePage,
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,

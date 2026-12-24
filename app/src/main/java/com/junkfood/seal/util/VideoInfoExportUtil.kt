@@ -2,7 +2,6 @@ package com.junkfood.seal.util
 
 import androidx.annotation.CheckResult
 import com.junkfood.seal.database.objects.SavedVideoInfo
-import java.io.File
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -18,13 +17,13 @@ object VideoInfoExportUtil {
         encodeDefaults = true
     }
 
-    private fun safeFileName(title: String): String =
-        title.ifBlank { "video_info" }.replace(Regex("""[<>:"/\\|?*]"""), "_").take(100)
+    private fun fileName(info: SavedVideoInfo): String =
+        "${FileUtil.safeFileName(info.title)} - Info"
 
     @CheckResult
     fun exportAsTxt(info: SavedVideoInfo): Result<String> = runCatching {
         val docsDir = FileUtil.getDocsDirectory()
-        val file = File(docsDir, "${safeFileName(info.title)} - Info.txt")
+        val file = nextFreeFile(docsDir, fileName(info), "txt")
         val content = buildString {
             appendLine("═══════════════════════════════════════")
             appendLine("  VIDEO INFORMATION")
@@ -84,7 +83,7 @@ object VideoInfoExportUtil {
     @CheckResult
     fun exportAsJson(info: SavedVideoInfo): Result<String> = runCatching {
         val docsDir = FileUtil.getDocsDirectory()
-        val file = File(docsDir, "${safeFileName(info.title)} - Info.json")
+        val file = nextFreeFile(docsDir, fileName(info), "json")
         val exportModel = VideoInfoJsonExport(
             title = info.title,
             description = info.description,

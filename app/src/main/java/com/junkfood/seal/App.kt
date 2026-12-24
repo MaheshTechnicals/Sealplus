@@ -2,6 +2,7 @@ package com.junkfood.seal
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.app.NotificationManager
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
@@ -31,6 +32,8 @@ import com.junkfood.seal.ui.page.tools.CommentDownloadViewModel
 import com.junkfood.seal.ui.page.tools.ThumbnailDownloadViewModel
 import com.junkfood.seal.ui.page.tools.VideoInfoDownloadViewModel
 import com.junkfood.seal.ui.page.videolist.VideoListViewModel
+import com.junkfood.seal.util.AUDIO_CONVERT
+import com.junkfood.seal.util.AUDIO_CONVERT_MIGRATED
 import com.junkfood.seal.util.AUDIO_DIRECTORY
 import com.junkfood.seal.util.COMMAND_DIRECTORY
 import com.junkfood.seal.util.DownloadUtil
@@ -41,10 +44,13 @@ import com.junkfood.seal.util.FileUtil.getExternalDownloadDirectory
 import com.junkfood.seal.util.FileUtil.getExternalPrivateDownloadDirectory
 import com.junkfood.seal.util.NotificationUtil
 import com.junkfood.seal.util.PreferenceUtil
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
+import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.SDCARD_URI
+import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.VIDEO_DIRECTORY
 import com.junkfood.seal.util.YT_DLP_VERSION
@@ -53,6 +59,7 @@ import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -143,6 +150,7 @@ class App : Application(), SingletonImageLoader.Factory {
                 YoutubeDL.init(this@App)
                 FFmpeg.init(this@App)
                 Aria2c.init(this@App)
+                librariesReady.complete(Unit)
                 // Pre-build the Netscape cookie file so it exists before the first
                 // download. Wrapped in runCatching so a disk-full IOException here
                 // does NOT propagate into the catch(Throwable) block above and
@@ -154,6 +162,7 @@ class App : Application(), SingletonImageLoader.Factory {
                 }
                 UpdateUtil.deleteOutdatedApk()
             } catch (th: Throwable) {
+                librariesReady.completeExceptionally(th)
                 withContext(Dispatchers.Main) { startCrashReportActivity(th) }
             }
         }
@@ -164,11 +173,20 @@ class App : Application(), SingletonImageLoader.Factory {
         if (!PreferenceUtil.containsKey(COMMAND_DIRECTORY)) {
             COMMAND_DIRECTORY.updateString(videoDownloadDir)
         }
+        // Up to 3.1.0 "Convert audio format" also worked without the custom preset.
+        if (!PreferenceUtil.containsKey(AUDIO_CONVERT_MIGRATED)) {
+            if (AUDIO_CONVERT.getBoolean()) USE_CUSTOM_AUDIO_PRESET.updateBoolean(true)
+            AUDIO_CONVERT_MIGRATED.updateBoolean(true)
+        }
         if (Build.VERSION.SDK_INT >= 26) NotificationUtil.createNotificationChannel()
+        // A killed process leaves its progress notifications behind.
+        getSystemService<NotificationManager>()?.run {
+            activeNotifications.filter { it.isOngoing }.forEach { cancel(it.tag, it.id) }
+        }
 
         Thread.setDefaultUncaughtExceptionHandler { _, e ->
             try {
-                GlobalContext.getOrNull()?.get<DownloaderV2>()?.cleanup()
+                runCatching { GlobalContext.getOrNull()?.get<DownloaderV2>()?.cleanup() }
                 startCrashReportActivity(e)
             } catch (secondary: Throwable) {
                 secondary.printStackTrace()
@@ -198,21 +216,26 @@ class App : Application(), SingletonImageLoader.Factory {
         lateinit var connectivityManager: ConnectivityManager
         lateinit var packageInfo: PackageInfo
 
-        @Volatile var isServiceRunning = false
+        /** Completes when yt-dlp and ffmpeg are unpacked, which takes seconds after an install. */
+        val librariesReady = CompletableDeferred<Unit>()
+
+        /** Who needs the foreground service now. It stops when the last one is done. */
+        private val serviceUsers = mutableSetOf<Any>()
+        private var isServiceBound = false
         @Volatile private var boundDownloadService: DownloadService? = null
 
         private val connection =
             object : ServiceConnection {
                 override fun onServiceConnected(className: ComponentName, service: IBinder) {
                     val binder = service as DownloadService.DownloadServiceBinder
-                    boundDownloadService = binder.getService()
-                    isServiceRunning = true
+                    synchronized(serviceUsers) {
+                        if (isServiceBound) boundDownloadService = binder.getService()
+                    }
                 }
 
                 override fun onServiceDisconnected(arg0: ComponentName) {
-                    // OS killed the service unexpectedly — allow startService() to restart it.
+                    // Android binds again by itself (BIND_AUTO_CREATE) when it restarts the service.
                     boundDownloadService = null
-                    isServiceRunning = false
                 }
             }
 
@@ -227,33 +250,33 @@ class App : Application(), SingletonImageLoader.Factory {
             boundDownloadService?.retryPromoteToForegroundIfNeeded()
         }
 
-        fun startService() {
-            if (isServiceRunning) return
-            // bindService() itself is safe on all API levels — the foreground-service-start
-            // restriction (API 31+) is handled defensively inside DownloadService.onBind()
-            // instead, so a crash there can never propagate back to this call site. This
-            // try/catch is a last-resort safety net for any other unexpected binding failure
-            // (e.g. SecurityException on some OEM ROMs), so a download task is never able to
-            // take down the whole app process over a service-binding issue.
-            runCatching {
-                Intent(context.applicationContext, DownloadService::class.java).also { intent ->
-                    context.applicationContext.bindService(
-                        intent,
-                        connection,
-                        Context.BIND_AUTO_CREATE,
-                    )
-                }
+        fun startService(user: Any) {
+            synchronized(serviceUsers) {
+                serviceUsers += user
+                if (isServiceBound) return
+                // The Android 12+ limit on starting from the background is handled inside
+                // DownloadService. This only covers a binding that some OEM ROMs refuse, which must
+                // never stop the download itself.
+                isServiceBound =
+                    runCatching {
+                            context.applicationContext.bindService(
+                                Intent(context.applicationContext, DownloadService::class.java),
+                                connection,
+                                Context.BIND_AUTO_CREATE,
+                            )
+                        }
+                        .getOrDefault(false)
             }
         }
 
-        fun stopService() {
-            if (!isServiceRunning) return
-            try {
-                isServiceRunning = false
+        fun stopService(user: Any) {
+            synchronized(serviceUsers) {
+                serviceUsers -= user
+                if (serviceUsers.isNotEmpty() || !isServiceBound) return
+                isServiceBound = false
                 boundDownloadService = null
-                context.applicationContext.run { unbindService(connection) }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                runCatching { context.applicationContext.unbindService(connection) }
+                    .onFailure { it.printStackTrace() }
             }
         }
 

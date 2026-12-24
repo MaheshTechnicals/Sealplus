@@ -2,6 +2,7 @@ package com.junkfood.seal.util
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.biometric.BiometricManager
@@ -19,17 +20,54 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "AuthenticationManager"
 private const val KEYSTORE_ALIAS = "SealPlusAuthKey"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
 // PBKDF2 parameters
-private const val PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256"
 private const val PBKDF2_ITERATIONS = 200_000
 private const val PBKDF2_KEY_LENGTH = 256
 private const val PBKDF2_SALT_BYTES = 16
+
+// Hash prefix -> algorithm. PBKDF2WithHmacSHA256 only exists on Android 8.0 and newer. A PIN set on
+// an older version keeps its own prefix, so it still works after a system update.
 private const val HASH_PREFIX_PBKDF2 = "pbkdf2"
+private const val HASH_PREFIX_PBKDF2_SHA1 = "pbkdf2sha1"
+private val PBKDF2_ALGORITHMS =
+    mapOf(
+        HASH_PREFIX_PBKDF2 to "PBKDF2WithHmacSHA256",
+        HASH_PREFIX_PBKDF2_SHA1 to "PBKDF2WithHmacSHA1",
+    )
+
+private const val MAX_PIN_ATTEMPTS = 5
+private const val LOCKOUT_MILLIS = 30_000L
+
+/**
+ * Milliseconds left of a lockout. Within one boot only the time since boot counts, because the
+ * user cannot change it. After a restart ([nowElapsed] is smaller than [startElapsed]) the wall
+ * clock decides, and moving that back never makes the wait longer than [LOCKOUT_MILLIS].
+ */
+internal fun lockoutMillisLeft(
+    startElapsed: Long,
+    endWall: Long,
+    nowElapsed: Long,
+    nowWall: Long,
+): Long {
+    val left =
+        if (nowElapsed >= startElapsed) startElapsed + LOCKOUT_MILLIS - nowElapsed
+        else endWall - nowWall
+    return left.coerceIn(0L, LOCKOUT_MILLIS)
+}
+
+/**
+ * True when the last unlock is too old. Both clocks must agree that it is recent, so moving the
+ * wall clock back does not keep the app unlocked.
+ */
+internal fun isAuthExpired(sinceAuthWall: Long, sinceAuthElapsed: Long, timeoutMillis: Long) =
+    sinceAuthWall !in 0..timeoutMillis || sinceAuthElapsed !in 0..timeoutMillis
 
 object AuthenticationManager {
     
@@ -39,8 +77,15 @@ object AuthenticationManager {
     private const val PREF_REQUIRE_AUTH_ON_LAUNCH = "require_auth_on_launch"
     private const val PREF_AUTH_TIMEOUT = "auth_timeout"
     private const val PREF_LAST_AUTH_TIME = "last_auth_time"
+    private const val PREF_LAST_AUTH_ELAPSED = "last_auth_elapsed"
+    private const val PREF_FAILED_ATTEMPTS = "failed_pin_attempts"
+    private const val PREF_LOCKOUT_END_TIME = "lockout_end_time"
+    private const val PREF_LOCKOUT_START_ELAPSED = "lockout_start_elapsed"
     
     private val prefs = MMKV.defaultMMKV()
+
+    /** True after an unlock or a check that needed none, until the app is paused. */
+    @Volatile private var isUnlocked = false
     
     /**
      * Check if security is enabled
@@ -53,14 +98,23 @@ object AuthenticationManager {
      * Enable or disable security
      */
     fun setSecurityEnabled(enabled: Boolean) {
+        if (enabled && !isSecurityEnabled()) {
+            // The app locks the next time it is left, so the user sees that App Lock works.
+            isUnlocked = false
+            // Biometric unlock is opt-in.
+            if (prefs?.containsKey(PREF_USE_BIOMETRIC) != true) setUseBiometric(false)
+        }
         prefs?.encode(PREF_SECURITY_ENABLED, enabled)
     }
     
     /**
-     * Check if biometric authentication should be used
+     * Check if biometric authentication should be used.
+     *
+     * No stored value while App Lock is on means that it was enabled before biometric unlock became
+     * opt-in. It was on by default then, so it stays on for those users.
      */
     fun useBiometric(): Boolean {
-        return prefs?.decodeBool(PREF_USE_BIOMETRIC, true) ?: true
+        return prefs?.decodeBool(PREF_USE_BIOMETRIC, isSecurityEnabled()) ?: false
     }
     
     /**
@@ -108,10 +162,11 @@ object AuthenticationManager {
     /**
      * Set a new PIN
      */
-    fun setPin(pin: String): Boolean {
-        return try {
+    suspend fun setPin(pin: String): Boolean = withContext(Dispatchers.Default) {
+        try {
             val hash = hashPin(pin)
             prefs?.encode(PREF_PIN_HASH, hash)
+            clearFailedAttempts()
             true
         } catch (e: Exception) {
             Log.e(TAG, "Error setting PIN", e)
@@ -120,22 +175,76 @@ object AuthenticationManager {
     }
     
     /**
-     * Verify a PIN.
+     * Verify a PIN. Always false during a lockout. The [MAX_PIN_ATTEMPTS]th wrong PIN in a row
+     * starts one. Attempts and lockout are stored, so restarting the app does not reset them.
+     */
+    suspend fun verifyPin(pin: String): Boolean = withContext(Dispatchers.Default) {
+        if (getLockoutSecondsLeft() > 0) return@withContext false
+        // Counted before the slow check, so closing the app during the check is no free attempt.
+        registerAttempt()
+        matchesStoredPin(pin).also { if (it) clearFailedAttempts() }
+    }
+
+    /** Wrong PINs that are still allowed before the next lockout. */
+    fun getRemainingAttempts(): Int =
+        (MAX_PIN_ATTEMPTS - (prefs?.decodeInt(PREF_FAILED_ATTEMPTS, 0) ?: 0)).coerceAtLeast(0)
+
+    /** Seconds until a PIN can be entered again, 0 when there is no lockout. */
+    fun getLockoutSecondsLeft(): Int {
+        val kv = prefs ?: return 0
+        if (!kv.containsKey(PREF_LOCKOUT_END_TIME)) return 0
+        val startElapsed = kv.decodeLong(PREF_LOCKOUT_START_ELAPSED, 0L)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val left =
+            lockoutMillisLeft(
+                startElapsed = startElapsed,
+                endWall = kv.decodeLong(PREF_LOCKOUT_END_TIME, 0L),
+                nowElapsed = nowElapsed,
+                nowWall = System.currentTimeMillis(),
+            )
+        if (left == 0L) {
+            clearFailedAttempts()
+        } else if (nowElapsed < startElapsed) {
+            // The device was restarted: continue on the clock of this boot.
+            kv.encode(PREF_LOCKOUT_START_ELAPSED, nowElapsed + left - LOCKOUT_MILLIS)
+        }
+        return ((left + 999) / 1000).toInt()
+    }
+
+    private fun registerAttempt() {
+        val attempts = (prefs?.decodeInt(PREF_FAILED_ATTEMPTS, 0) ?: 0) + 1
+        prefs?.encode(PREF_FAILED_ATTEMPTS, attempts)
+        if (attempts >= MAX_PIN_ATTEMPTS) {
+            prefs?.encode(PREF_LOCKOUT_START_ELAPSED, SystemClock.elapsedRealtime())
+            prefs?.encode(PREF_LOCKOUT_END_TIME, System.currentTimeMillis() + LOCKOUT_MILLIS)
+        }
+    }
+
+    private fun clearFailedAttempts() {
+        prefs?.removeValueForKey(PREF_FAILED_ATTEMPTS)
+        prefs?.removeValueForKey(PREF_LOCKOUT_END_TIME)
+        prefs?.removeValueForKey(PREF_LOCKOUT_START_ELAPSED)
+    }
+
+    /**
+     * Compare a PIN with the stored one.
      *
      * Handles two stored formats:
      *  - Legacy: plain Base64 SHA-256 (no prefix) — verified and then migrated to PBKDF2 on success.
-     *  - Current: "pbkdf2:<salt_b64>:<hash_b64>" — verified with constant-time comparison.
+     *  - Current: "<prefix>:<salt_b64>:<hash_b64>" — the prefix names the algorithm, see
+     *    [PBKDF2_ALGORITHMS]. Verified with constant-time comparison.
      */
-    fun verifyPin(pin: String): Boolean {
+    private fun matchesStoredPin(pin: String): Boolean {
         val stored = prefs?.decodeString(PREF_PIN_HASH, null) ?: return false
         return try {
-            if (stored.startsWith("$HASH_PREFIX_PBKDF2:")) {
+            val parts = stored.split(":")
+            val algorithm = PBKDF2_ALGORITHMS[parts[0]]
+            if (algorithm != null) {
                 // Current PBKDF2 format
-                val parts = stored.split(":")
                 if (parts.size != 3) return false
                 val salt = Base64.decode(parts[1], Base64.NO_WRAP)
                 val expectedHash = Base64.decode(parts[2], Base64.NO_WRAP)
-                val inputHash = pbkdf2(pin, salt)
+                val inputHash = pbkdf2(pin, salt, algorithm)
                 MessageDigest.isEqual(inputHash, expectedHash)
             } else {
                 // Legacy unsalted SHA-256 — verify and silently migrate to PBKDF2
@@ -174,24 +283,29 @@ object AuthenticationManager {
         prefs?.removeValueForKey(PREF_REQUIRE_AUTH_ON_LAUNCH)
         prefs?.removeValueForKey(PREF_AUTH_TIMEOUT)
         prefs?.removeValueForKey(PREF_LAST_AUTH_TIME)
+        prefs?.removeValueForKey(PREF_LAST_AUTH_ELAPSED)
+        clearFailedAttempts()
     }
     
     /**
-     * Hash a PIN using PBKDF2WithHmacSHA256 with a freshly generated random salt.
-     * Returns a string in the format "pbkdf2:<salt_b64>:<hash_b64>".
+     * Hash a PIN using PBKDF2 with a freshly generated random salt.
+     * Returns a string in the format "<prefix>:<salt_b64>:<hash_b64>".
      */
     private fun hashPin(pin: String): String {
+        val prefix =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) HASH_PREFIX_PBKDF2
+            else HASH_PREFIX_PBKDF2_SHA1
         val salt = ByteArray(PBKDF2_SALT_BYTES).also { SecureRandom().nextBytes(it) }
-        val hash = pbkdf2(pin, salt)
-        return "$HASH_PREFIX_PBKDF2:${Base64.encodeToString(salt, Base64.NO_WRAP)}:${Base64.encodeToString(hash, Base64.NO_WRAP)}"
+        val hash = pbkdf2(pin, salt, PBKDF2_ALGORITHMS.getValue(prefix))
+        return "$prefix:${Base64.encodeToString(salt, Base64.NO_WRAP)}:${Base64.encodeToString(hash, Base64.NO_WRAP)}"
     }
 
     /**
-     * Derive a key from [pin] and [salt] using PBKDF2WithHmacSHA256.
+     * Derive a key from [pin] and [salt] using the PBKDF2 variant [algorithm].
      */
-    private fun pbkdf2(pin: String, salt: ByteArray): ByteArray {
+    private fun pbkdf2(pin: String, salt: ByteArray, algorithm: String): ByteArray {
         val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, PBKDF2_KEY_LENGTH)
-        return SecretKeyFactory.getInstance(PBKDF2_ALGORITHM).generateSecret(spec).encoded
+        return SecretKeyFactory.getInstance(algorithm).generateSecret(spec).encoded
     }
     
     private fun canAuthenticateBiometrics(biometricManager: BiometricManager): Int {
@@ -318,10 +432,29 @@ object AuthenticationManager {
     }
     
     /**
-     * Update last authentication time
+     * Update last authentication time. Call this only after the user has just authenticated.
      */
     fun updateLastAuthTime() {
+        isUnlocked = true
+        clearFailedAttempts()
+        storeAuthTime()
+    }
+
+    /**
+     * Call this when the app is paused. While the app is unlocked, the timeout starts now, so it
+     * counts from the last use and not from the last unlock.
+     *
+     * A pause ends the unlocked state until [isAuthenticationNeeded] or an unlock confirms it
+     * again, so a locked app can never extend its own time.
+     */
+    fun onAppPaused() {
+        if (isUnlocked && isSecurityEnabled()) storeAuthTime()
+        isUnlocked = false
+    }
+
+    private fun storeAuthTime() {
         prefs?.encode(PREF_LAST_AUTH_TIME, System.currentTimeMillis())
+        prefs?.encode(PREF_LAST_AUTH_ELAPSED, SystemClock.elapsedRealtime())
     }
     
     /**
@@ -332,9 +465,12 @@ object AuthenticationManager {
     }
     
     /**
-     * Check if authentication is needed based on timeout
+     * Check if authentication is needed based on timeout. The result also decides whether the next
+     * [onAppPaused] may restart the timeout.
      */
-    fun isAuthenticationNeeded(): Boolean {
+    fun isAuthenticationNeeded(): Boolean = checkAuthenticationNeeded().also { isUnlocked = !it }
+
+    private fun checkAuthenticationNeeded(): Boolean {
         if (!isSecurityEnabled()) return false
         if (!requireAuthOnLaunch()) return false
         
@@ -344,10 +480,12 @@ object AuthenticationManager {
         val timeout = getAuthTimeout()
         if (timeout == 0) return true // Immediately option - always require auth
         
-        val timeoutMillis = timeout * 60 * 1000L // Convert to milliseconds
-        val currentTime = System.currentTimeMillis()
-        
-        return (currentTime - lastAuthTime) > timeoutMillis
+        return isAuthExpired(
+            sinceAuthWall = System.currentTimeMillis() - lastAuthTime,
+            sinceAuthElapsed =
+                SystemClock.elapsedRealtime() - (prefs?.decodeLong(PREF_LAST_AUTH_ELAPSED, 0L) ?: 0L),
+            timeoutMillis = timeout * 60 * 1000L, // Convert to milliseconds
+        )
     }
     
     /**

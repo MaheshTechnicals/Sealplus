@@ -16,6 +16,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,6 @@ import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
-import com.junkfood.seal.util.FileUtil.takeUtf8Bytes
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
@@ -186,6 +186,7 @@ private tailrec fun Context.findActivity(): Activity? =
 fun BrowserPage(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val downloader: DownloaderV2 = koinInject()
@@ -204,6 +205,8 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
     var popupUrl by remember { mutableStateOf<String?>(null) }
     var inFullscreen by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // The hidden WebView that finds out where the last pop-up wants to go.
+    val popupProbe = remember { arrayOfNulls<WebView>(1) }
     val fullscreen = remember {
         VideoFullscreenHost(activity = context.findActivity()) { inFullscreen = it }
     }
@@ -351,7 +354,10 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
                     ): Boolean {
                         if (resultMsg == null) return false
                         // Read the URL the pop-up wants in a throw-away WebView, then ask the user.
+                        // An empty pop-up never loads a page, so the next one replaces it.
+                        popupProbe[0]?.destroy()
                         val probe = WebView(context)
+                        popupProbe[0] = probe
                         probe.webViewClient =
                             object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(
@@ -360,6 +366,7 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
                                 ): Boolean {
                                     val target = request?.url?.toString().orEmpty()
                                     v?.destroy()
+                                    if (popupProbe[0] === v) popupProbe[0] = null
                                     if (target.startsWith("http")) popupUrl = target
                                     return true
                                 }
@@ -396,6 +403,7 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
         onDispose {
             fullscreen.hide()
             pageContext.rescan?.let { webView.removeCallbacks(it) }
+            popupProbe[0]?.destroy()
             webView.stopLoading()
             webView.destroy()
         }
@@ -410,6 +418,9 @@ fun BrowserPage(onNavigateBack: () -> Unit) {
         addressText = url
         isEditingAddress = false
         focusManager.clearFocus()
+        // With a hardware keyboard the focus would go straight back to the address.
+        webView.requestFocus()
+        keyboard?.hide()
         webView.loadUrl(url)
     }
 
@@ -696,24 +707,11 @@ private val mediaExtensionRegex =
     Regex("\\.(mp4|webm|mkv|mov|m4v|3gp|flv|mp3|m4a|aac|ogg|oga|opus|wav|flac|m3u8|mpd)$", RegexOption.IGNORE_CASE)
 
 /**
- * File name limit is 255 bytes, and most non-Latin letters take 3 bytes each. The rest is left for
- * " (2)" and for yt-dlp's own endings such as ".f137.mp4.part-Frag1000.part".
- */
-private const val MAX_BASE_NAME_BYTES = 200
-
-/**
  * Turns a page title or file name into a safe file name without an extension. Only a media
- * extension is removed, so "Episode 1. The Start" stays whole. Leading dots would hide the file.
+ * extension is removed, so "Episode 1. The Start" stays whole.
  */
 internal fun cleanBaseName(name: String): String =
-    name
-        .trim()
-        .replace(mediaExtensionRegex, "")
-        .replace(Regex("[\\\\/:*?\"<>|%\\[\\]&=\\p{Cntrl}]"), "_")
-        .trimStart('.', ' ')
-        .takeUtf8Bytes(MAX_BASE_NAME_BYTES)
-        .trim()
-        .ifBlank { "video" }
+    FileUtil.safeFileName(name.trim().replace(mediaExtensionRegex, ""))
 
 /** Turns what the user typed into a URL. Text that is not a URL becomes a Google search. */
 internal fun toLoadableUrl(input: String): String {

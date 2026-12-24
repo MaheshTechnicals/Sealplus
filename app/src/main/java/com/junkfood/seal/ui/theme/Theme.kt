@@ -1,7 +1,7 @@
 package com.junkfood.seal.ui.theme
 
+import android.app.Activity
 import android.os.Build
-import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -11,9 +11,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDirection
+import androidx.core.view.WindowCompat
 import com.google.android.material.color.MaterialColors
 import com.junkfood.seal.ui.common.LocalFixedColorRoles
 import com.junkfood.seal.ui.common.LocalGradientDarkMode
@@ -43,19 +45,16 @@ fun SealTheme(
 ) {
     val view = LocalView.current
 
-    LaunchedEffect(darkTheme) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (darkTheme) {
-                view.windowInsetsController?.setSystemBarsAppearance(
-                    0,
-                    APPEARANCE_LIGHT_STATUS_BARS,
-                )
-            } else {
-                view.windowInsetsController?.setSystemBarsAppearance(
-                    APPEARANCE_LIGHT_STATUS_BARS,
-                    APPEARANCE_LIGHT_STATUS_BARS,
-                )
-            }
+    // enableEdgeToEdge() sets the icon colours again after each rotation, and then it follows the
+    // system's theme instead of the app's.
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(darkTheme, configuration) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !darkTheme
+        // Below Android 10 the navigation bar has its own background in the system's theme.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            controller.isAppearanceLightNavigationBars = !darkTheme
         }
     }
 

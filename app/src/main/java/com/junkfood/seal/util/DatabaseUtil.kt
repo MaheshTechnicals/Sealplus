@@ -1,12 +1,15 @@
 package com.junkfood.seal.util
 
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.junkfood.seal.App.Companion.applicationScope
 import com.junkfood.seal.App.Companion.context
+import com.junkfood.seal.R
 import com.junkfood.seal.database.AppDatabase
 import com.junkfood.seal.database.backup.Backup
 import com.junkfood.seal.database.backup.BackupUtil.BackupType
@@ -123,7 +126,9 @@ object DatabaseUtil {
 
     suspend fun hideItem(info: DownloadedVideoInfo) {
         val sourceFile = File(info.videoPath)
-        if (sourceFile.exists()) {
+        if (info.videoPath.startsWith("content://")) {
+            hideDocument(info)
+        } else if (sourceFile.exists()) {
             // Move the file into the hidden private folder
             val hiddenDir = FileUtil.getHiddenPrivateDirectory()
             val destFile = File(hiddenDir, sourceFile.name).let { candidate ->
@@ -132,10 +137,18 @@ object DatabaseUtil {
                 else File(hiddenDir, "${info.id}_${sourceFile.name}")
             }
             // Prefer atomic rename (same filesystem); fall back to copy+delete across volumes
-            val moved = sourceFile.renameTo(destFile)
+            val moved =
+                sourceFile.renameTo(destFile) ||
+                    runCatching {
+                            sourceFile.copyTo(destFile, overwrite = true)
+                            sourceFile.delete()
+                        }
+                        .getOrDefault(false)
             if (!moved) {
-                sourceFile.copyTo(destFile, overwrite = true)
-                sourceFile.delete()
+                // Android refuses files that another app, or an older installation, has saved.
+                destFile.delete()
+                withContext(Dispatchers.Main) { context.makeToast(R.string.file_unavailable) }
+                return
             }
             // Remove old path from MediaStore (index-only; file is already gone)
             removeFromMediaStore(info.videoPath)
@@ -144,6 +157,30 @@ object DatabaseUtil {
         } else {
             // File doesn't exist on disk — just mark hidden in DB
             dao.setHidden(info.id, true)
+        }
+    }
+
+    /** SD card files are only reachable as documents, so they are copied and then deleted there. */
+    private suspend fun hideDocument(info: DownloadedVideoInfo) {
+        val document = DocumentFile.fromSingleUri(context, Uri.parse(info.videoPath))
+        if (document?.exists() != true) {
+            dao.setHidden(info.id, true)
+            return
+        }
+        val source = File(document.name ?: info.videoTitle)
+        val name = FileUtil.safeFileName("${info.id}_${source.nameWithoutExtension}")
+        val destFile = File(FileUtil.getHiddenPrivateDirectory(), "$name.${source.extension}")
+        val copied =
+            runCatching {
+                context.contentResolver.openInputStream(document.uri)!!.use { input ->
+                    destFile.outputStream().use { input.copyTo(it) }
+                } == document.length()
+            }
+        if (copied.getOrDefault(false) && document.delete()) {
+            dao.setHiddenAndPath(info.id, true, destFile.absolutePath)
+        } else {
+            destFile.delete()
+            withContext(Dispatchers.Main) { context.makeToast(R.string.file_unavailable) }
         }
     }
 
@@ -211,11 +248,14 @@ object DatabaseUtil {
     suspend fun deleteInfoList(infoList: List<DownloadedVideoInfo>, deleteFile: Boolean = false) =
         withContext(Dispatchers.IO) {
             dao.deleteInfoList(infoList)
+            val ownThumbnails = context.filesDir.resolve("thumbnails").absolutePath
             infoList.forEach { info ->
+                // Thumbnails of direct files are made by the app, so nothing else removes them.
+                info.thumbnailUrl
+                    .removePrefix("file://")
+                    .takeIf { it.startsWith(ownThumbnails) }
+                    ?.let { File(it).delete() }
                 if (deleteFile) {
-                    val baseName =
-                        File(info.videoPath).nameWithoutExtension.ifEmpty { info.videoTitle }
-                    FileUtil.deleteTempFilesForTask(baseName, info.videoId)
                     FileUtil.deleteFile(info.videoPath)
                 }
             }
@@ -236,35 +276,36 @@ object DatabaseUtil {
         var cnt = 0
         backup.run {
             if (types.contains(BackupType.DownloadHistory)) {
-                val itemList = getDownloadHistory()
+                // Imported rows get a new id, so it must not count when looking for duplicates.
+                val itemList = getDownloadHistory().mapTo(HashSet()) { it.copy(id = 0) }
 
                 if (!downloadHistory.isNullOrEmpty()) {
                     dao.insertAll(
                         downloadHistory
-                            .filterNot { itemList.contains(it) }
                             .map { it.copy(id = 0) }
+                            .filterNot { itemList.contains(it) }
                             .also { cnt += it.size }
                     )
                 }
             }
             if (types.contains(BackupType.CommandTemplate)) {
                 if (templates != null) {
-                    val templateList = getTemplateList()
+                    val templateList = getTemplateList().mapTo(HashSet()) { it.copy(id = 0) }
                     dao.importTemplates(
                         templates
-                            .filterNot { templateList.contains(it) }
                             .map { it.copy(id = 0) }
+                            .filterNot { templateList.contains(it) }
                             .also { cnt += it.size }
                     )
                 }
             }
             if (types.contains(BackupType.CommandShortcut)) {
-                val shortcutList = getShortcutList()
+                val shortcutList = getShortcutList().mapTo(HashSet()) { it.copy(id = 0) }
                 if (shortcuts != null) {
                     dao.insertAllShortcuts(
                         shortcuts
-                            .filterNot { shortcutList.contains(it) }
                             .map { it.copy(id = 0) }
+                            .filterNot { shortcutList.contains(it) }
                             .also { cnt += it.size }
                     )
                 }

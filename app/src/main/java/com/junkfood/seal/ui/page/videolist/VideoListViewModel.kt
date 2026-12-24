@@ -11,12 +11,14 @@ import com.junkfood.seal.database.backup.BackupUtil.decodeToBackup
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil.getFileSize
+import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -53,8 +55,9 @@ class VideoListViewModel : ViewModel() {
                 }
         }
 
+    // From the whole list, so the site chips stay the same while the user types a search.
     val filterSetFlow =
-        searchedVideoListFlow.map { infoList ->
+        videoListFlow.map { infoList ->
             mutableSetOf<String>().apply { infoList.forEach { this.add(it.extractor) } }
         }
 
@@ -79,10 +82,10 @@ class VideoListViewModel : ViewModel() {
         else mutableStateFlow.update { it.copy(audioFilter = true, videoFilter = false) }
     }
 
-    fun clickExtractorFilter(index: Int) {
-        if (mutableStateFlow.value.activeFilterIndex == index)
-            mutableStateFlow.update { it.copy(activeFilterIndex = -1) }
-        else mutableStateFlow.update { it.copy(activeFilterIndex = index) }
+    fun clickExtractorFilter(extractor: String) {
+        mutableStateFlow.update {
+            it.copy(activeExtractor = if (it.activeExtractor == extractor) null else extractor)
+        }
     }
 
     fun toggleSearch(isSearching: Boolean = !viewState.isSearching) {
@@ -102,6 +105,25 @@ class VideoListViewModel : ViewModel() {
     fun hideItem(info: DownloadedVideoInfo) {
         viewModelScope.launch(Dispatchers.IO) {
             DatabaseUtil.hideItem(info)
+        }
+    }
+
+    /** Writes the history items with these [ids] to [uri]. Shows a message when that fails. */
+    fun exportBackupToUri(
+        context: Context,
+        uri: Uri,
+        ids: IntArray,
+        type: BackupUtil.BackupType,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                    val idSet = ids.toSet()
+                    val text = videoListFlow.first().filter { it.id in idSet }.backupToString(type)
+                    checkNotNull(context.contentResolver.openOutputStream(uri)).use {
+                        it.write(text.toByteArray())
+                    }
+                }
+                .onFailure { context.makeToast(R.string.export_failed) }
         }
     }
 
@@ -150,7 +172,7 @@ class VideoListViewModel : ViewModel() {
     }
 
     data class VideoListViewState(
-        val activeFilterIndex: Int = -1,
+        val activeExtractor: String? = null,
         val videoFilter: Boolean = false,
         val audioFilter: Boolean = false,
         val isSearching: Boolean = false,

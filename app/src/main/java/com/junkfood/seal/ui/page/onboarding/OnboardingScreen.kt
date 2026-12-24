@@ -10,8 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Security
@@ -29,10 +31,12 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.theme.GradientBrushes
 import com.junkfood.seal.ui.theme.GradientDarkColors
@@ -62,26 +66,26 @@ fun OnboardingScreen(
     val pages = listOf(
         OnboardingPage(
             icon = Icons.Filled.VideoLibrary,
-            title = "Welcome to Seal Plus",
-            description = "Your ultimate video downloader powered by yt-dlp. Download videos, audio, and playlists from your favorite platforms with ease.",
+            title = stringResource(R.string.onboarding_welcome_title),
+            description = stringResource(R.string.onboarding_welcome_desc),
             gradient = GradientBrushes.Primary
         ),
         OnboardingPage(
             icon = Icons.Filled.Download,
-            title = "Powerful Downloads",
-            description = "Download in multiple formats and quality options. Choose from video, audio-only, or custom formats with advanced configuration.",
+            title = stringResource(R.string.onboarding_downloads_title),
+            description = stringResource(R.string.onboarding_downloads_desc),
             gradient = GradientBrushes.Secondary
         ),
         OnboardingPage(
             icon = Icons.Filled.Settings,
-            title = "Highly Customizable",
-            description = "Extensive settings to personalize your experience. Control download directory, network preferences, themes, and much more.",
+            title = stringResource(R.string.onboarding_customize_title),
+            description = stringResource(R.string.onboarding_customize_desc),
             gradient = GradientBrushes.Accent
         ),
         OnboardingPage(
             icon = Icons.Filled.Security,
-            title = "Privacy & Security",
-            description = "Your downloads are private and secure. Optional app lock with PIN or biometric authentication keeps your content safe.",
+            title = stringResource(R.string.onboarding_privacy_title),
+            description = stringResource(R.string.onboarding_privacy_desc),
             gradient = GradientBrushes.Vibrant
         )
     )
@@ -124,7 +128,7 @@ fun OnboardingScreen(
                         }
                     ) {
                         Text(
-                            text = "Skip",
+                            text = stringResource(R.string.skip),
                             color = if (isDarkTheme) 
                                 GradientDarkColors.OnSurface.copy(alpha = 0.7f)
                             else 
@@ -187,7 +191,7 @@ fun OnboardingScreen(
                                     MaterialTheme.colorScheme.primary
                             )
                         ) {
-                            Text("Back", fontSize = 16.sp)
+                            Text(stringResource(R.string.back), fontSize = 16.sp)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))
@@ -221,7 +225,7 @@ fun OnboardingScreen(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = if (pagerState.currentPage < pages.size - 1) "Next" else "Get Started",
+                                text = stringResource(if (pagerState.currentPage < pages.size - 1) R.string.next else R.string.get_started),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -229,8 +233,7 @@ fun OnboardingScreen(
                             Icon(
                                 imageVector = Icons.Outlined.ArrowForward,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -277,6 +280,7 @@ fun OnboardingPageContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .alpha(contentAlpha),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center

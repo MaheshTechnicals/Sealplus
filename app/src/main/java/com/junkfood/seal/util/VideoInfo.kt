@@ -75,7 +75,41 @@ data class VideoInfo(
     // DownloadUtil.fetchCommentsFromUrl). Each entry is a single comment or reply; replies
     // are distinguished by `parent` being a comment id instead of the literal string "root".
     val comments: List<Comment>? = null,
-) : YoutubeDLInfo
+) : YoutubeDLInfo {
+    /**
+     * The formats yt-dlp picked for this video. Its choice already follows the user's quality,
+     * format preference and format sorting.
+     *
+     * A single picked format is read from the top level: [requestedDownloads] leaves out every
+     * value that is also there, even the format id.
+     */
+    fun suggestedFormats(): List<Format> =
+        when {
+            !requestedFormats.isNullOrEmpty() -> requestedFormats
+            formatId == null -> emptyList()
+            else ->
+                listOf(
+                    formats?.find { it.formatId == formatId }
+                        ?: Format(
+                            formatId = formatId,
+                            formatNote = formatNote,
+                            ext = ext,
+                            acodec = acodec,
+                            vcodec = vcodec,
+                            width = width,
+                            height = height,
+                            fps = fps,
+                            format = format,
+                            resolution = resolution,
+                            vbr = vbr,
+                            abr = abr,
+                            tbr = tbr,
+                            fileSize = fileSize,
+                            fileSizeApprox = fileSizeApprox,
+                        )
+                )
+        }
+}
 
 @Serializable
 data class Comment(
@@ -251,7 +285,8 @@ data class PlaylistEntry(
 @Serializable
 data class SubtitleFormat(
     val ext: String,
-    val url: String,
+    // Some sites deliver the text itself instead of a link.
+    val url: String? = null,
     val name: String? = null,
     val protocol: String? = null,
 )

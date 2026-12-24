@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,7 +59,10 @@ import java.util.Locale
 
 @Composable
 fun LanguagePage(onNavigateBack: () -> Unit = {}) {
-    val selectedLocale by remember { mutableStateOf(Locale.getDefault()) }
+    // Null while the app follows the system language.
+    var selectedLocale by remember {
+        mutableStateOf(AppCompatDelegate.getApplicationLocales()[0])
+    }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val intent =
@@ -129,6 +133,7 @@ fun LanguagePage(onNavigateBack: () -> Unit = {}) {
         },
         selectedLocale = selectedLocale,
     ) {
+        selectedLocale = it
         PreferenceUtil.saveLocalePreference(it)
         setLanguage(it)
     }
@@ -142,7 +147,7 @@ private fun LanguagePageImpl(
     otherLocales: Set<Locale>,
     isSystemLocaleSettingsAvailable: Boolean = false,
     onNavigateToSystemLocaleSettings: () -> Unit,
-    selectedLocale: Locale,
+    selectedLocale: Locale?,
     onLanguageSelected: (Locale?) -> Unit = {},
 ) {
     val scrollBehavior =
@@ -175,29 +180,24 @@ private fun LanguagePageImpl(
                     }
                 }
 
-                if (suggestedLocales.isNotEmpty()) {
+                item { PreferenceSubtitle(text = stringResource(id = R.string.suggested)) }
 
-                    item { PreferenceSubtitle(text = stringResource(id = R.string.suggested)) }
-
-                    if (!suggestedLocales.contains(Locale.getDefault())) {
-                        item {
-                            PreferenceSingleChoiceItem(
-                                text = stringResource(id = R.string.follow_system),
-                                selected = !suggestedLocales.contains(selectedLocale),
-                            ) {
-                                onLanguageSelected(null)
-                            }
-                        }
+                item {
+                    PreferenceSingleChoiceItem(
+                        text = stringResource(id = R.string.follow_system),
+                        selected = selectedLocale == null,
+                    ) {
+                        onLanguageSelected(null)
                     }
+                }
 
-                    for (locale in suggestedLocales) {
-                        item {
-                            PreferenceSingleChoiceItem(
-                                text = locale.toDisplayName(),
-                                selected = selectedLocale == locale,
-                            ) {
-                                onLanguageSelected(locale)
-                            }
+                for (locale in suggestedLocales) {
+                    item {
+                        PreferenceSingleChoiceItem(
+                            text = locale.toDisplayName(),
+                            selected = selectedLocale == locale,
+                        ) {
+                            onLanguageSelected(locale)
                         }
                     }
                 }

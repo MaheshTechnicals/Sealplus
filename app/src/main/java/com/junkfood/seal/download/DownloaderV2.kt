@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
@@ -25,6 +26,7 @@ import com.junkfood.seal.download.Task.RestartableAction.Download
 import com.junkfood.seal.download.Task.RestartableAction.FetchInfo
 import com.junkfood.seal.download.Task.TypeInfo
 import com.junkfood.seal.download.Task.PauseReason
+import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
@@ -41,9 +43,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 
@@ -82,6 +84,7 @@ interface DownloaderV2 {
         enqueue(task, state)
     }
 
+    /** Stops [task] if it is active, removes it and deletes its partial files. */
     fun remove(task: Task): Boolean
 
     fun cleanup() {}
@@ -128,6 +131,25 @@ internal fun queuedState(
 ): DownloadState =
     if (action == Download && hasInfo && type !is TypeInfo.CustomCommand) ReadyWithInfo else Idle
 
+private val transientErrors =
+    listOf(
+        "Unable to connect", "Connection reset", "Connection aborted", "Connection refused",
+        "Connection broken", "Broken pipe", "timed out", "HTTP Error 5", "Network is unreachable",
+        "nodename nor servname", "No address associated with hostname", "Failed to resolve",
+        "Temporary failure in name resolution", "Failed to establish", "RemoteDisconnected",
+        "IncompleteRead", "EOF occurred", "SSLError", "TLS connect error", "curl: (",
+    )
+
+/** True for errors that often go away by themselves, so the task is worth another try. */
+internal fun isTransientError(message: String?): Boolean {
+    if (message == null) return false
+    // TikTok's bot check refuses some page requests at random. The next one usually works.
+    val isTikTokCheck =
+        message.contains("[TikTok]") &&
+            message.contains("Unable to download webpage: HTTP Error 403")
+    return isTikTokCheck || transientErrors.any { message.contains(it, ignoreCase = true) }
+}
+
 /**
  * TODO:
  *     - Notification
@@ -142,6 +164,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     // Tracks how many auto-retries have been attempted for each task (keyed by task ID).
     // Cleared on success or after MAX_AUTO_RETRIES exhausted.
     private val retryCountMap = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val serviceLock = Any()
+    /** True once the queue of the last run is loaded. */
+    @Volatile private var isRestored = false
     private val waitingForNetwork = java.util.concurrent.ConcurrentHashMap<String, Task.RestartableAction>()
     @Volatile private var networkPauseJob: Job? = null
     @Volatile private var networkDegradedAtMs: Long = 0L
@@ -176,11 +201,6 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     companion object {
         private const val MAX_AUTO_RETRIES = 3
         private const val RETRY_DELAY_MS = 5_000L
-        private val NETWORK_ERROR_KEYWORDS = listOf(
-            "Unable to connect", "Connection reset", "timed out", "connect timed out",
-            "HTTP Error 5", "Network is unreachable", "nodename nor servname",
-            "Failed to establish", "RemoteDisconnected", "SSLError"
-        )
 
         // yt-dlp emits a progress line on essentially every stdout flush, which on a fast
         // connection can fire many times per second, with no throttling from this app or the
@@ -239,59 +259,66 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             snapshotFlow
                 .map { map -> map.mapValues { (_, state) -> state.downloadState::class } }
                 .distinctUntilChanged()
-                .onEach { doYourWork() }
-                .map { it.values.count { cls -> cls == Running::class || cls == FetchingInfo::class } }
-                .distinctUntilChanged()
-                .collect { activeCount ->
-                    if (activeCount > 0) {
-                        App.startService()
-                        acquireDownloadWakeLock()
-                    } else {
-                        App.stopService()
-                        releaseDownloadWakeLock()
-                    }
+                .collect {
+                    doYourWork()
+                    updateForegroundService()
                 }
+        }
+
+        // Finished tasks leave the queue once history shows them. Without this, an item deleted
+        // from history would come back on Home as a finished task.
+        scope.launch {
+            combine(
+                    snapshotFlow {
+                        taskStateMap.toMap().mapNotNull { (task, state) ->
+                            (state.downloadState as? Completed)?.filePath?.let { task to it }
+                        }
+                    },
+                    DatabaseUtil.getVisibleDownloadHistoryFlow().map { list ->
+                        list.mapTo(HashSet()) { it.videoPath }
+                    },
+                ) { finished, saved ->
+                    finished.filter { (_, path) -> path in saved }
+                }
+                .collect { finished -> finished.forEach { (task, _) -> taskStateMap.remove(task) } }
         }
 
         scope.launch(Dispatchers.IO) {
             // don't write before we read
             enqueueFromBackup()
 
-            // Only write backup when a structurally important state changes.
-            // Strip volatile Running.progress/progressText before comparing so that the constant
-            // stream of progress callbacks (~5/sec) does NOT trigger a full MMKV serialization.
+            // Progress changes several times a second. Only write when a task is added, removed or
+            // gets another kind of state. The written copy still holds the current progress.
             snapshotFlow
-                .map { map ->
-                    // Filter + strip here for change-detection only.
-                    // We use the SAME filtered map as the backup payload (not re-reading
-                    // taskStateMap later) to avoid a TOCTOU race where a task completes
-                    // between the distinctUntilChanged trigger and the actual write —
-                    // previously, a completed task could vanish from the live map before
-                    // taskStateMap.toMap() ran in collect{}, causing it to be missing from
-                    // the backup entirely and never restored after force-stop.
-                    map
-                        .filter { (_, state) -> state.downloadState !is Completed }
-                        .mapValues { (_, state) ->
-                            // Preserve real progress in the backup payload so paused-on-kill
-                            // tasks restore with their last known progress value. Strip only
-                            // for deduplication comparison (the copy below keeps real values).
-                            state
+                .map { unfinishedTasks() }
+                .distinctUntilChanged { old, new ->
+                    old.size == new.size &&
+                        old.all { (task, state) ->
+                            new[task]?.let { it.downloadState::class == state.downloadState::class } == true
                         }
                 }
-                .distinctUntilChanged { old, new ->
-                    // Custom comparator: compare by structural state class (not progress) so
-                    // 200ms progress ticks don't trigger a serialization write.
-                    old.size == new.size && old.all { (task, oldState) ->
-                        val newState = new[task] ?: return@distinctUntilChanged false
-                        oldState.downloadState::class == newState.downloadState::class
-                    }
-                }
-                .collect { snapshot ->
-                    snapshot.forEach { (_, state) -> Log.d(TAG, state.viewState.title) }
-                    PreferenceUtil.encodeTaskListBackup(snapshot)
-                }
+                .collect { PreferenceUtil.encodeTaskListBackup(it) }
         }
     }
+
+    /**
+     * What is saved for the next start. The lists of all formats and subtitles are left out: they
+     * are not needed to continue, but can take 1 MB per task and fill the memory in a long queue.
+     */
+    private fun unfinishedTasks(): Map<Task, Task.State> =
+        taskStateMap
+            .toMap()
+            .filterValues { it.downloadState !is Completed }
+            .mapValues { (_, state) -> state.copy(videoInfo = state.videoInfo?.withoutLists()) }
+
+    private fun VideoInfo.withoutLists(): VideoInfo =
+        copy(
+            formats = null,
+            subtitles = emptyMap(),
+            automaticCaptions = emptyMap(),
+            comments = null,
+            chapters = null,
+        )
 
     private fun enqueueFromBackup() {
         val taskList =
@@ -341,7 +368,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
                     state.copy(downloadState = downloadState)
                 }
-        taskList.forEach(::enqueue)
+        taskList.forEach { (task, state) ->
+            state.videoInfo?.let { FileUtil.adoptOldTempDir(task.id, it.id) }
+        }
+        taskStateMap.putAll(taskList)
+        isRestored = true
     }
 
     private fun Map<Task, Task.State>.countRunning(): Int = count { (_, state) ->
@@ -352,26 +383,50 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         return taskStateMap
     }
 
+    /**
+     * Keeps the foreground service and the wake lock while there is work, waiting tasks included.
+     * Between "info fetched" and "downloading" a task is only waiting. Stopping the service there
+     * is not safe: Android 12+ refuses to start it again when the app is in the background.
+     *
+     * Locked, so a check that saw no work cannot stop the service for a task added meanwhile.
+     */
+    private fun updateForegroundService() = synchronized(serviceLock) {
+        val canStart = PreferenceUtil.isNetworkAvailableForDownload()
+        val hasWork =
+            taskStateMap.toMap().values.any { (state) ->
+                state is Running || state is FetchingInfo ||
+                    (canStart && (state == Idle || state == ReadyWithInfo))
+            }
+        if (hasWork) {
+            App.startService(this)
+            acquireDownloadWakeLock()
+        } else {
+            App.stopService(this)
+            releaseDownloadWakeLock()
+        }
+    }
+
     override fun enqueue(task: Task) {
-        taskStateMap +=
-            task to Task.State(Idle, null, Task.ViewState(url = task.url, title = task.url))
+        enqueue(
+            task,
+            Task.State(Idle, null, Task.ViewState(url = task.url, title = task.url)),
+        )
     }
 
     override fun enqueue(task: Task, state: Task.State) {
         taskStateMap += task to state
+        // Right now, not in the collector: Quick Download closes its window after this call, and the
+        // service may only start while the app is still visible.
+        updateForegroundService()
     }
 
-    /**
-     * Noted the caller is responsible for stopping the [task] before removing it
-     *
-     * @return true if the task was removed
-     */
     override fun remove(task: Task): Boolean {
-        if (taskStateMap.contains(task)) {
-            taskStateMap.remove(task)
-            return true
-        }
-        return false
+        val state = taskStateMap[task]?.downloadState ?: return false
+        if (state is DownloadState.Cancelable) task.cancelImpl()
+        taskStateMap.remove(task)
+        NotificationUtil.cancelNotification(task.notificationId)
+        App.applicationScope.launch(Dispatchers.IO) { FileUtil.deleteTempFilesForTask(task.id) }
+        return true
     }
 
     override fun cancel(task: Task): Boolean = task.cancelImpl()
@@ -392,6 +447,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         // Stops all in-flight downloads and the backup writer. A cancelled scope never runs again,
         // so call this only when the process is about to end (see App's crash handler).
         scope.cancel()
+        // The writer may not have saved the last changes yet. Before the saved queue is loaded there
+        // is nothing to save, and an empty list would delete it.
+        if (isRestored) PreferenceUtil.encodeTaskListBackup(unfinishedTasks())
     }
 
     // Safe state getter — returns null if the task has been removed from the map
@@ -453,7 +511,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         if (taskStateMap.countRunning() >= effectiveLimit) return
 
         taskStateMap.entries
-            .sortedBy { (_, state) -> state.downloadState }
+            // The map has no order. Tasks sort by age and position in their playlist.
+            .sortedWith(compareBy({ (_, state) -> state.downloadState }, { (task, _) -> task }))
             .firstOrNull { (_, state) ->
                 state.downloadState == ReadyWithInfo || state.downloadState == Idle
             }
@@ -477,12 +536,6 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         } else {
             fetchInfo()
         }
-    }
-
-    private fun isNetworkError(throwable: Throwable): Boolean {
-        return throwable.message?.let { msg ->
-            NETWORK_ERROR_KEYWORDS.any { msg.contains(it, ignoreCase = true) }
-        } ?: false
     }
 
     private fun scheduleNetworkPause() {
@@ -570,6 +623,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val playlistIndex = if (taskInfo is TypeInfo.Playlist) taskInfo.index else null
         scope
             .launch(Dispatchers.Default) {
+                App.librariesReady.join()
                 DownloadUtil.fetchVideoInfoFromUrl(
                         url = url,
                         playlistIndex = playlistIndex,
@@ -577,6 +631,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         taskKey = id,
                     )
                     .onSuccess {
+                        retryCountMap.remove(id)
                         info = it
                         downloadState = ReadyWithInfo
                         // Keep a caller-supplied name (e.g. the browser page title) instead of the
@@ -623,6 +678,14 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             }
                             return@onFailure
                         }
+                        val retries = retryCountMap.getOrDefault(id, 0)
+                        if (retries < MAX_AUTO_RETRIES && isTransientError(throwable.message)) {
+                            retryCountMap[id] = retries + 1
+                            delay(RETRY_DELAY_MS)
+                            if (downloadState is FetchingInfo) task.downloadState = Idle
+                            return@onFailure
+                        }
+                        retryCountMap.remove(id)
                         task.downloadState = Error(throwable = throwable, action = FetchInfo)
                         NotificationUtil.notifyError(
                             title = viewState.title,
@@ -654,8 +717,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 var lastUiUpdateAtMs = 0L
                 var lastNotifiedAtMs = 0L
                 var lastNotifiedProgress = -1
+                App.librariesReady.join()
                 DownloadUtil.downloadVideo(
                         videoInfo = info,
+                        playlistUrl = if (type is TypeInfo.Playlist) url else "",
+                        playlistItem = (type as? TypeInfo.Playlist)?.index ?: 0,
                         taskId = id,
                         downloadPreferences = preferences,
                         progressCallback = { progressPercentage, _, text ->
@@ -706,6 +772,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     )
                     .onSuccess { pathList ->
                         retryCountMap.remove(id)  // clear retry counter on success
+                        // A completed task can leave the queue at any moment.
+                        val title = viewState.title
+                        val videoInfoSnapshot = info
                         downloadState = Completed(pathList.firstOrNull())
 
                         val text =
@@ -716,7 +785,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         FileUtil.createIntentForOpeningFile(pathList.firstOrNull()).run {
                             NotificationUtil.finishNotification(
                                 notificationId,
-                                title = viewState.title,
+                                title = title,
                                 text = text,
                                 intent =
                                     if (this != null)
@@ -730,9 +799,6 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             )
                         }
                         // Write docs text file if enabled
-                        // Capture `info` into a local val before the null check to avoid
-                        // a concurrent remove() between the check and the force-unwrap.
-                        val videoInfoSnapshot = info
                         if (preferences.downloadDocs && videoInfoSnapshot != null) {
                             DownloadUtil.writeDocsTextFile(videoInfoSnapshot)
                         }
@@ -742,7 +808,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             return@onFailure
                         }
                         val retries = retryCountMap.getOrDefault(id, 0)
-                        val isNetworkError = isNetworkError(throwable)
+                        val isNetworkError = isTransientError(throwable.message)
                         val networkUnavailable = !PreferenceUtil.isNetworkAvailableForDownload()
                         if (networkUnavailable) {
                             ensureNetworkDegradedStart()
@@ -861,6 +927,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     private fun Task.cancelImpl(): Boolean {
+        retryCountMap.remove(id)
         when (val preState = downloadState) {
             is DownloadState.Cancelable -> {
                 val res = YoutubeDL.destroyProcessById(preState.taskId)
@@ -891,6 +958,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     private fun Task.restartImpl() {
+        retryCountMap.remove(id)
         when (val preState = stateOrNull?.downloadState) {
             is DownloadState.Restartable -> {
                 downloadState = queuedStateFor(preState.action)
@@ -929,6 +997,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 var lastUiUpdateAtMs = 0L
                 var lastNotifiedAtMs = 0L
                 var lastNotifiedProgress = -1
+                App.librariesReady.join()
                 DownloadUtil.executeCustomCommandTask(url, id, template, preferences) {
                         progressPercentage,
                         _,
@@ -975,6 +1044,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     }
                     .onSuccess {
                         downloadState = Completed(null)
+                        // Newer versions of Android find the files by themselves.
+                        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+                            preferences.commandDirectory
+                                .ifEmpty { null }
+                                ?.let(FileUtil::scanDownloadDirectoryToMediaLibrary)
+                        }
 
                         val text = appContext.getString(R.string.status_completed)
 

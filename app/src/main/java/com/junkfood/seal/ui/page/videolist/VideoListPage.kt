@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -62,6 +60,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -106,7 +106,6 @@ import com.junkfood.seal.util.toFileSizeText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 fun DownloadedVideoInfo.filterByType(
@@ -123,7 +122,8 @@ fun DownloadedVideoInfo.filterSort(
     filterSet: Set<String>,
 ): Boolean {
     return filterByType(videoFilter = viewState.videoFilter, audioFilter = viewState.audioFilter) &&
-        filterByExtractor(filterSet.elementAtOrNull(viewState.activeFilterIndex))
+        // A site whose last item was removed has no chip any more, so it must not filter.
+        filterByExtractor(viewState.activeExtractor?.takeIf { it in filterSet })
 }
 
 fun DownloadedVideoInfo.filterByExtractor(extractor: String?): Boolean {
@@ -196,11 +196,11 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                                 .align(Alignment.CenterVertically),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                     )
-                    for (i in 0 until filterSet.size) {
+                    for (extractor in filterSet) {
                         VideoFilterChip(
-                            selected = viewState.activeFilterIndex == i,
-                            onClick = { viewModel.clickExtractorFilter(i) },
-                            label = filterSet.elementAt(i),
+                            selected = viewState.activeExtractor == extractor,
+                            onClick = { viewModel.clickExtractorFilter(extractor) },
+                            label = extractor,
                         )
                     }
                 }
@@ -208,7 +208,15 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
         }
     }
 
-    val selectedItemIds = remember(videoList, viewState) { mutableStateListOf<Int>() }
+    val visibleList =
+        remember(videoList, viewState, filterSet) {
+            videoList.filter { it.filterSort(viewState, filterSet) }
+        }
+
+    // A finished download changes the list but must not clear the selection.
+    val selectedItemIds = remember(viewState) { mutableStateListOf<Int>() }
+
+    LaunchedEffect(videoList) { selectedItemIds.retainAll(videoList.map { it.id }.toSet()) }
 
     LaunchedEffect(isSelectEnabled) {
         if (!isSelectEnabled) {
@@ -245,17 +253,12 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
             }
         }
 
-    val visibleItemCount =
-        remember(videoList, viewState) {
-            mutableIntStateOf(videoList.count { it.filterSort(viewState, filterSet) })
-        }
-
     val checkBoxState by
-        remember(selectedItemIds, visibleItemCount) {
+        remember(selectedItemIds, visibleList) {
             derivedStateOf {
                 if (selectedItemIds.isEmpty()) ToggleableState.Off
                 else if (
-                    selectedItemIds.size == visibleItemCount.intValue &&
+                    selectedItemIds.size == visibleList.size &&
                         selectedItemIds.isNotEmpty()
                 )
                     ToggleableState.On
@@ -326,7 +329,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                                 expanded = expanded,
                                 onDismissRequest = { expanded = false },
                             ) {
-                                if (visibleItemCount.intValue > 0) {
+                                if (visibleList.isNotEmpty()) {
                                     DropdownMenuItem(
                                         leadingIcon = {
                                             Icon(
@@ -384,11 +387,8 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                             when (checkBoxState) {
                                 ToggleableState.On -> selectedItemIds.clear()
                                 else -> {
-                                    for (item in videoList) {
-                                        if (
-                                            !selectedItemIds.contains(item.id) &&
-                                                item.filterSort(viewState, filterSet)
-                                        ) {
+                                    for (item in visibleList) {
+                                        if (!selectedItemIds.contains(item.id)) {
                                             selectedItemIds.add(item.id)
                                         }
                                     }
@@ -468,52 +468,56 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                     }
                 }
             }
-            for (info in videoList) {
+            if (visibleList.isEmpty() && fullVideoList.isNotEmpty()) {
+                item {
+                    Text(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        text = stringResource(R.string.no_results_found),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            for (info in visibleList) {
 
                 item(key = info.id, contentType = { info.videoPath.contains(AUDIO_REGEX) }) {
                     with(info) {
-                        AnimatedVisibility(
-                            modifier = Modifier,
-                            visible = info.filterSort(viewState, filterSet),
-                            exit = shrinkVertically() + fadeOut(),
-                            enter = expandVertically() + fadeIn(),
-                        ) {
-                            MediaListItem(
-                                modifier = Modifier,
-                                title = videoTitle,
-                                author = videoAuthor,
-                                thumbnailUrl = thumbnailUrl,
-                                videoPath = videoPath,
-                                videoFileSize = fileSizeMap.getOrElse(id) { 0L },
-                                videoUrl = videoUrl,
-                                isSelectEnabled = { isSelectEnabled },
-                                isSelected = { selectedItemIds.contains(id) },
-                                onSelect = {
-                                    if (selectedItemIds.contains(id)) selectedItemIds.remove(id)
-                                    else selectedItemIds.add(id)
-                                },
-                                onClick = {
-                                    FileUtil.openFile(path = videoPath) {
-                                        App.applicationScope.launch(Dispatchers.Main) {
-                                            App.context.makeToast(R.string.file_unavailable)
-                                        }
+                        MediaListItem(
+                            modifier = Modifier.animateItem(),
+                            title = videoTitle,
+                            author = videoAuthor,
+                            thumbnailUrl = thumbnailUrl,
+                            videoPath = videoPath,
+                            videoFileSize = fileSizeMap[id],
+                            videoUrl = videoUrl,
+                            isSelectEnabled = { isSelectEnabled },
+                            isSelected = { selectedItemIds.contains(id) },
+                            onSelect = {
+                                if (selectedItemIds.contains(id)) selectedItemIds.remove(id)
+                                else selectedItemIds.add(id)
+                            },
+                            onClick = {
+                                FileUtil.openFile(path = videoPath) {
+                                    App.applicationScope.launch(Dispatchers.Main) {
+                                        App.context.makeToast(R.string.file_unavailable)
                                     }
-                                },
-                                onLongClick = {
-                                    isSelectEnabled = true
-                                    selectedItemIds.add(id)
-                                },
-                                onShowContextMenu = {
-                                    view.slightHapticFeedback()
-                                    currentVideoInfo = info
-                                    scope.launch {
-                                        showBottomSheet = true
-                                        delay(50)
-                                        sheetState.show()
-                                    }
-                                },
-                            )
-                        }
+                                }
+                            },
+                            onLongClick = {
+                                isSelectEnabled = true
+                                selectedItemIds.add(id)
+                            },
+                            onShowContextMenu = {
+                                view.slightHapticFeedback()
+                                currentVideoInfo = info
+                                scope.launch {
+                                    showBottomSheet = true
+                                    delay(50)
+                                    sheetState.show()
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -585,20 +589,16 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
         )
     }
 
-    var backupString by remember { mutableStateOf("") }
+    // Saved, because the activity can be recreated while the file picker is open. The text itself
+    // can be too large to save, so it is built when the file is chosen.
+    var exportType by rememberSaveable { mutableStateOf(BackupUtil.BackupType.DownloadHistory) }
+    var exportIds by rememberSaveable { mutableStateOf(intArrayOf()) }
 
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/plain")
         ) { uri ->
-            uri?.let {
-                scope.launch(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use {
-                        it.write(backupString.toByteArray())
-                    }
-                    withContext(Dispatchers.Main) { showExportDialog = false }
-                }
-            }
+            uri?.let { viewModel.exportBackupToUri(context, it, exportIds, exportType) }
         }
 
     if (showExportDialog) {
@@ -606,25 +606,29 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
             if (selectedItemIds.isNotEmpty()) {
                 videoList.filter { selectedItemIds.contains(it.id) }
             } else {
-                videoList.filter { it.filterSort(viewState, filterSet) }
+                visibleList
             }
 
         ExportDialog(onDismissRequest = { showExportDialog = false }, itemCount = list.size) {
             type,
             destination ->
-            list.backupToString(type).let {
-                when (destination) {
-                    Clipboard -> clipboardManager.setText(AnnotatedString(it))
-                    File -> {
-                        backupString = it
-                        exportLauncher.launch(
-                            BackupUtil.getDownloadHistoryExportFilename(context = context)
-                        )
-                    }
+            when (destination) {
+                // Android refuses clipboard texts of about 1 MB and more.
+                Clipboard ->
+                    runCatching {
+                            clipboardManager.setText(AnnotatedString(list.backupToString(type)))
+                        }
+                        .onFailure { context.makeToast(R.string.export_failed) }
+                File -> {
+                    exportType = type
+                    exportIds = list.map { it.id }.toIntArray()
+                    exportLauncher.launch(
+                        BackupUtil.getDownloadHistoryExportFilename(context = context)
+                    )
                 }
-                view.slightHapticFeedback()
-                showExportDialog = false
             }
+            view.slightHapticFeedback()
+            showExportDialog = false
         }
     }
 
@@ -661,7 +665,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
     }
 }
 
-private fun List<DownloadedVideoInfo>.backupToString(type: BackupUtil.BackupType): String {
+internal fun List<DownloadedVideoInfo>.backupToString(type: BackupUtil.BackupType): String {
     return when (type) {
         BackupUtil.BackupType.DownloadHistory -> reversed().toJsonString()
         BackupUtil.BackupType.URLList -> toURLListString()

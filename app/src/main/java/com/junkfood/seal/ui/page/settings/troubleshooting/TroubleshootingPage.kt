@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,7 +45,6 @@ import com.junkfood.seal.util.makeToast
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun TroubleShootingPage(
@@ -56,7 +54,6 @@ fun TroubleShootingPage(
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     BasePreferencePage(
         modifier = modifier,
@@ -72,7 +69,7 @@ fun TroubleShootingPage(
                     )
                     val knownIssueUrlSeal = "https://github.com/MaheshTechnicals/Sealplus/issues"
                     PreferenceItem(
-                        title = "Seal Issue Tracker",
+                        title = "Seal Plus: ${stringResource(R.string.issue_tracker)}",
                         description = null,
                         icon = Icons.AutoMirrored.Outlined.OpenInNew,
                         onClick = { uriHandler.openUri(knownIssueUrlSeal) },
@@ -80,7 +77,7 @@ fun TroubleShootingPage(
 
                     val knownIssueUrlYtdlp = "https://github.com/yt-dlp/yt-dlp/issues/3766"
                     PreferenceItem(
-                        title = "yt-dlp Issue Tracker",
+                        title = "yt-dlp: ${stringResource(R.string.issue_tracker)}",
                         description = null,
                         icon = Icons.AutoMirrored.Outlined.OpenInNew,
                         onClick = { uriHandler.openUri(knownIssueUrlYtdlp) },
@@ -121,7 +118,8 @@ fun TroubleShootingPage(
                         }
                     },
                     onClick = {
-                        scope.launch(Dispatchers.IO) {
+                        // Not tied to this page: the update goes on when the user leaves it.
+                        App.applicationScope.launch(Dispatchers.Main) {
                             runCatching {
                                     isUpdating = true
                                     UpdateUtil.updateYtDlp()
@@ -129,19 +127,13 @@ fun TroubleShootingPage(
                                 }
                                 .onFailure { th ->
                                     th.printStackTrace()
-                                    withContext(Dispatchers.Main) {
-                                        context.makeToast(
-                                            App.context.getString(R.string.yt_dlp_update_fail)
-                                        )
-                                    }
+                                    context.makeToast(R.string.yt_dlp_update_fail)
                                 }
                                 .onSuccess {
-                                    withContext(Dispatchers.Main) {
-                                        context.makeToast(
-                                            context.getString(R.string.yt_dlp_up_to_date) +
-                                                " (${YT_DLP_VERSION.getString()})"
-                                        )
-                                    }
+                                    context.makeToast(
+                                        context.getString(R.string.yt_dlp_up_to_date) +
+                                            " (${YT_DLP_VERSION.getString()})"
+                                    )
                                 }
                             isUpdating = false
                         }

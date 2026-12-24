@@ -8,4 +8,5 @@
         state onto a new device and bypass the App Lock.
     -->
     <exclude domain="file" path="mmkv/" />
+    <exclude domain="root" path="app_webview/" />
 </full-backup-content>

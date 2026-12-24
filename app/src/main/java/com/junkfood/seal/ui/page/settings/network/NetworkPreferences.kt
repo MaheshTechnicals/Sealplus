@@ -27,20 +27,22 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.booleanState
+import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.component.BackButton
-import com.junkfood.seal.ui.component.PreferenceInfo
 import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.util.ARIA2C
-import com.junkfood.seal.util.CELLULAR_DOWNLOAD
 import com.junkfood.seal.util.COOKIES
-import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.FORCE_IPV4
+import com.junkfood.seal.util.NETWORK_ANY
+import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
+import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.NO_CHECK_CERTIFICATE
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
+import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateValue
 import com.junkfood.seal.util.RATE_LIMIT
 
@@ -70,15 +72,7 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
             )
         },
         content = {
-            val isCustomCommandEnabled by CUSTOM_COMMAND.booleanState
-
             LazyColumn(contentPadding = it) {
-                if (isCustomCommandEnabled)
-                    item {
-                        PreferenceInfo(
-                            text = stringResource(id = R.string.custom_command_enabled_hint)
-                        )
-                    }
                 item { PreferenceSubtitle(text = stringResource(R.string.general_settings)) }
                 item {
                     var isRateLimitEnabled by remember { mutableStateOf(RATE_LIMIT.getBoolean()) }
@@ -87,7 +81,6 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
                         title = stringResource(R.string.rate_limit),
                         description = stringResource(R.string.rate_limit_desc),
                         icon = Icons.Outlined.Speed,
-                        enabled = !isCustomCommandEnabled,
                         isChecked = isRateLimitEnabled,
                         onChecked = {
                             isRateLimitEnabled = !isRateLimitEnabled
@@ -97,9 +90,9 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
                     )
                 }
                 item {
-                    var isDownloadWithCellularEnabled by remember {
-                        mutableStateOf(CELLULAR_DOWNLOAD.getBoolean())
-                    }
+                    // The same setting as "Network type restriction" in SealPlus Extras.
+                    var networkTypeRestriction by NETWORK_TYPE_RESTRICTION.intState
+                    val isDownloadWithCellularEnabled = networkTypeRestriction != NETWORK_WIFI_ONLY
                     PreferenceSwitch(
                         title = stringResource(R.string.download_with_cellular),
                         description = stringResource(R.string.download_with_cellular_desc),
@@ -108,8 +101,10 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
                             else Icons.Outlined.SignalCellularConnectedNoInternet4Bar,
                         isChecked = isDownloadWithCellularEnabled,
                         onClick = {
-                            isDownloadWithCellularEnabled = !isDownloadWithCellularEnabled
-                            updateValue(CELLULAR_DOWNLOAD, isDownloadWithCellularEnabled)
+                            networkTypeRestriction =
+                                if (isDownloadWithCellularEnabled) NETWORK_WIFI_ONLY
+                                else NETWORK_ANY
+                            NETWORK_TYPE_RESTRICTION.updateInt(networkTypeRestriction)
                         },
                     )
                 }
@@ -133,7 +128,6 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
                         title = stringResource(id = R.string.concurrent_download),
                         description = stringResource(R.string.concurrent_download_desc),
                         icon = Icons.Outlined.OfflineBolt,
-                        enabled = !aria2c && !isCustomCommandEnabled,
                     ) {
                         showConcurrentDownloadDialog = true
                     }
@@ -143,7 +137,6 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
                         title = stringResource(R.string.force_ipv4),
                         description = stringResource(id = R.string.force_ipv4_desc),
                         icon = Icons.Outlined.SettingsEthernet,
-                        enabled = !isCustomCommandEnabled,
                         isChecked = forceIpv4,
                     ) {
                         forceIpv4 = !forceIpv4
@@ -155,7 +148,6 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
                         title = stringResource(R.string.no_check_certificate),
                         description = stringResource(id = R.string.no_check_certificate_desc),
                         icon = Icons.Outlined.SecurityUpdateWarning,
-                        enabled = !isCustomCommandEnabled,
                         isChecked = noCheckCertificate,
                     ) {
                         noCheckCertificate = !noCheckCertificate

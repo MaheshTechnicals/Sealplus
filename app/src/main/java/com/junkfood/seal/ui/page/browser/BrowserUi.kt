@@ -1,11 +1,15 @@
 package com.junkfood.seal.ui.page.browser
 
 import android.text.format.Formatter
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,10 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
@@ -102,16 +108,28 @@ internal fun BrowserNavigationBar(actions: List<BrowserNavAction>) {
 
 @Composable
 internal fun BrowserNavigationRail(actions: List<BrowserNavAction>) {
-    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        actions.forEach { action ->
-            NavigationRailItem(
-                selected = false,
-                onClick = action.onClick,
-                enabled = action.enabled,
-                icon = { NavIcon(action.icon, action.badge) },
-                label = { Text(text = action.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                alwaysShowLabel = true,
-            )
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        // The page already leaves room for the system bars.
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        // Scrolls, so that "Downloads" can be reached on a small phone in landscape.
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            actions.forEach { action ->
+                NavigationRailItem(
+                    selected = false,
+                    onClick = action.onClick,
+                    enabled = action.enabled,
+                    icon = { NavIcon(action.icon, action.badge) },
+                    label = {
+                        Text(text = action.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    alwaysShowLabel = true,
+                )
+            }
         }
     }
 }
@@ -127,6 +145,13 @@ internal fun AddressBar(
     onReloadOrStop: () -> Unit,
 ) {
     val secure = value.startsWith("https://", ignoreCase = true)
+    var field by remember { mutableStateOf(TextFieldValue(value)) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    var isFocused by remember { mutableStateOf(false) }
+    // As in other browsers, a tap selects the address, so typing or pasting replaces it.
+    LaunchedEffect(isFocused) {
+        if (isFocused) field = field.copy(selection = TextRange(0, field.text.length))
+    }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(52.dp),
         shape = CircleShape,
@@ -147,15 +172,22 @@ internal fun AddressBar(
             Spacer(modifier = Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    value = field,
+                    onValueChange = {
+                        field = it
+                        if (it.text != value) onValueChange(it.text)
+                    },
                     singleLine = true,
                     textStyle =
                         MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onGo() }),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.isFocused) },
+                    modifier =
+                        Modifier.fillMaxWidth().onFocusChanged {
+                            isFocused = it.isFocused
+                            onFocusChanged(it.isFocused)
+                        },
                 )
                 if (value.isEmpty()) {
                     Text(

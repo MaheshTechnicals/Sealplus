@@ -8,14 +8,18 @@ import com.junkfood.seal.database.objects.SavedCommentSet
 import com.junkfood.seal.util.Comment
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.VideoInfo
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How many top-level+reply comments to request from yt-dlp per fetch. */
 enum class CommentFetchLimit(val label: String, val count: Int) {
@@ -39,6 +43,9 @@ class CommentDownloadViewModel : ViewModel() {
     val savedCommentSetsFlow =
         DatabaseUtil.getSavedCommentSetFlow()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private var fetchJob: Job? = null
+    private var fetchTaskKey = ""
 
     data class ViewState(
         val url: String = "",
@@ -81,7 +88,7 @@ class CommentDownloadViewModel : ViewModel() {
     fun fetchComments() {
         val url = viewStateFlow.value.url.trim()
         if (url.isBlank()) {
-            mutableViewStateFlow.update { it.copy(errorMessage = "Please enter a video URL") }
+            mutableViewStateFlow.update { it.copy(errorMessage = App.context.getString(R.string.url_empty)) }
             return
         }
         if (!isYoutubeVideoUrl(url)) {
@@ -94,6 +101,12 @@ class CommentDownloadViewModel : ViewModel() {
             }
             return
         }
+        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+            mutableViewStateFlow.update {
+                it.copy(errorMessage = App.context.getString(PreferenceUtil.getNetworkErrorMessage()))
+            }
+            return
+        }
         val state = viewStateFlow.value
         mutableViewStateFlow.update {
             it.copy(
@@ -101,26 +114,43 @@ class CommentDownloadViewModel : ViewModel() {
                 errorMessage = null,
                 comments = emptyList(),
                 videoTitle = null,
+                // Its switch is only shown when there are replies, so it must not stay on.
+                showRepliesOnly = false,
                 isSaved = false,
             )
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        val taskKey = "CommentTool_${UUID.randomUUID()}"
+        fetchTaskKey = taskKey
+        fetchJob = viewModelScope.launch(Dispatchers.IO) {
             DownloadUtil.fetchCommentsFromUrl(
                     url = url,
                     maxComments = state.fetchLimit.count,
                     sortByTop = state.sortByTop,
+                    taskKey = taskKey,
                 )
                 .onSuccess { info -> applyResult(info, url) }
                 .onFailure { th ->
-                    mutableViewStateFlow.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = th.message
-                                ?: App.context.getString(R.string.comments_fetch_failed),
-                        )
+                    // Main: a cancelled fetch must not change the state of the next one.
+                    withContext(Dispatchers.Main) {
+                        mutableViewStateFlow.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = th.message
+                                    ?: App.context.getString(R.string.comments_fetch_failed),
+                            )
+                        }
                     }
                 }
         }
+    }
+
+    fun cancelFetch() {
+        stopToolFetch(fetchJob, fetchTaskKey)
+        mutableViewStateFlow.update { it.copy(isLoading = false) }
+    }
+
+    override fun onCleared() {
+        stopToolFetch(fetchJob, fetchTaskKey)
     }
 
     // Auto-saves on a successful fetch (no extra "Save" tap required) — matches the same
@@ -128,7 +158,7 @@ class CommentDownloadViewModel : ViewModel() {
     // the More Tools family.
     private suspend fun applyResult(info: VideoInfo, requestUrl: String) {
         val comments = info.comments.orEmpty()
-        val title = info.title.ifBlank { "Untitled video" }
+        val title = info.title.ifBlank { App.context.getString(R.string.untitled_video) }
         val uploader = (info.uploader ?: info.channel).orEmpty()
         val thumbnailUrl = info.thumbnail.orEmpty()
 
@@ -146,18 +176,20 @@ class CommentDownloadViewModel : ViewModel() {
             )
         }
 
-        mutableViewStateFlow.update {
-            it.copy(
-                isLoading = false,
-                videoTitle = title,
-                uploader = uploader,
-                thumbnailUrl = thumbnailUrl,
-                comments = comments,
-                isSaved = comments.isNotEmpty(),
-                errorMessage = if (comments.isEmpty())
-                    App.context.getString(R.string.no_comments_found)
-                else null,
-            )
+        withContext(Dispatchers.Main) {
+            mutableViewStateFlow.update {
+                it.copy(
+                    isLoading = false,
+                    videoTitle = title,
+                    uploader = uploader,
+                    thumbnailUrl = thumbnailUrl,
+                    comments = comments,
+                    isSaved = comments.isNotEmpty(),
+                    errorMessage = if (comments.isEmpty())
+                        App.context.getString(R.string.no_comments_found)
+                    else null,
+                )
+            }
         }
     }
 

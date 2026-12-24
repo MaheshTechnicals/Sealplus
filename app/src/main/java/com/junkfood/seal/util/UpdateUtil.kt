@@ -14,11 +14,11 @@ import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.updateLong
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
+import java.io.IOException
 import java.util.regex.Pattern
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -69,6 +69,8 @@ object UpdateUtil {
                     else -> YoutubeDL.UpdateChannel.STABLE
                 }
 
+            // The native libraries are unpacked in the background at app start.
+            App.librariesReady.await()
             YoutubeDL.getInstance()
                 .updateYoutubeDL(appContext = context, updateChannel = channel)
                 .also {
@@ -84,7 +86,8 @@ object UpdateUtil {
 
     private fun getLatestRelease(): Release =
         getClient().newCall(requestForReleases).execute().use { response ->
-            val body = response.body ?: throw java.io.IOException("Empty response body from releases API")
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body ?: throw IOException("Empty response body from releases API")
             val releaseList = jsonFormat.decodeFromString<List<Release>>(body.string())
             val stable = UPDATE_CHANNEL.getInt() == STABLE
             releaseList
@@ -92,14 +95,10 @@ object UpdateUtil {
                 .maxByOrNull { it.name.toVersion() } ?: throw Exception("No valid release found")
         }
 
+    /** Returns the newer release, or null when the app is up to date. Throws when it cannot tell. */
     suspend fun checkForUpdate(context: Context = App.context): Release? =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val currentVersion = context.getCurrentVersion()
-                val latestRelease = getLatestRelease()
-                val latestVersion = latestRelease.name.toVersion()
-                if (currentVersion < latestVersion) latestRelease else null
-            }.getOrNull()
+            getLatestRelease().takeIf { context.getCurrentVersion() < it.name.toVersion() }
         }
 
     private fun Context.getCurrentVersion(): Version =
@@ -149,6 +148,7 @@ object UpdateUtil {
             }
         }
 
+    /** Throws, or ends the flow with an exception, when there is no complete APK to install. */
     suspend fun downloadApk(
         context: Context = App.context,
         release: Release,
@@ -168,30 +168,35 @@ object UpdateUtil {
                 }
             }
 
-            val abiList = Build.SUPPORTED_ABIS
-            val preferredArch = abiList.firstOrNull() ?: return@withContext emptyFlow()
+            val preferredArch = Build.SUPPORTED_ABIS.first()
 
-            val targetUrl =
+            val asset =
                 release.assets?.find { asset ->
                     asset.name?.contains(preferredArch, ignoreCase = true) == true
-                }?.browserDownloadUrl
+                }
                     ?: release.assets?.find { asset ->
                         asset.name?.contains("universal", ignoreCase = true) == true ||
                             asset.name?.endsWith(".apk", ignoreCase = true) == true
-                    }?.browserDownloadUrl
-                    ?: return@withContext emptyFlow()
-            val request = Request.Builder().url(targetUrl).build()
-            try {
-                val response = getClient().newCall(request).execute()
-                val responseBody = response.body ?: return@withContext emptyFlow()
-                return@withContext responseBody.downloadFileWithProgress(context.getLatestApk())
-            } catch (e: Exception) {
-                e.printStackTrace()
+                    }
+                    ?: throw IOException("No APK in release ${release.name}")
+            val targetUrl =
+                asset.browserDownloadUrl ?: throw IOException("No link for ${asset.name}")
+            val response = getClient().newCall(Request.Builder().url(targetUrl).build()).execute()
+            if (!response.isSuccessful) {
+                response.close()
+                throw IOException("HTTP ${response.code}")
             }
-            emptyFlow()
+            val responseBody = response.body ?: throw IOException("Empty response body")
+            responseBody.downloadFileWithProgress(
+                saveFile = context.getLatestApk(),
+                expectedSize = asset.size?.toLong() ?: 0L,
+            )
         }
 
-    private fun ResponseBody.downloadFileWithProgress(saveFile: File): Flow<DownloadStatus> =
+    private fun ResponseBody.downloadFileWithProgress(
+        saveFile: File,
+        expectedSize: Long,
+    ): Flow<DownloadStatus> =
         flow {
                 emit(DownloadStatus.Progress(0))
 
@@ -224,13 +229,14 @@ object UpdateUtil {
                                 }
                             }
 
-                            when {
-                                totalBytes > 0L && progressBytes < totalBytes ->
-                                    throw Exception("missing bytes")
-                                totalBytes > 0L && progressBytes > totalBytes ->
-                                    throw Exception("too many bytes")
-                                else -> deleteFile = false
+                            // GitHub lists the exact size, so a file that is cut off or is not
+                            // the APK at all (a Wi-Fi login page) is never offered for install.
+                            listOf(totalBytes, expectedSize).forEach {
+                                if (it > 0L && it != progressBytes) {
+                                    throw IOException("Got $progressBytes of $it bytes")
+                                }
                             }
+                            deleteFile = false
                         }
                     }
 

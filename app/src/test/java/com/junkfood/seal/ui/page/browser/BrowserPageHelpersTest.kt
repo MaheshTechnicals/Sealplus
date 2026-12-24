@@ -52,10 +52,10 @@ class BrowserPageHelpersTest {
     @Test
     fun cleanBaseName_fitsTheFileNameLimitInAnyScript() {
         val hindi = cleanBaseName("नमस्ते दुनिया ".repeat(40))
-        assertTrue(hindi.toByteArray().size in 150..200)
+        assertTrue(hindi.toByteArray().size in 150..180)
         assertTrue("नमस्ते दुनिया ".repeat(40).startsWith(hindi))
         val emoji = cleanBaseName("😀".repeat(100))
-        assertEquals("😀".repeat(50), emoji)
+        assertEquals("😀".repeat(45), emoji)
     }
 
     @Test

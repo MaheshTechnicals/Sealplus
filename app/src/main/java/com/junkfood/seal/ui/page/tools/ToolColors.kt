@@ -1,5 +1,9 @@
 package com.junkfood.seal.ui.page.tools
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -28,6 +32,15 @@ object ToolColors {
 val ToolGradientBrush: Brush = Brush.horizontalGradient(
     colors = listOf(Color(0xFF7C4DFF), Color(0xFF9C6DFF)),
 )
+
+/** The navigation bar, the keyboard, and the bars or cutout at the sides in landscape. */
+internal val toolContentInsets: WindowInsets
+    @Composable
+    get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
+/** Only the bars or cutout at the sides in landscape. */
+internal val toolSideInsets: WindowInsets
+    @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
 
 /**
  * Resolved set of colors for a tool page: [ToolColors] in dark mode, or the app's

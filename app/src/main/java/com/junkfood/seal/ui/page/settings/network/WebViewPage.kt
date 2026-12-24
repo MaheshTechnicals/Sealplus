@@ -443,6 +443,9 @@ fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit
                         cookieManager.setAcceptThirdPartyCookies(this, true)
 
                         webViewClient = object : WebViewClient() {
+                            /** Target of a tapped link, while [WebView.getUrl] is still the old page. */
+                            private var mainFrameUrl: String? = null
+
                             override fun onPageStarted(
                                 view: WebView,
                                 url: String?,
@@ -471,6 +474,7 @@ fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit
                                 request: WebResourceRequest,
                             ): Boolean {
                                 val scheme = request.url?.scheme?.lowercase()
+                                if (request.isForMainFrame) mainFrameUrl = request.url?.toString()
                                 if (scheme in NAVIGABLE_SCHEMES) return false
                                 return try {
                                     val intent = android.content.Intent(
@@ -503,8 +507,12 @@ fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit
                                 error: android.net.http.SslError,
                             ) {
                                 Log.w(TAG, "SSL error: ${error.primaryError}")
-                                loadError = "Connection is not secure"
                                 handler.cancel()
+                                // An image or script with a bad certificate leaves the page usable.
+                                if (error.url == view.url || error.url == mainFrameUrl) {
+                                    isLoading = false
+                                    loadError = "Connection is not secure"
+                                }
                             }
                         }
 

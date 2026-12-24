@@ -9,15 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.Alignment
@@ -65,11 +67,15 @@ import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.SavedVideoInfo
 import com.junkfood.seal.ui.common.AsyncImageImpl
+import com.junkfood.seal.ui.common.rememberStoragePermissionRequester
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.VideoInfoExportUtil
 import com.junkfood.seal.util.makeToast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,9 +86,12 @@ fun VideoInfoDetailPage(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val palette = rememberToolPalette()
+    val scope = rememberCoroutineScope()
+    val requestStoragePermission = rememberStoragePermissionRequester()
 
     var info by remember { mutableStateOf<SavedVideoInfo?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var isExporting by remember { mutableStateOf(false) }
 
     LaunchedEffect(videoInfoId) {
         isLoading = true
@@ -90,13 +99,28 @@ fun VideoInfoDetailPage(
         isLoading = false
     }
 
+    fun export(saved: SavedVideoInfo, write: (SavedVideoInfo) -> Result<String>) {
+        if (isExporting) return
+        requestStoragePermission {
+            isExporting = true
+            scope.launch {
+                withContext(Dispatchers.IO) { write(saved) }
+                    .onSuccess { path -> shareExportedFile(context, path) }
+                    .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
+                isExporting = false
+            }
+        }
+    }
+
     Scaffold(
         containerColor = palette.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = toolContentInsets,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BackButton(onNavigateBack)
@@ -212,16 +236,8 @@ fun VideoInfoDetailPage(
 
             ExportSection(
                 palette = palette,
-                onExportTxt = {
-                    VideoInfoExportUtil.exportAsTxt(current)
-                        .onSuccess { path -> shareExportedFile(context, path) }
-                        .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
-                },
-                onExportJson = {
-                    VideoInfoExportUtil.exportAsJson(current)
-                        .onSuccess { path -> shareExportedFile(context, path) }
-                        .onFailure { context.makeToast(context.getString(R.string.export_failed)) }
-                },
+                onExportTxt = { export(current, VideoInfoExportUtil::exportAsTxt) },
+                onExportJson = { export(current, VideoInfoExportUtil::exportAsJson) },
             )
 
             Spacer(Modifier.height(24.dp))
@@ -428,16 +444,16 @@ private fun ExportSection(
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                text = "Export",
+                text = stringResource(R.string.export_backup),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.textPrimary,
             )
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = onExportTxt,
-                modifier = Modifier.weight(1f).height(46.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
             ) {
@@ -449,7 +465,7 @@ private fun ExportSection(
             }
             Button(
                 onClick = onExportJson,
-                modifier = Modifier.weight(1f).height(46.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
             ) {

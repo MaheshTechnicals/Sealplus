@@ -66,7 +66,8 @@ fun MediaListItem(
     thumbnailUrl: String = "",
     videoPath: String = "",
     videoUrl: String = "",
-    videoFileSize: Long = 0L,
+    // null while the size is still being read, 0 when the file is gone.
+    videoFileSize: Long? = 0L,
     isSelectEnabled: () -> Boolean = { false },
     isSelected: () -> Boolean = { false },
     onSelect: () -> Unit = {},
@@ -78,7 +79,7 @@ fun MediaListItem(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val isFileAvailable = videoFileSize != 0L
-    val fileSizeText = videoFileSize.toFileSizeText()
+    val fileSizeText = if (videoFileSize == null) "" else videoFileSize.toFileSizeText()
 
     Box(
         modifier =

@@ -27,16 +27,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.AsyncImageImpl
+import com.junkfood.seal.ui.common.rememberStoragePermissionRequester
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.ThumbnailFormat
@@ -114,6 +115,7 @@ fun ThumbnailDownloadPage(
     val palette = rememberToolPalette()
     val scope = rememberCoroutineScope()
     val pageScrollState = rememberScrollState()
+    val requestStoragePermission = rememberStoragePermissionRequester()
 
     val state by viewModel.viewStateFlow.collectAsStateWithLifecycle()
 
@@ -137,11 +139,12 @@ fun ThumbnailDownloadPage(
 
     Scaffold(
         containerColor = palette.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = toolContentInsets,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
                         .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -170,7 +173,6 @@ fun ThumbnailDownloadPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .imePadding()
                 .verticalScroll(pageScrollState)
                 .padding(horizontal = 16.dp),
         ) {
@@ -249,7 +251,7 @@ fun ThumbnailDownloadPage(
                     DownloadActionRow(
                         palette = palette,
                         isDownloading = state.isDownloading,
-                        onDownloadHere = { viewModel.downloadThumbnail() },
+                        onDownloadHere = { requestStoragePermission { viewModel.downloadThumbnail() } },
                     )
 
                     AnimatedVisibility(
@@ -525,7 +527,7 @@ private fun ThumbnailPreviewCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "ORIGINAL",
+                        text = stringResource(R.string.original).uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 9.sp,
@@ -536,7 +538,7 @@ private fun ThumbnailPreviewCard(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = title.ifBlank { "Untitled video" },
+                text = title.ifBlank { stringResource(R.string.untitled_video) },
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.textPrimary,
                 maxLines = 2,
@@ -626,15 +628,29 @@ private fun OutputOptionsSection(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // PNG is always lossless, so the quality has no effect on it.
+            val isQualityUsed = selectedFormat != ThumbnailFormat.PNG
+            Column(
+                modifier = Modifier.alpha(if (isQualityUsed) 1f else 0.5f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ThumbnailQuality.entries.forEach { quality ->
                     QualityRow(
                         palette = palette,
                         quality = quality,
-                        selected = quality == selectedQuality,
+                        selected = isQualityUsed && quality == selectedQuality,
+                        enabled = isQualityUsed,
                         onClick = { onQualitySelected(quality) },
                     )
                 }
+            }
+            if (!isQualityUsed) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.png_quality_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -705,6 +721,7 @@ private fun QualityRow(
     palette: ToolPalette,
     quality: ThumbnailQuality,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val description = when (quality) {
@@ -719,6 +736,7 @@ private fun QualityRow(
             .clip(RoundedCornerShape(12.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
+                enabled = enabled,
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(12.dp),
@@ -833,7 +851,9 @@ private fun DownloadSummaryCard(
             Spacer(Modifier.height(8.dp))
             SummaryRow(palette, stringResource(R.string.file_name), "${fileName.ifBlank { "thumbnail" }}.${format.extension}")
             SummaryRow(palette, stringResource(R.string.output_format), format.label)
-            SummaryRow(palette, stringResource(R.string.output_quality), quality.label)
+            if (format != ThumbnailFormat.PNG) {
+                SummaryRow(palette, stringResource(R.string.output_quality), quality.label)
+            }
             SummaryRow(
                 palette,
                 stringResource(R.string.file_size),

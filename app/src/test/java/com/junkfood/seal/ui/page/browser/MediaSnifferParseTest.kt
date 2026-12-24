@@ -153,6 +153,38 @@ class MediaSnifferParseTest {
         assertEquals(1920 to 1080, MediaSniffer.parseTkhdDimensions(box))
     }
 
+    private fun box(type: String, size: Int, payload: ByteArray = ByteArray(0)): ByteArray {
+        val head = ByteArray(8)
+        writeBe32(head, 0, size)
+        type.toByteArray().copyInto(head, 4)
+        return head + payload
+    }
+
+    @Test
+    fun moovIsFoundBehindTheMediaData() {
+        val start = box("ftyp", 24, ByteArray(16)) + box("free", 8) + box("mdat", 5_000_000, ByteArray(64))
+        assertEquals(24L + 8 + 5_000_000, MediaSniffer.moovAfterMediaData(start))
+    }
+
+    @Test
+    fun moovBehindALargeMdatUsesThe64BitSize() {
+        val size = ByteArray(8)
+        writeBe32(size, 0, 1)
+        writeBe32(size, 4, 0)
+        val start = box("ftyp", 16, ByteArray(8)) + box("mdat", 1, size + ByteArray(16))
+        assertEquals(16L + (1L shl 32), MediaSniffer.moovAfterMediaData(start))
+    }
+
+    @Test
+    fun noMoovPositionForOtherFiles() {
+        assertNull(MediaSniffer.moovAfterMediaData("<html><body>not a video</body></html>".toByteArray()))
+        assertNull(MediaSniffer.moovAfterMediaData(ByteArray(64)))
+        assertNull(MediaSniffer.moovAfterMediaData(ByteArray(0)))
+        // A size near the largest number must not overflow.
+        val huge = box("free", 1, ByteArray(8) { if (it == 0) 0x7F else -1 }) + ByteArray(64)
+        assertNull(MediaSniffer.moovAfterMediaData(huge))
+    }
+
     private fun writeBe32(b: ByteArray, at: Int, v: Int) {
         b[at] = (v shr 24).toByte()
         b[at + 1] = (v shr 16).toByte()

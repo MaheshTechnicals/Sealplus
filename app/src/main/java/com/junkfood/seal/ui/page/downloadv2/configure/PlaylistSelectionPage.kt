@@ -147,7 +147,7 @@ fun PlaylistSelectionPage(
         ) {
             ConfigurePagePlaylistVariant(
                 modifier = Modifier,
-                initialDownloadType = Video,
+                initialDownloadType = if (state.audioOnly) Audio else Video,
                 preferences = preferences,
                 onPreferencesUpdate = { preferences = it },
                 onPresetEdit = { type ->
@@ -165,6 +165,8 @@ fun PlaylistSelectionPage(
                     taskList
                         .map { it.copy(task = it.task.copy(preferences = preferences)) }
                         .forEach(downloader::enqueue)
+                    // The sheet can still be tapped while it slides out.
+                    taskList = emptyList()
                     onDismissConfigurationSheet()
                     onBack()
                 },
@@ -217,7 +219,7 @@ fun PlaylistSelectionPage(
                 AUDIO_QUALITY.updateInt(quality)
                 USE_CUSTOM_AUDIO_PRESET.updateBoolean(customPreset)
                 AUDIO_CONVERSION_FORMAT.updateInt(conversionFmt)
-                AUDIO_CONVERT.updateBoolean(convertAudio)
+                AUDIO_CONVERT.updateBoolean(customPreset && convertAudio)
                 AUDIO_FORMAT.updateInt(preferredFormat)
                 preferences = DownloadUtil.DownloadPreferences.createFromPreferences()
             },

@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.SettingsProvider
+import com.junkfood.seal.ui.common.StoragePermissionEffect
 import com.junkfood.seal.ui.common.ThemedToastHost
 import com.junkfood.seal.ui.page.AppEntry
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
@@ -60,7 +62,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             KoinContext {
                 val windowSizeClass = calculateWindowSizeClass(this)
-                var showSplash by remember { mutableStateOf(true) }
+                var showSplash by rememberSaveable { mutableStateOf(true) }
                 var showOnboarding by remember { mutableStateOf(!ONBOARDING_COMPLETED.getBoolean()) }
                 // Read before the first frame, so the app is never shown before the lock screen.
                 var isLocked by remember {
@@ -101,6 +103,7 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 }
                                 else -> {
+                                    StoragePermissionEffect()
                                     AppEntry(dialogViewModel = dialogViewModel)
                                 }
                             }
@@ -117,6 +120,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         isAppInBackground = true
+        AuthenticationManager.onAppPaused()
     }
     
     override fun onResume() {

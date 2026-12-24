@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -19,15 +21,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
-import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
+import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.page.security.SetPinDialog
+import com.junkfood.seal.ui.page.security.rememberPinEntryState
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.AuthenticationManager
 import com.junkfood.seal.util.makeToast
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +51,14 @@ fun SecuritySettingsPage(
     var showResetAppLockDialog by remember { mutableStateOf(false) }
     
     val isPinSet = AuthenticationManager.isPinSet()
-    val isBiometricAvailable = AuthenticationManager.isBiometricAvailable(context)
+    var isBiometricAvailable by remember {
+        mutableStateOf(AuthenticationManager.isBiometricAvailable(context))
+    }
+    // The user may come back from the system settings after adding a fingerprint.
+    LifecycleResumeEffect(Unit) {
+        isBiometricAvailable = AuthenticationManager.isBiometricAvailable(context)
+        onPauseOrDispose {}
+    }
     val biometricStatusMessage = AuthenticationManager.getBiometricStatusMessage(context)
     
     Scaffold(
@@ -80,7 +90,7 @@ fun SecuritySettingsPage(
             
             // Enable Security
             item {
-                PreferenceSwitchWithDivider(
+                PreferenceSwitch(
                     title = stringResource(R.string.enable_app_lock),
                     description = stringResource(R.string.protect_app_with_pin_biometric),
                     icon = Icons.Default.Lock,
@@ -112,7 +122,7 @@ fun SecuritySettingsPage(
                 
                 // Use Biometric
                 item {
-                    PreferenceSwitchWithDivider(
+                    PreferenceSwitch(
                         title = stringResource(R.string.use_biometric_authentication),
                         description = if (isBiometricAvailable) {
                             stringResource(R.string.unlock_with_fingerprint_face)
@@ -120,7 +130,7 @@ fun SecuritySettingsPage(
                             biometricStatusMessage
                         },
                         icon = Icons.Default.Fingerprint,
-                        isChecked = useBiometric,
+                        isChecked = useBiometric && isBiometricAvailable,
                         enabled = isBiometricAvailable,
                         onClick = {
                             useBiometric = !useBiometric
@@ -153,7 +163,7 @@ fun SecuritySettingsPage(
                 
                 // Require Auth on Launch
                 item {
-                    PreferenceSwitchWithDivider(
+                    PreferenceSwitch(
                         title = stringResource(R.string.require_auth_on_launch),
                         description = stringResource(R.string.always_require_authentication_when_opening),
                         icon = Icons.Default.LockOpen,
@@ -344,42 +354,7 @@ private fun VerifyOldPinDialog(
     onDismiss: () -> Unit,
     onVerified: () -> Unit
 ) {
-    var pin by remember { mutableStateOf("") }
-    var isError by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
-    var attempts by remember { mutableIntStateOf(0) }
-    val maxAttempts = 5
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    
-    // Handle PIN verification
-    LaunchedEffect(pin) {
-        if (pin.length == 4) {
-            delay(100)
-            if (AuthenticationManager.verifyPin(pin)) {
-                onVerified()
-            } else {
-                isError = true
-                attempts++
-                
-                if (attempts >= maxAttempts) {
-                    errorMessage = context.getString(R.string.too_many_attempts)
-                    delay(1500)
-                    onDismiss()
-                } else {
-                    errorMessage = context.getString(
-                        R.string.incorrect_pin_attempts,
-                        maxAttempts - attempts
-                    )
-                }
-                
-                delay(500)
-                pin = ""
-                delay(1500)
-                isError = false
-            }
-        }
-    }
+    val state = rememberPinEntryState(onVerified)
     
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -388,7 +363,7 @@ private fun VerifyOldPinDialog(
         text = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             ) {
                 Text(
                     text = stringResource(R.string.enter_current_pin_to_continue),
@@ -403,9 +378,9 @@ private fun VerifyOldPinDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
                 ) {
                     repeat(4) { index ->
-                        val isFilled = index < pin.length
+                        val isFilled = index < state.pin.length
                         val color = when {
-                            isError -> MaterialTheme.colorScheme.error
+                            state.isError -> MaterialTheme.colorScheme.error
                             isFilled -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.outline
                         }
@@ -425,10 +400,13 @@ private fun VerifyOldPinDialog(
                     }
                 }
                 
-                if (isError && errorMessage.isNotEmpty()) {
+                if (state.isLockedOut || state.errorMessage.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = errorMessage,
+                        text = if (state.isLockedOut)
+                            stringResource(R.string.too_many_attempts) + "\n" +
+                                stringResource(R.string.lockout_countdown, state.lockoutSecondsLeft)
+                        else state.errorMessage,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center
@@ -456,28 +434,22 @@ private fun VerifyOldPinDialog(
                                     Spacer(modifier = Modifier.size(56.dp))
                                 } else if (char == "⌫") {
                                     OutlinedButton(
-                                        onClick = {
-                                            if (pin.isNotEmpty() && !isError) {
-                                                pin = pin.dropLast(1)
-                                            }
-                                        },
+                                        onClick = state::onBackspace,
+                                        enabled = !state.isLockedOut,
                                         modifier = Modifier.size(56.dp),
                                         contentPadding = PaddingValues(0.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Backspace,
-                                            contentDescription = "Backspace",
+                                            contentDescription = stringResource(R.string.backspace),
                                             modifier = Modifier.size(20.dp),
                                             tint = MaterialTheme.colorScheme.secondary
                                         )
                                     }
                                 } else {
                                     OutlinedButton(
-                                        onClick = {
-                                            if (pin.length < 4 && !isError) {
-                                                pin += char
-                                            }
-                                        },
+                                        onClick = { state.onDigit(char) },
+                                        enabled = !state.isLockedOut,
                                         modifier = Modifier.size(56.dp),
                                         contentPadding = PaddingValues(0.dp)
                                     ) {
@@ -513,7 +485,7 @@ private fun AuthTimeoutDialog(
         icon = { Icon(Icons.Default.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.authentication_timeout)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = stringResource(R.string.select_timeout_duration),
                     style = MaterialTheme.typography.bodyMedium

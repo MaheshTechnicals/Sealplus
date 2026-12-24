@@ -54,7 +54,7 @@ fun Number?.toFileSizeTextAuto(): String {
 /** Convert time in **seconds** to `hh:mm:ss` or `mm:ss` */
 fun Int.toDurationText(): String =
     this.run {
-        if (this > 3600) "%d:%02d:%02d".format(this / 3600, (this % 3600) / 60, this % 60)
+        if (this >= 3600) "%d:%02d:%02d".format(this / 3600, (this % 3600) / 60, this % 60)
         else "%02d:%02d".format(this / 60, this % 60)
     }
 
@@ -63,8 +63,9 @@ fun String.isNumberInRange(start: Int, end: Int): Boolean {
     return num in start..end
 }
 
+/** Also accepts "( ) ! ; * $ '" inside a link, but not at its end, where they belong to the text. */
 private const val URL_REGEX_PATTERN =
-    "(http|https)://[\\w\\-_]+(\\.[\\w\\-_]+)+([\\w\\-.,@?^=%&:/~+#]*[\\w\\-@?^=%&/~+#])?"
+    "(?i)https?://[\\w\\-_]+(\\.[\\w\\-_]+)+([\\w\\-.,@?^=%&:/~+#()!;*$']*[\\w\\-@?^=%&/~+#])?"
 
 fun String.isNumberInRange(range: IntRange): Boolean = this.isNumberInRange(range.first, range.last)
 

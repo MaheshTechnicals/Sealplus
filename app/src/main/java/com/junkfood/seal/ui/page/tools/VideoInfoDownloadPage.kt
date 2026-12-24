@@ -18,25 +18,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -85,6 +81,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,11 +127,12 @@ fun VideoInfoDownloadPage(
 
     Scaffold(
         containerColor = palette.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = toolContentInsets,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
                         .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -159,168 +157,155 @@ fun VideoInfoDownloadPage(
             }
         },
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
         ) {
-            Spacer(Modifier.height(8.dp))
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    UrlInputCard(
+                        palette = palette,
+                        url = viewState.url,
+                        isLoading = viewState.isLoading,
+                        onUrlChange = viewModel::updateUrl,
+                        onPaste = {
+                            clipboardManager.getText()?.let {
+                                viewModel.updateUrl(it.toString().trim())
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        },
+                        onCancel = viewModel::cancelFetch,
+                        onFetch = { viewModel.fetchInfo() },
+                    )
 
-            UrlInputCard(
-                palette = palette,
-                url = viewState.url,
-                isLoading = viewState.isLoading,
-                onUrlChange = viewModel::updateUrl,
-                onPaste = {
-                    clipboardManager.getText()?.let {
-                        viewModel.updateUrl(it.toString().trim())
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewState.errorMessage?.let { error ->
+                        Spacer(Modifier.height(8.dp))
+                        ErrorCard(palette = palette, message = error)
                     }
-                },
-                onFetch = { viewModel.fetchInfo() },
-            )
 
-            viewState.errorMessage?.let { error ->
-                Spacer(Modifier.height(8.dp))
-                ErrorCard(palette = palette, message = error)
-            }
-
-            AnimatedVisibility(
-                visible = viewState.result != null,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                viewState.result?.let { info ->
-                    Column {
-                        Spacer(Modifier.height(12.dp))
-                        ResultPreviewCard(
-                            palette = palette,
-                            title = info.title,
-                            uploader = info.uploader ?: info.channel.orEmpty(),
-                            thumbnailUrl = info.thumbnail,
-                            durationString = info.durationString,
-                            viewCount = info.viewCount,
-                            likeCount = info.likeCount,
-                            tagCount = info.tags?.size ?: 0,
-                            hasDescription = !info.description.isNullOrBlank(),
-                            isSaved = viewState.isSaved,
-                            onDismiss = { viewModel.clearResult() },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Outlined.Bookmark,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = palette.primary,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.saved_video_info),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.textPrimary,
-                )
-                if (savedInfoList.isNotEmpty()) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(palette.chipSelectedBg)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    AnimatedVisibility(
+                        visible = viewState.result != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
                     ) {
-                        Text(
-                            text = savedInfoList.size.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.primary,
-                        )
+                        viewState.result?.let { info ->
+                            Column {
+                                Spacer(Modifier.height(12.dp))
+                                ResultPreviewCard(
+                                    palette = palette,
+                                    title = info.title,
+                                    uploader = info.uploader ?: info.channel.orEmpty(),
+                                    thumbnailUrl = info.thumbnail,
+                                    durationString = info.durationString,
+                                    viewCount = info.viewCount,
+                                    likeCount = info.likeCount,
+                                    tagCount = info.tags?.size ?: 0,
+                                    hasDescription = !info.description.isNullOrBlank(),
+                                    isSaved = viewState.isSaved,
+                                    onDismiss = { viewModel.clearResult() },
+                                )
+                            }
+                        }
                     }
-                }
 
-                Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(20.dp))
 
-                if (isSelectionMode) {
-                    if (selectedIds.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showBulkDeleteDialog = true },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Delete,
-                                contentDescription = stringResource(R.string.delete_selected),
-                                tint = palette.error,
-                                modifier = Modifier.size(18.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Bookmark,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = palette.primary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.saved_video_info),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary,
+                        )
+                        if (savedInfoList.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(palette.chipSelectedBg)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = savedInfoList.size.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.primary,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        if (isSelectionMode) {
+                            if (selectedIds.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { showBulkDeleteDialog = true },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = stringResource(R.string.delete_selected),
+                                        tint = palette.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = palette.primary,
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        onClick = {
+                                            isSelectionMode = false
+                                            selectedIds.clear()
+                                        },
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
                             )
                         }
                     }
-                    Text(
-                        text = stringResource(R.string.cancel),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = palette.primary,
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                onClick = {
-                                    isSelectionMode = false
-                                    selectedIds.clear()
-                                },
-                            )
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                }
+            }
+
+            if (savedInfoList.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { EmptySavedInfoState(palette = palette) }
+            } else {
+                items(savedInfoList, key = { it.id }) { info ->
+                    SavedInfoCard(
+                        palette = palette,
+                        info = info,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = selectedIds.contains(info.id),
+                        onClick = {
+                            if (isSelectionMode) {
+                                if (selectedIds.contains(info.id)) selectedIds.remove(info.id)
+                                else selectedIds.add(info.id)
+                            } else {
+                                onNavigateToDetail(info.id)
+                            }
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (!isSelectionMode) isSelectionMode = true
+                            if (!selectedIds.contains(info.id)) selectedIds.add(info.id)
+                        },
+                        onDeleteRequest = { pendingDeleteId = info.id },
                     )
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            if (savedInfoList.isEmpty()) {
-                EmptySavedInfoState(palette = palette)
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 4000.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    userScrollEnabled = false,
-                ) {
-                    items(savedInfoList, key = { it.id }) { info ->
-                        SavedInfoCard(
-                            palette = palette,
-                            info = info,
-                            isSelectionMode = isSelectionMode,
-                            isSelected = selectedIds.contains(info.id),
-                            onClick = {
-                                if (isSelectionMode) {
-                                    if (selectedIds.contains(info.id)) selectedIds.remove(info.id)
-                                    else selectedIds.add(info.id)
-                                } else {
-                                    onNavigateToDetail(info.id)
-                                }
-                            },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (!isSelectionMode) isSelectionMode = true
-                                if (!selectedIds.contains(info.id)) selectedIds.add(info.id)
-                            },
-                            onDeleteRequest = { pendingDeleteId = info.id },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -368,6 +353,7 @@ private fun UrlInputCard(
     isLoading: Boolean,
     onUrlChange: (String) -> Unit,
     onPaste: () -> Unit,
+    onCancel: () -> Unit,
     onFetch: () -> Unit,
 ) {
     Surface(
@@ -431,22 +417,26 @@ private fun UrlInputCard(
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = onPaste,
+                    // The place of Paste, so that a long fetch can be stopped.
+                    onClick = if (isLoading) onCancel else onPaste,
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
                 ) {
                     Icon(
-                        Icons.Outlined.ContentPaste,
+                        if (isLoading) Icons.Filled.Close else Icons.Outlined.ContentPaste,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = palette.textPrimary,
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        stringResource(R.string.paste),
+                        stringResource(if (isLoading) R.string.cancel else R.string.paste),
                         color = palette.textPrimary,
                         style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Button(
@@ -568,7 +558,7 @@ private fun ResultPreviewCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = title.ifBlank { "Untitled video" },
+                        text = title.ifBlank { stringResource(R.string.untitled_video) },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = palette.textPrimary,
                         maxLines = 2,
@@ -623,14 +613,17 @@ private fun ResultPreviewCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (hasDescription) "Description available" else "No description",
+                    text = stringResource(
+                        if (hasDescription) R.string.description_available
+                        else R.string.no_description_available
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
                 Spacer(Modifier.width(12.dp))
                 if (tagCount > 0) {
                     Text(
-                        text = "· $tagCount tags",
+                        text = "· " + pluralStringResource(R.plurals.tag_count, tagCount, tagCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary,
                     )
@@ -839,7 +832,8 @@ private fun SavedInfoCard(
                         )
                     }
                 }
-                if (info.tags.isNotEmpty()) {
+                val tagCount = info.tags.size
+                if (tagCount > 0) {
                     Spacer(Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
@@ -848,7 +842,7 @@ private fun SavedInfoCard(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = "${info.tags.size} tags",
+                            text = pluralStringResource(R.plurals.tag_count, tagCount, tagCount),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                             color = palette.primary,
                         )

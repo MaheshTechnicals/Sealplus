@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +76,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +86,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.LocalDarkTheme
+import com.junkfood.seal.ui.common.rememberStoragePermissionRequester
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.page.settings.format.AudioQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.format.VideoQuickSettingsDialog
@@ -90,6 +94,8 @@ import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
 import com.junkfood.seal.util.AUDIO_CONVERT
 import com.junkfood.seal.util.AUDIO_FORMAT
 import com.junkfood.seal.util.AUDIO_QUALITY
+import com.junkfood.seal.util.CONVERT_M4A
+import com.junkfood.seal.util.CONVERT_MP3
 import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.EXTRACT_AUDIO
@@ -102,6 +108,7 @@ import com.junkfood.seal.util.MEDIUM
 import com.junkfood.seal.util.NOT_SPECIFIED
 import com.junkfood.seal.util.OPUS
 import com.junkfood.seal.util.PreferenceStrings
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.RES_HIGHEST
@@ -120,7 +127,6 @@ private object BatchColors {
     val Border = Color(0xFF2A2A35)
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFF9E9EAB)
-    val Warning = Color(0xFFF59E0B)
 }
 
 private val GradientBrush = Brush.horizontalGradient(
@@ -134,6 +140,31 @@ private data class QualityChipItem(
     val icon: ImageVector? = null,
 )
 
+/** Room for about 2000 links. The text is kept in the saved state, which has a size limit. */
+private const val MAX_URL_TEXT_LENGTH = 100_000
+
+/** The page is not a lazy list, so a huge import would make it slow. */
+private const val MAX_LISTED_URLS = 100
+
+/** Adds the [urls] that [text] does not contain yet, each on its own line. */
+internal fun appendNewUrls(text: String, urls: List<String>): String {
+    val newUrls = urls.distinct() - findURLsFromString(text).toSet()
+    return (listOf(text.trimEnd()) + newUrls).filter { it.isNotEmpty() }.joinToString("\n")
+}
+
+/** The audio format these settings lead to (see DownloadUtil), or null for the best available one. */
+internal fun getBatchAudioFormat(preferences: DownloadUtil.DownloadPreferences): String? =
+    with(preferences) {
+        when {
+            !useCustomAudioPreset -> null
+            convertAudio && audioConvertFormat == CONVERT_MP3 -> "MP3"
+            convertAudio && audioConvertFormat == CONVERT_M4A -> "M4A"
+            audioFormat == OPUS -> "OPUS"
+            audioFormat == M4A -> "M4A"
+            else -> null
+        }
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchUrlImportPage(
@@ -145,7 +176,9 @@ fun BatchUrlImportPage(
     val haptic = LocalHapticFeedback.current
     val isDarkMode = LocalDarkTheme.current.isDarkTheme()
 
-    var urlText by remember { mutableStateOf("") }
+    val requestStoragePermission = rememberStoragePermissionRequester()
+
+    var urlText by rememberSaveable { mutableStateOf("") }
     var preferences by remember {
         mutableStateOf(DownloadUtil.DownloadPreferences.createFromPreferences())
     }
@@ -183,23 +216,34 @@ fun BatchUrlImportPage(
     val chipUnselectedBorder = if (isDarkMode) BatchColors.Border
     else MaterialTheme.colorScheme.outlineVariant
 
-    val counterColor = when {
-        urlText.length >= 190 -> Color(0xFFEF4444)
-        urlText.length >= 160 -> BatchColors.Warning
-        else -> textSecondary.copy(alpha = 0.6f)
-    }
+    // Without the custom preset, the saved audio settings are not used for the download.
+    val isConverting = preferences.useCustomAudioPreset && preferences.convertAudio
+    val audioFormat = if (preferences.useCustomAudioPreset) preferences.audioFormat else NOT_SPECIFIED
+    val audioQuality = if (preferences.useCustomAudioPreset) preferences.audioQuality else NOT_SPECIFIED
 
     fun updatePreferences() {
         preferences = DownloadUtil.DownloadPreferences.createFromPreferences()
     }
 
+    fun updateAudioPreset(format: Int, quality: Int, convert: Boolean) {
+        AUDIO_FORMAT.updateInt(format)
+        AUDIO_QUALITY.updateInt(quality)
+        AUDIO_CONVERT.updateBoolean(convert)
+        USE_CUSTOM_AUDIO_PRESET.updateBoolean(
+            format != NOT_SPECIFIED || quality != NOT_SPECIFIED || convert
+        )
+        updatePreferences()
+    }
+
     Scaffold(
         containerColor = bg,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = toolSideInsets,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BackButton(onNavigateBack)
@@ -211,7 +255,7 @@ fun BatchUrlImportPage(
                             color = textPrimary,
                         )
                         Text(
-                            text = "Download multiple links together",
+                            text = stringResource(R.string.batch_url_import_short_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = textSecondary,
                         )
@@ -225,24 +269,30 @@ fun BatchUrlImportPage(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .windowInsetsPadding(toolSideInsets)
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Button(
                         onClick = {
-                            val urlsToDownload = detectedUrls.toList()
-                            urlsToDownload.forEach { url ->
-                                downloader.enqueue(
-                                    Task(
-                                        url = url,
-                                        preferences = preferences.copy(
-                                            extractAudio = selectedType == DownloadType.Audio,
-                                        ),
-                                    )
-                                )
+                            if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+                                context.makeToast(PreferenceUtil.getNetworkErrorMessage())
+                                return@Button
                             }
-                            context.makeToast(context.getString(R.string.task_added))
-                            onNavigateBack()
+                            requestStoragePermission {
+                                detectedUrls.forEach { url ->
+                                    downloader.enqueue(
+                                        Task(
+                                            url = url,
+                                            preferences = preferences.copy(
+                                                extractAudio = selectedType == DownloadType.Audio,
+                                            ),
+                                        )
+                                    )
+                                }
+                                context.makeToast(context.getString(R.string.task_added))
+                                onNavigateBack()
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         enabled = detectedUrls.isNotEmpty(),
@@ -322,7 +372,7 @@ fun BatchUrlImportPage(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Video Links",
+                            text = stringResource(R.string.video_links),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = textPrimary,
                         )
@@ -330,11 +380,11 @@ fun BatchUrlImportPage(
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = urlText,
-                        onValueChange = { if (it.length <= 200) urlText = it },
+                        onValueChange = { urlText = it.take(MAX_URL_TEXT_LENGTH) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
                         placeholder = {
                             Text(
-                                "Paste one or more URLs here...",
+                                stringResource(R.string.batch_url_hint),
                                 color = textSecondary.copy(alpha = 0.5f),
                             )
                         },
@@ -353,19 +403,14 @@ fun BatchUrlImportPage(
                             unfocusedContainerColor = bg,
                         ),
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Text(
-                            text = "${urlText.length}/200",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = counterColor,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = {
-                            clipboardManager.getText()?.let {
-                                urlText = findURLsFromString(it.toString()).joinToString("\n")
+                            val urls = findURLsFromString(clipboardManager.getText()?.toString().orEmpty())
+                            if (urls.isEmpty()) {
+                                context.makeToast(R.string.paste_fail_msg)
+                            } else {
+                                urlText = appendNewUrls(urlText, urls).take(MAX_URL_TEXT_LENGTH)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 showPasteSuccess = true
                             }
@@ -390,7 +435,10 @@ fun BatchUrlImportPage(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (showPasteSuccess) "URLs Pasted!" else "Paste from Clipboard",
+                                stringResource(
+                                    if (showPasteSuccess) R.string.urls_pasted
+                                    else R.string.paste_from_clipboard
+                                ),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                                 color = Color.White,
                             )
@@ -407,8 +455,8 @@ fun BatchUrlImportPage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    DownloadType.Video to (Icons.Outlined.PlayCircle to "Download video"),
-                    DownloadType.Audio to (Icons.Outlined.MusicNote to "Extract audio"),
+                    DownloadType.Video to (Icons.Outlined.PlayCircle to R.string.download_video),
+                    DownloadType.Audio to (Icons.Outlined.MusicNote to R.string.extract_audio),
                 ).forEach { (type, pair) ->
                     val (icon, desc) = pair
                     val isSelected = selectedType == type
@@ -463,7 +511,7 @@ fun BatchUrlImportPage(
                                     color = selectedTextColor,
                                 )
                                 Text(
-                                    text = desc,
+                                    text = stringResource(desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = textSecondary.copy(alpha = 0.7f),
                                 )
@@ -512,7 +560,11 @@ fun BatchUrlImportPage(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "${detectedUrls.size} link${if (detectedUrls.size != 1) "s" else ""}",
+                                    text = pluralStringResource(
+                                        R.plurals.link_count,
+                                        detectedUrls.size,
+                                        detectedUrls.size,
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                     color = textPrimary,
                                 )
@@ -520,7 +572,10 @@ fun BatchUrlImportPage(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (detectedUrls.size > 1) {
                                     Text(
-                                        text = if (showLinksExpanded) "Collapse" else "View all",
+                                        text = stringResource(
+                                            if (showLinksExpanded) R.string.collapse
+                                            else R.string.view_all
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = primary,
                                     )
@@ -556,7 +611,7 @@ fun BatchUrlImportPage(
                             Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
                                 HorizontalDivider(color = border.copy(alpha = 0.3f))
                                 Spacer(Modifier.height(4.dp))
-                                detectedUrls.forEachIndexed { index, url ->
+                                detectedUrls.take(MAX_LISTED_URLS).forEachIndexed { index, url ->
                                     Text(
                                         text = "${index + 1}. $url",
                                         style = MaterialTheme.typography.bodySmall,
@@ -567,6 +622,13 @@ fun BatchUrlImportPage(
                                     if (index < detectedUrls.lastIndex) {
                                         Spacer(Modifier.height(2.dp))
                                     }
+                                }
+                                if (detectedUrls.size > MAX_LISTED_URLS) {
+                                    Text(
+                                        text = "…",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = textSecondary,
+                                    )
                                 }
                             }
                         }
@@ -595,8 +657,10 @@ fun BatchUrlImportPage(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (selectedType == DownloadType.Video) "Video Settings"
-                            else "Audio Settings",
+                            text = stringResource(
+                                if (selectedType == DownloadType.Video) R.string.video_settings
+                                else R.string.audio_settings
+                            ),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = textPrimary,
                         )
@@ -630,7 +694,7 @@ fun BatchUrlImportPage(
 
                     if (selectedType == DownloadType.Video) {
                         Text(
-                            text = "Resolution",
+                            text = stringResource(R.string.resolution),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                             color = textSecondary,
                         )
@@ -640,7 +704,7 @@ fun BatchUrlImportPage(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             val chips = listOf(
-                                QualityChipItem(RES_HIGHEST, "Best", icon = Icons.Outlined.LocalFireDepartment),
+                                QualityChipItem(RES_HIGHEST, stringResource(R.string.quality_best), icon = Icons.Outlined.LocalFireDepartment),
                                 QualityChipItem(1, "2160p"),
                                 QualityChipItem(2, "1440p"),
                                 QualityChipItem(3, "1080p"),
@@ -649,7 +713,10 @@ fun BatchUrlImportPage(
                             )
                             chips.forEach { chip ->
                                 val sel = preferences.videoResolution == chip.value
-                                Box(modifier = Modifier.width(48.dp)) {
+                                Box(
+                                    modifier = Modifier.widthIn(min = 48.dp),
+                                    propagateMinConstraints = true,
+                                ) {
                                     CompactChip(
                                         selected = sel,
                                         title = chip.label,
@@ -670,7 +737,7 @@ fun BatchUrlImportPage(
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Format",
+                            text = stringResource(R.string.format),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                             color = textSecondary,
                         )
@@ -687,7 +754,7 @@ fun BatchUrlImportPage(
                                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                                 colors = segmentedColors(textPrimary, textSecondary, chipSelectedBg, chipUnselectedBorder),
                             ) {
-                                Text("Quality", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium))
+                                Text(stringResource(R.string.quality), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium))
                             }
                             SegmentedButton(
                                 selected = preferences.videoFormat == FORMAT_COMPATIBILITY,
@@ -698,12 +765,12 @@ fun BatchUrlImportPage(
                                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                                 colors = segmentedColors(textPrimary, textSecondary, chipSelectedBg, chipUnselectedBorder),
                             ) {
-                                Text("Legacy", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium))
+                                Text(stringResource(R.string.legacy), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium))
                             }
                         }
                     } else {
                         Text(
-                            text = "Quality",
+                            text = stringResource(R.string.quality),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                             color = textSecondary,
                         )
@@ -713,14 +780,17 @@ fun BatchUrlImportPage(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             val chips = listOf(
-                                QualityChipItem(NOT_SPECIFIED, "Best", icon = Icons.Outlined.LocalFireDepartment),
+                                QualityChipItem(NOT_SPECIFIED, stringResource(R.string.quality_best), icon = Icons.Outlined.LocalFireDepartment),
                                 QualityChipItem(HIGH, "192K"),
                                 QualityChipItem(MEDIUM, "128K"),
                                 QualityChipItem(LOW, "64K"),
                             )
                             chips.forEach { chip ->
-                                val sel = preferences.audioQuality == chip.value
-                                Box(modifier = Modifier.width(56.dp)) {
+                                val sel = audioQuality == chip.value
+                                Box(
+                                    modifier = Modifier.widthIn(min = 56.dp),
+                                    propagateMinConstraints = true,
+                                ) {
                                     CompactChip(
                                         selected = sel,
                                         title = chip.label,
@@ -731,18 +801,14 @@ fun BatchUrlImportPage(
                                         primary = primary,
                                         textPrimary = textPrimary,
                                         textSecondary = textSecondary,
-                                        onClick = {
-                                            AUDIO_QUALITY.updateInt(chip.value)
-                                            USE_CUSTOM_AUDIO_PRESET.updateBoolean(chip.value != NOT_SPECIFIED)
-                                            updatePreferences()
-                                        },
+                                        onClick = { updateAudioPreset(audioFormat, chip.value, isConverting) },
                                     )
                                 }
                             }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Format",
+                            text = stringResource(R.string.format),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                             color = textSecondary,
                         )
@@ -751,24 +817,16 @@ fun BatchUrlImportPage(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             SegmentedButton(
-                                selected = preferences.audioFormat == OPUS,
-                                onClick = {
-                                    AUDIO_FORMAT.updateInt(OPUS)
-                                    USE_CUSTOM_AUDIO_PRESET.updateBoolean(true)
-                                    updatePreferences()
-                                },
+                                selected = !isConverting && audioFormat == OPUS,
+                                onClick = { updateAudioPreset(OPUS, audioQuality, convert = false) },
                                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                                 colors = segmentedColors(textPrimary, textSecondary, chipSelectedBg, chipUnselectedBorder),
                             ) {
                                 Text("OPUS", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium))
                             }
                             SegmentedButton(
-                                selected = preferences.audioFormat == M4A,
-                                onClick = {
-                                    AUDIO_FORMAT.updateInt(M4A)
-                                    USE_CUSTOM_AUDIO_PRESET.updateBoolean(true)
-                                    updatePreferences()
-                                },
+                                selected = !isConverting && audioFormat == M4A,
+                                onClick = { updateAudioPreset(M4A, audioQuality, convert = false) },
                                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                                 colors = segmentedColors(textPrimary, textSecondary, chipSelectedBg, chipUnselectedBorder),
                             ) {
@@ -809,21 +867,26 @@ fun BatchUrlImportPage(
                     }
                     Spacer(Modifier.width(8.dp))
                     Column {
+                        val summary = if (selectedType == DownloadType.Video) {
+                            listOf(
+                                PreferenceStrings.getVideoResolutionDesc(preferences.videoResolution),
+                                if (preferences.mergeToMkv) "MKV" else "MP4",
+                                "${stringResource(R.string.video)} + ${stringResource(R.string.audio)}",
+                            )
+                        } else {
+                            listOfNotNull(
+                                getBatchAudioFormat(preferences),
+                                PreferenceStrings.getAudioQualityDesc(audioQuality),
+                                stringResource(R.string.audio),
+                            )
+                        }
                         Text(
-                            text = if (selectedType == DownloadType.Video) {
-                                "${PreferenceStrings.getVideoResolutionDesc(preferences.videoResolution)} · ${
-                                    if (preferences.videoFormat == FORMAT_QUALITY) "MP4" else "WebM"
-                                } · Video + Audio"
-                            } else {
-                                "${if (preferences.audioFormat == OPUS) "OPUS" else "M4A"} · ${
-                                    PreferenceStrings.getAudioQualityDesc(preferences.audioQuality)
-                                } · Audio"
-                            },
+                            text = summary.joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall,
                             color = textPrimary,
                         )
                         Text(
-                            text = "Current selection",
+                            text = stringResource(R.string.current_selection),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                             color = textSecondary.copy(alpha = 0.6f),
                         )

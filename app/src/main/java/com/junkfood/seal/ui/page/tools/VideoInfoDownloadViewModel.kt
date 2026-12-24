@@ -7,14 +7,20 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.SavedVideoInfo
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.VideoInfo
+import com.yausername.youtubedl_android.YoutubeDL
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Matches YouTube video links only (watch/shorts/embed/live/v paths on youtube.com,
@@ -30,6 +36,21 @@ private val YOUTUBE_VIDEO_URL_REGEX = Regex(
 fun isYoutubeVideoUrl(url: String): Boolean = YOUTUBE_VIDEO_URL_REGEX.containsMatchIn(url.trim())
 
 /**
+ * Cancels a tool's fetch [job] and stops its yt-dlp process [taskKey]. It repeats until the job has
+ * ended, because the process may not have been started yet.
+ */
+internal fun stopToolFetch(job: Job?, taskKey: String) {
+    if (job == null || job.isCompleted) return
+    job.cancel()
+    App.applicationScope.launch(Dispatchers.IO) {
+        while (!job.isCompleted) {
+            runCatching { YoutubeDL.getInstance().destroyProcessById(taskKey) }
+            delay(200L)
+        }
+    }
+}
+
+/**
  * Backs the "Video Info Download" tool page: fetches yt-dlp metadata for a URL, lets the
  * user preview it, and saves it as a card the user can revisit later on the same page.
  */
@@ -41,6 +62,9 @@ class VideoInfoDownloadViewModel : ViewModel() {
     val savedInfoListFlow =
         DatabaseUtil.getSavedVideoInfoFlow()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private var fetchJob: Job? = null
+    private var fetchTaskKey = ""
 
     data class ViewState(
         val url: String = "",
@@ -57,7 +81,7 @@ class VideoInfoDownloadViewModel : ViewModel() {
     fun fetchInfo() {
         val url = viewStateFlow.value.url.trim()
         if (url.isBlank()) {
-            mutableViewStateFlow.update { it.copy(errorMessage = "Please enter a video URL") }
+            mutableViewStateFlow.update { it.copy(errorMessage = App.context.getString(R.string.url_empty)) }
             return
         }
         if (!isYoutubeVideoUrl(url)) {
@@ -69,27 +93,50 @@ class VideoInfoDownloadViewModel : ViewModel() {
             }
             return
         }
+        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+            mutableViewStateFlow.update {
+                it.copy(errorMessage = App.context.getString(PreferenceUtil.getNetworkErrorMessage()))
+            }
+            return
+        }
         mutableViewStateFlow.update {
             it.copy(isLoading = true, errorMessage = null, result = null, isSaved = false)
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            DownloadUtil.fetchVideoInfoFromUrl(url = url)
+        val taskKey = "VideoInfoTool_${UUID.randomUUID()}"
+        fetchTaskKey = taskKey
+        fetchJob = viewModelScope.launch(Dispatchers.IO) {
+            DownloadUtil.fetchVideoInfoFromUrl(url = url, taskKey = taskKey)
                 .onSuccess { info ->
                     // Auto-save immediately on a successful fetch — no extra tap required.
                     DatabaseUtil.insertSavedVideoInfo(info.toSavedVideoInfo())
-                    mutableViewStateFlow.update {
-                        it.copy(isLoading = false, result = info, errorMessage = null, isSaved = true)
+                    // Main: a cancelled fetch must not change the state of the next one.
+                    withContext(Dispatchers.Main) {
+                        mutableViewStateFlow.update {
+                            it.copy(isLoading = false, result = info, errorMessage = null, isSaved = true)
+                        }
                     }
                 }
                 .onFailure { th ->
-                    mutableViewStateFlow.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = th.message ?: "Failed to fetch video info",
-                        )
+                    withContext(Dispatchers.Main) {
+                        mutableViewStateFlow.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = th.message
+                                    ?: App.context.getString(R.string.fetch_info_error_msg),
+                            )
+                        }
                     }
                 }
         }
+    }
+
+    fun cancelFetch() {
+        stopToolFetch(fetchJob, fetchTaskKey)
+        mutableViewStateFlow.update { it.copy(isLoading = false) }
+    }
+
+    override fun onCleared() {
+        stopToolFetch(fetchJob, fetchTaskKey)
     }
 
     fun deleteSavedInfo(id: Int) {
@@ -111,7 +158,7 @@ class VideoInfoDownloadViewModel : ViewModel() {
 
 private fun VideoInfo.toSavedVideoInfo(): SavedVideoInfo =
     SavedVideoInfo(
-        title = title.ifBlank { "Untitled video" },
+        title = title.ifBlank { App.context.getString(R.string.untitled_video) },
         description = description.orEmpty(),
         tagsJson = SavedVideoInfo.encodeTags(tags.orEmpty()),
         videoUrl = webpageUrl ?: originalUrl.orEmpty(),

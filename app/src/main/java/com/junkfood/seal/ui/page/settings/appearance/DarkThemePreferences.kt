@@ -84,6 +84,10 @@ fun DarkThemePreferences(onNavigateBack: () -> Unit) {
                             PreferenceUtil.modifyDarkThemePreference(
                                 isHighContrastModeEnabled = !isHighContrastModeEnabled
                             )
+                            // Gradient Dark has its own background and would hide the change.
+                            if (!isHighContrastModeEnabled) {
+                                PreferenceUtil.switchGradientDarkMode(enabled = false)
+                            }
                         },
                     )
                 }

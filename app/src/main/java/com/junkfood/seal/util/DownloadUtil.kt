@@ -26,9 +26,7 @@ import com.junkfood.seal.ui.page.settings.network.Cookie
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.FileUtil.getConfigFile
 import com.junkfood.seal.util.FileUtil.getCookiesFile
-import com.junkfood.seal.util.FileUtil.getExternalTempDir
 import com.junkfood.seal.util.FileUtil.getFileName
-import com.junkfood.seal.util.FileUtil.getSdcardTempDir
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.FileUtil.moveFilesToSdcard
 import com.junkfood.seal.util.PreferenceUtil.COOKIE_HEADER
@@ -48,10 +46,15 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Locale
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object DownloadUtil {
 
-    private val jsonFormat = Json { ignoreUnknownKeys = true }
+    private val jsonFormat = Json {
+        ignoreUnknownKeys = true
+        // Some sites answer null where a value is expected. The default is used then.
+        coerceInputValues = true
+    }
 
     // -------------------------------------------------------------------------
     // Manual cookie content parsing
@@ -102,7 +105,10 @@ object DownloadUtil {
 
                 // Netscape: has at least one line that contains a tab character
                 // (comment lines start with # and are fine to skip)
-                trimmed.lines().any { it.isNotBlank() && !it.startsWith('#') && '\t' in it } ->
+                trimmed.lines().any { line ->
+                    val cookieLine = line.removePrefix(HTTP_ONLY_PREFIX)
+                    !cookieLine.startsWith('#') && '\t' in cookieLine
+                } ->
                     parseNetscapeCookies(trimmed)
 
                 // Fallback: treat as Cookie header value  "name=val; name=val"
@@ -119,11 +125,7 @@ object DownloadUtil {
         val normalised = if (json.trimStart().startsWith('{')) "[$json]" else json
         val items = jsonFormat.decodeFromString<List<CookieJson>>(normalised)
         val now = System.currentTimeMillis() / 1000L
-        val fallbackDomain = profileUrl.let {
-            val url = if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it"
-            val host = Uri.parse(url).host?.removePrefix("www.")
-            if (host.isNullOrBlank()) "" else ".$host"
-        }
+        val fallbackDomain = cookieDomain(profileUrl)
         return items.mapNotNull { c ->
             if (c.name.isEmpty()) return@mapNotNull null
             // Pick whichever expiry field is populated; 0 means session cookie
@@ -157,7 +159,9 @@ object DownloadUtil {
         val now = System.currentTimeMillis() / 1000L
         val cookies = mutableListOf<Cookie>()
         text.lines().forEach { line ->
-            val trimmed = line.trim()
+            // Login cookies are often HttpOnly. They look like comments: "#HttpOnly_.example.com".
+            val isHttpOnly = line.trimStart().startsWith(HTTP_ONLY_PREFIX)
+            val trimmed = line.trim().removePrefix(HTTP_ONLY_PREFIX)
             if (trimmed.isEmpty() || trimmed.startsWith('#')) return@forEach
             val parts = trimmed.split('\t')
             if (parts.size < 7) return@forEach
@@ -200,17 +204,25 @@ object DownloadUtil {
                     path              = path,
                     secure            = secure,
                     expiry            = expiry,
-                    isHttpOnly        = false,
+                    isHttpOnly        = isHttpOnly,
                 )
             )
         }
         return cookies
     }
 
+    /**
+     * Domain to store a site's cookies for: ".youtube.com" for "https://m.youtube.com/...". Sites
+     * share their login between subdomains, and yt-dlp uses another one than the mobile page.
+     */
+    internal fun cookieDomain(url: String): String {
+        val fullUrl = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+        val httpUrl = fullUrl.toHttpUrlOrNull() ?: return ""
+        return "." + (httpUrl.topPrivateDomain() ?: httpUrl.host.removePrefix("www."))
+    }
+
     private fun parseHeaderCookies(profileUrl: String, header: String): List<Cookie> {
-        val rawUrl = if (profileUrl.startsWith("http")) profileUrl else "https://$profileUrl"
-        val host   = Uri.parse(rawUrl).host ?: ""
-        val domain = "." + if (host.startsWith("www.")) host.removePrefix("www.") else host
+        val domain = cookieDomain(profileUrl)
         val cookies = mutableListOf<Cookie>()
         // Strip a leading "Cookie: " HTTP header prefix if the user copied the whole line
         val cookiePart = header.removePrefix("Cookie:").removePrefix("cookie:").trim()
@@ -238,6 +250,22 @@ object DownloadUtil {
 
     private const val TAG = "DownloadUtil"
 
+    private const val HTTP_ONLY_PREFIX = "#HttpOnly_"
+
+    /** Runs yt-dlp. Waits first until its files are unpacked, a few seconds after an install. */
+    private fun execute(
+        request: YoutubeDLRequest,
+        processId: String? = null,
+        callback: ((Float, Long, String) -> Unit)? = null,
+    ): YoutubeDLResponse {
+        runBlocking { App.librariesReady.await() }
+        try {
+            return YoutubeDL.getInstance().execute(request, processId, callback)
+        } finally {
+            request.getOption("--cookies")?.let { File(it).delete() }
+        }
+    }
+
     const val BASENAME = "%(title).200B"
 
     const val EXTENSION = ".%(ext)s"
@@ -257,17 +285,17 @@ object DownloadUtil {
 
     private const val OUTPUT_TEMPLATE_SPLIT = "$BASENAME/$OUTPUT_TEMPLATE_DEFAULT"
 
-    private const val PLAYLIST_TITLE_SUBDIRECTORY_PREFIX = "%(playlist)s/"
-
-    private const val CROP_ARTWORK_COMMAND =
-        """--ppa "ffmpeg: -c:v mjpeg -vf crop=\"'if(gt(ih,iw),iw,ih)':'if(gt(iw,ih),ih,iw)'\"""""
+    /** Crops the thumbnail to a centred square. Only the thumbnail step gets it, not the audio. */
+    private const val CROP_ARTWORK_PPA =
+        """ThumbnailsConvertor+ffmpeg_o:-vf "crop='min(iw,ih)':'min(iw,ih)'""""
 
     @CheckResult
     fun getPlaylistOrVideoInfo(
         playlistURL: String,
         downloadPreferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
+        taskKey: String? = null,
     ): Result<YoutubeDLInfo> =
-        YoutubeDL.runCatching {
+        runCatching {
             App.applicationScope.launch(Dispatchers.Main) {
                 context.makeToast(R.string.fetching_playlist_info)
             }
@@ -302,7 +330,7 @@ object DownloadUtil {
                     }
                 }
             }
-            execute(request, playlistURL).out.run {
+            execute(request, taskKey).out.run {
                 val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
                 if (playlistInfo.type != "playlist") {
                     jsonFormat.decodeFromString<VideoInfo>(this)
@@ -316,8 +344,7 @@ object DownloadUtil {
         taskKey: String? = null,
     ): Result<VideoInfo> =
         request.runCatching {
-            val response: YoutubeDLResponse =
-                YoutubeDL.getInstance().execute(request, taskKey, null)
+            val response: YoutubeDLResponse = execute(request, taskKey)
             jsonFormat.decodeFromString(response.out)
         }
 
@@ -356,6 +383,10 @@ object DownloadUtil {
                     /*            if (debug) {
                         addOption("-v")
                     }*/
+                    // Some sites (Vimeo, Bilibili, TikTok...) list subtitles only when asked for them.
+                    if (downloadSubtitle) {
+                        addOption("--write-subs")
+                    }
                     if (autoSubtitle) {
                         addOption("--write-auto-subs")
                     }
@@ -372,6 +403,9 @@ object DownloadUtil {
                     } else {
                         addOption("--dump-single-json")
                         addOption("--no-playlist")
+                        // A pure playlist link is still a playlist. Only list it, do not read every
+                        // video in it.
+                        addOption("--flat-playlist")
                     }
                     // See getPlaylistOrVideoInfo: 1 retry + 5s timeout caused spurious
                     // "fetch info" failures on slow sites. Use more tolerant values.
@@ -397,6 +431,7 @@ object DownloadUtil {
         url: String,
         maxComments: Int = 500,
         sortByTop: Boolean = true,
+        taskKey: String? = null,
     ): Result<VideoInfo> {
         val request = YoutubeDLRequest(url).apply {
             addOption("--skip-download")
@@ -414,12 +449,14 @@ object DownloadUtil {
                 runCatching { enableCookies(userAgentString) }
                     .onFailure { cookieErr -> return Result.failure(cookieErr) }
             }
+            if (FORCE_IPV4.getBoolean()) addOption("-4")
+            if (NO_CHECK_CERTIFICATE.getBoolean()) addOption("--no-check-certificate")
             // Comment pagination alone can take a while on heavily-commented videos —
             // more generous timeouts than the info-only fetch above so it isn't cut short.
             addOption("-R", "3")
             addOption("--socket-timeout", "20")
         }
-        return getVideoInfo(request)
+        return getVideoInfo(request, taskKey)
     }
 
     @Serializable
@@ -604,7 +641,10 @@ object DownloadUtil {
         // proceeding without cookies (which would cause a confusing yt-dlp "Sign in to
         // confirm you're not a bot" error with no hint about what the user should do).
         refreshCookiesFile()
-        return this.addOption("--cookies", context.getCookiesFile().absolutePath).apply {
+        // yt-dlp writes this file again when it ends, so parallel downloads must not share one.
+        val copy = File.createTempFile("cookies-", ".txt", context.cacheDir)
+        context.getCookiesFile().copyTo(copy, overwrite = true)
+        return this.addOption("--cookies", copy.absolutePath).apply {
             if (userAgentString.isNotEmpty()) {
                 addOption("--add-header", "User-Agent:$userAgentString")
             }
@@ -732,26 +772,11 @@ object DownloadUtil {
                 profile.url.startsWith("http://")  -> profile.url.replaceFirst("http://", "https://")
                 else                               -> "https://${profile.url}"
             }
-            val host = Uri.parse(rawUrl).host ?: continue
+            val baseDomain = cookieDomain(rawUrl).ifEmpty { continue }
 
-            // Query both the plain and www-prefixed variants because some sites set their
-            // session cookies on "facebook.com" while others use "www.facebook.com".
-            val urlVariants = buildList {
-                add(rawUrl)
-                if (host.startsWith("www.")) {
-                    add(rawUrl.replaceFirst("://www.", "://"))
-                } else {
-                    add(rawUrl.replaceFirst("://", "://www."))
-                }
-            }
-
-            // Use the registered (base) domain rather than the exact queried hostname.
-            // Example: querying "https://www.facebook.com" gives host "www.facebook.com".
-            // Facebook sets cookies on ".facebook.com", so writing ".www.facebook.com" in
-            // the Netscape file means yt-dlp would NOT send those cookies to subdomains like
-            // graph.facebook.com, video.facebook.com, etc., breaking authenticated downloads.
-            // Stripping the leading "www." gives ".facebook.com" which covers all subdomains.
-            val baseDomain = "." + if (host.startsWith("www.")) host.removePrefix("www.") else host
+            // Some sites set their session cookies on "facebook.com", others on "www.facebook.com".
+            val urlVariants =
+                linkedSetOf(rawUrl, "https://www$baseDomain", "https://${baseDomain.drop(1)}")
 
             for (url in urlVariants) {
                 // getCookie returns "name1=val1; name2=val2; ..." or null if nothing is set.
@@ -827,11 +852,20 @@ object DownloadUtil {
         // --file-allocation=none   = no preallocation (faster on Android / SAF temp dirs)
         // --max-tries / --retry-wait = resilience against transient network errors
         // --console-log-level=warn = keep logs clean without breaking progress parsing
-        val connections = ARIA2C_CONNECTIONS.getInt()
-        return this.addOption("--downloader", "http,https,ftp,ftps:libaria2c.so")
+        // aria2 refuses more than 16 connections.
+        val connections = ARIA2C_CONNECTIONS.getInt().coerceIn(1, 16)
+        // yt-dlp only knows the names "http" and "ftp", which include https and ftps. With any other
+        // name it takes the whole text as a program, does not find it and silently ignores it.
+        val certificates =
+            context.noBackupFilesDir.resolve(
+                "youtubedl-android/packages/python/usr/etc/tls/cert.pem"
+            )
+        return this.addOption("--downloader", "http,ftp:libaria2c.so")
             .addOption(
                 "--external-downloader-args",
                 "aria2c:-x $connections -s $connections -k 1M " +
+                    // youtubedl-android adds these two itself only when all protocols use aria2c.
+                    "--summary-interval=1 --ca-certificate=${certificates.absolutePath} " +
                     "--file-allocation=none --max-tries=5 --retry-wait=2 --console-log-level=warn",
             )
     }
@@ -864,7 +898,8 @@ object DownloadUtil {
             .addOption("--retry-sleep", "fragment:exp=1:60")
 
     private fun YoutubeDLRequest.addOptionsForVideoDownloads(
-        downloadPreferences: DownloadPreferences
+        downloadPreferences: DownloadPreferences,
+        videoInfo: VideoInfo,
     ): YoutubeDLRequest =
         this.apply {
             downloadPreferences.run {
@@ -892,13 +927,11 @@ object DownloadUtil {
                     subtitleLanguage
                         .takeIf { it.isNotEmpty() }
                         ?.let { addOption("--sub-langs", it) }
+                    // Without this, turning on automatic captions would leave out the real ones.
+                    addOption("--write-subs")
                     if (embedSubtitle) {
                         addOption("--embed-subs")
-                        if (keepSubtitle) {
-                            addOption("--write-subs")
-                        }
-                    } else {
-                        addOption("--write-subs")
+                        if (!keepSubtitle) addOption("--compat-options", "no-keep-subs")
                     }
                     when (convertSubtitle) {
                         CONVERT_ASS -> addOption("--convert-subs", "ass")
@@ -912,7 +945,7 @@ object DownloadUtil {
                     addOption("--remux-video", "mkv")
                     addOption("--merge-output-format", "mkv")
                 } else {
-                    addOption("--remux-video", "mp4")
+                    if (videoInfo.fitsInMp4()) addOption("--remux-video", REMUX_TO_MP4)
                     addOption("--merge-output-format", "mp4")
                 }
                 if (embedThumbnail) {
@@ -920,6 +953,16 @@ object DownloadUtil {
                 }
                 if (videoClips.isEmpty()) addOption("--embed-chapters")
             }
+        }
+
+    /** Sound files stay as they are. A SoundCloud track is no video, even with type "Video". */
+    private const val REMUX_TO_MP4 =
+        "mp3>mp3/m4a>m4a/aac>aac/opus>opus/ogg>ogg/wav>wav/flac>flac/mp4"
+
+    /** ffmpeg cannot write these older web codecs to MP4, which would fail a finished download. */
+    internal fun VideoInfo.fitsInMp4(): Boolean =
+        (listOf(vcodec) + requestedFormats.orEmpty().map { it.vcodec }).none {
+            it != null && (it.startsWith("vp8") || it.startsWith("theora"))
         }
 
     @CheckResult
@@ -937,6 +980,7 @@ object DownloadUtil {
                     HIGH -> "abr~192"
                     MEDIUM -> "abr~128"
                     LOW -> "abr~64"
+                    ULTRA_LOW -> "abr~32"
                     else -> ""
                 }
             return@run connectWithDelimiter(format, quality, delimiter = ",")
@@ -994,9 +1038,9 @@ object DownloadUtil {
         )
 
     private fun YoutubeDLRequest.addOptionsForAudioDownloads(
-        id: String,
         preferences: DownloadPreferences,
-        playlistUrl: String,
+        playlistTitle: String?,
+        playlistItem: Int,
     ): YoutubeDLRequest =
         this.apply {
             with(preferences) {
@@ -1031,7 +1075,8 @@ object DownloadUtil {
                     }
                 } else {
                     addOption("-f", "ba/b")
-                    if (convertAudio) {
+                    // Conversion belongs to the custom preset. "Best quality" keeps the original.
+                    if (useCustomAudioPreset && convertAudio) {
                         when (audioConvertFormat) {
                             CONVERT_MP3 -> {
                                 addOption("--audio-format", "mp3")
@@ -1048,19 +1093,24 @@ object DownloadUtil {
                 if (embedMetadata) {
                     addOption("--embed-metadata")
                     addOption("--embed-thumbnail")
-                    addOption("--convert-thumbnails", "jpg")
-
                     if (cropArtwork) {
-                        val configFile = context.getConfigFile(id)
-                        FileUtil.writeContentToFile(CROP_ARTWORK_COMMAND, configFile)
-                        addOption("--config", configFile.absolutePath)
+                        // Cropping happens while converting, so a JPG has to be converted as well.
+                        addOption("--convert-thumbnails", "jpg>png/jpg")
+                        addOption("--ppa", CROP_ARTWORK_PPA)
+                    } else {
+                        addOption("--convert-thumbnails", "jpg")
                     }
                 }
                 addOption("--parse-metadata", "%(release_year,upload_date)s:%(meta_date)s")
 
-                if (playlistUrl.isNotEmpty()) {
-                    addOption("--parse-metadata", "%(album,playlist,title)s:%(meta_album)s")
-                    addOption("--parse-metadata", "%(track_number,playlist_index)d:%(meta_track)s")
+                if (playlistItem != 0 && !playlistTitle.isNullOrEmpty()) {
+                    // The item is downloaded by its own link, so yt-dlp does not know the playlist.
+                    // It writes "NA" for a missing album, which is replaced by the playlist title.
+                    addOption("--parse-metadata", "%(album)s:%(meta_album)s")
+                    addCommands(
+                        listOf("--replace-in-metadata", "meta_album", "^NA$", playlistTitle.asReplacement())
+                    )
+                    addOption("--parse-metadata", "%(track_number|$playlistItem)s:%(meta_track)s")
                 } else {
                     addOption("--parse-metadata", "%(album,title)s:%(meta_album)s")
                 }
@@ -1069,9 +1119,7 @@ object DownloadUtil {
 
     @CheckResult
     fun writeDocsTextFile(videoInfo: VideoInfo): Result<String> = runCatching {
-        val title = videoInfo.title.ifBlank { "video" }
-        val safeTitle = title.replace(Regex("""[<>:"/\\|?*]"""), "_")
-            .take(100)
+        val safeTitle = FileUtil.safeFileName(videoInfo.title)
         val docsDir = FileUtil.getDocsDirectory()
         val file = File(docsDir, "$safeTitle - Info.txt")
         val content = buildString {
@@ -1160,10 +1208,7 @@ object DownloadUtil {
                 // Site thumbnail when there is one, otherwise a frame taken from the saved file.
                 thumbnailUrl =
                     thumbnail.toHttpsUrl().takeIf { it.isNotBlank() }
-                        ?: com.junkfood.seal.ui.page.videolist.saveLocalThumbnail(
-                            context.cacheDir,
-                            videoPath,
-                        )
+                        ?: com.junkfood.seal.ui.page.videolist.saveLocalThumbnail(videoPath)
                         ?: "",
                 videoPath = videoPath,
                 videoId = this.id,
@@ -1211,14 +1256,21 @@ object DownloadUtil {
             return Result.failure(Throwable(context.getString(R.string.fetch_info_error_msg)))
 
         with(downloadPreferences) {
+            // A video inside a post with several videos has no link of its own. Its page link is
+            // the whole post, so the item number has to select it.
+            val needsPlaylistUrl =
+                playlistItem != 0 && playlistUrl.isNotEmpty() && videoInfo.originalUrl == null
             val url =
-                playlistUrl.ifEmpty {
+                if (needsPlaylistUrl) playlistUrl
+                else
                     videoInfo.originalUrl
                         ?: videoInfo.webpageUrl
                         ?: return Result.failure(
                             Throwable(context.getString(R.string.fetch_info_error_msg))
                         )
-                }
+            val tempDir = FileUtil.getTaskTempDir(taskId)
+            // yt-dlp writes the final path of each saved file here.
+            val savedPaths = File(context.cacheDir, "saved-${tempDir.name}.txt").apply { delete() }
             val request = YoutubeDLRequest(url)
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
@@ -1253,7 +1305,8 @@ object DownloadUtil {
                     }
                     if (useDownloadArchive) {
                         val archiveFile = context.getArchiveFile()
-                        val archiveTarget = "${videoInfo.extractor} ${videoInfo.id}"
+                        // Written by yt-dlp as "youtube dQw4w9WgXcQ".
+                        val archiveTarget = "${videoInfo.extractorKey.lowercase()} ${videoInfo.id}"
                         val alreadyDownloaded = archiveFile.exists() &&
                             archiveFile.bufferedReader().useLines { lines ->
                                 lines.any { it.trimEnd() == archiveTarget }
@@ -1273,15 +1326,17 @@ object DownloadUtil {
                         addOption("-r", "${maxDownloadRate}K")
                     }
 
-                    if (playlistItem != 0 && downloadPlaylist) {
+                    if (needsPlaylistUrl) {
                         addOption("--playlist-items", playlistItem)
-                        if (subdirectoryPlaylistTitle && !videoInfo.playlist.isNullOrEmpty()) {
-                            outputBuilder.append(PLAYLIST_TITLE_SUBDIRECTORY_PREFIX)
-                        }
-                        //                    addOption("--compat-options",
-                        // "no-youtube-unavailable-videos")
                     } else {
                         addOption("--no-playlist")
+                    }
+                    if (
+                        playlistItem != 0 &&
+                            subdirectoryPlaylistTitle &&
+                            !videoInfo.playlist.isNullOrEmpty()
+                    ) {
+                        outputBuilder.append(FileUtil.safeFileName(videoInfo.playlist)).append('/')
                     }
 
                     // aria2c is scoped to contiguous protocols (see enableAria2c), so
@@ -1301,17 +1356,18 @@ object DownloadUtil {
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
                         else pathBuilder.append(audioDownloadDir)
                         addOptionsForAudioDownloads(
-                            id = videoInfo.id,
                             preferences = downloadPreferences,
-                            playlistUrl = playlistUrl,
+                            playlistTitle = videoInfo.playlist,
+                            playlistItem = playlistItem,
                         )
                     } else {
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
                         else pathBuilder.append(videoDownloadDir)
-                        addOptionsForVideoDownloads(downloadPreferences)
+                        addOptionsForVideoDownloads(downloadPreferences, videoInfo)
                     }
                     if (sponsorBlock) {
-                        addOption("--sponsorblock-remove", sponsorBlockCategory)
+                        // An empty value is dropped, and yt-dlp would take the next option instead.
+                        addOption("--sponsorblock-remove", sponsorBlockCategory.ifBlank { "default" })
                     }
 
                     if (createThumbnail) {
@@ -1323,7 +1379,7 @@ object DownloadUtil {
                     }
 
                     if (sdcard) {
-                        addOption("-P", getSdcardTempDir(videoInfo.id).absolutePath)
+                        addOption("-P", tempDir.absolutePath)
                     } else {
                         addOption("-P", pathBuilder.toString())
                     }
@@ -1335,10 +1391,15 @@ object DownloadUtil {
                         )
                     }
                     if (newTitle.isNotEmpty()) {
-                        addCommands(listOf("--replace-in-metadata", "title", ".+", newTitle))
+                        addCommands(
+                            listOf("--replace-in-metadata", "title", ".+", newTitle.asReplacement())
+                        )
                     }
-                    if (Build.VERSION.SDK_INT > 23 && !sdcard) {
-                        addOption("-P", "temp:" + getExternalTempDir(videoInfo.id))
+                    if (!sdcard) {
+                        addOption("-P", "temp:" + tempDir.absolutePath)
+                        addCommands(
+                            listOf("--print-to-file", "after_move:filepath", savedPaths.absolutePath)
+                        )
                     }
 
                     if (splitByChapter) {
@@ -1361,30 +1422,59 @@ object DownloadUtil {
                 }
                 .runCatching {
                     val dlStartTime = System.currentTimeMillis()
-                    YoutubeDL.getInstance()
-                        .execute(request = this, processId = taskId, callback = progressCallback)
+                    execute(request = this, processId = taskId, callback = progressCallback)
                         .also { downloadTiming[0] = dlStartTime; downloadTiming[1] = System.currentTimeMillis() }
                 }
                 .onFailure { th ->
-                    return if (
+                    val message = th.message.orEmpty()
+                    if (
                         sponsorBlock &&
-                            th.message?.contains("Unable to communicate with SponsorBlock API") ==
-                                true
+                            message.contains("Unable to communicate with SponsorBlock API")
                     ) {
-                        th.printStackTrace()
-                        onFinishDownloading(
-                            preferences = this,
+                        // The error comes before the file is put together. What is downloaded so
+                        // far stays in the temp folder, so this only finishes the work.
+                        return downloadVideo(
                             videoInfo = videoInfo,
-                            downloadPath = pathBuilder.toString(),
-                            sdcardUri = sdcardUri,
-                            downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
-                            averageSpeedBytesPerSec = computeAvgSpeed(videoInfo, downloadTiming),
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = copy(sponsorBlock = false),
+                            progressCallback = progressCallback,
                         )
-                    } else Result.failure(th)
+                    }
+                    val newTemplate = outputTemplate.withCopyNumber()
+                    if (isUnreadableOldFile(message) && newTemplate != outputTemplate) {
+                        return downloadVideo(
+                            videoInfo = videoInfo,
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = copy(outputTemplate = newTemplate),
+                            progressCallback = progressCallback,
+                        )
+                    }
+                    // With several clips, yt-dlp stopped before it downloaded the other ones.
+                    val rescuedFiles =
+                        if (sdcard || videoClips.size > 1) emptyList()
+                        else rescueBlockedFiles(message, tempDir)
+                    if (rescuedFiles.isEmpty()) return Result.failure(th)
+                    th.printStackTrace()
+                    return onFinishDownloading(
+                        preferences = this,
+                        videoInfo = videoInfo,
+                        taskId = taskId,
+                        savedFiles = rescuedFiles,
+                        downloadPath = pathBuilder.toString(),
+                        sdcardUri = sdcardUri,
+                        downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
+                        averageSpeedBytesPerSec = computeAvgSpeed(videoInfo, downloadTiming),
+                    )
                 }
             return onFinishDownloading(
                 preferences = this,
                 videoInfo = videoInfo,
+                taskId = taskId,
+                savedFiles = readSavedFiles(savedPaths),
                 downloadPath = pathBuilder.toString(),
                 sdcardUri = sdcardUri,
                 downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
@@ -1393,9 +1483,72 @@ object DownloadUtil {
         }
     }
 
+    private fun readSavedFiles(list: File): List<File> =
+        runCatching { list.readLines() }
+            .getOrDefault(emptyList())
+            .also { list.delete() }
+            .map(::File)
+            .filter { it.isFile }
+            .distinct()
+
+    /**
+     * True when yt-dlp took an old file with the same name for the finished download, but may not
+     * read it. That happens to files of another app, or of this app before it was installed again.
+     */
+    internal fun isUnreadableOldFile(message: String): Boolean =
+        message.contains("Postprocessing") && message.contains("Permission denied")
+
+    /** "Title.%(ext)s" -> "Title (2).%(ext)s". Unchanged if it has a number or no extension. */
+    internal fun String.withCopyNumber(): String =
+        if (endsWith(EXTENSION) && !endsWith(COPY_NUMBER + EXTENSION)) {
+            removeSuffix(EXTENSION) + COPY_NUMBER + EXTENSION
+        } else this
+
+    private const val COPY_NUMBER = " (2)"
+
+    private val replacedFileRegex = Regex("Replacing existing file \"(.+)\"")
+
+    /**
+     * Saves a finished download that yt-dlp could not move, and returns its media files. Returns an
+     * empty list, and touches nothing, for any other error.
+     *
+     * yt-dlp deletes an old file with the same name first. Android refuses that when another app,
+     * or this app before it was installed again, created the old file. The new files, together with
+     * their subtitles and thumbnail, then stay in [tempDir]. They are saved under free names.
+     */
+    internal fun rescueBlockedFiles(message: String, tempDir: File): List<File> {
+        val target = replacedFileRegex.findAll(message).lastOrNull()?.let { File(it.groupValues[1]) }
+        if (target == null || !message.contains("[Errno")) return emptyList()
+        val finished = tempDir.walkTopDown().filter { it.isFile }.toList()
+        val mediaFiles = finished.filterNot { it.isThumbnailOrSubtitle() }.toSet()
+        val isIncomplete = finished.any { it.name.contains(".part") || it.name.endsWith(".ytdl") }
+        if (mediaFiles.isEmpty() || isIncomplete) return emptyList()
+        return finished.mapNotNull { file ->
+            val saved =
+                nextFreeFile(target.parentFile!!, file.nameWithoutExtension, file.extension)
+            runCatching {
+                    if (!file.renameTo(saved)) {
+                        file.copyTo(saved)
+                        file.delete()
+                    }
+                }
+                .onFailure { it.printStackTrace() }
+                .map { saved.takeIf { file in mediaFiles } }
+                .getOrNull()
+        }
+    }
+
+    private fun File.isThumbnailOrSubtitle(): Boolean =
+        name.contains(Regex(THUMBNAIL_REGEX)) || name.contains(Regex(SUBTITLE_REGEX))
+
+    /** yt-dlp reads "\" in a replacement text as the start of a regex group. */
+    private fun String.asReplacement(): String = replace("\\", "\\\\")
+
     private fun onFinishDownloading(
         preferences: DownloadPreferences,
         videoInfo: VideoInfo,
+        taskId: String,
+        savedFiles: List<File>,
         downloadPath: String,
         sdcardUri: String,
         downloadTimeMillis: Long = -1L,
@@ -1415,7 +1568,7 @@ object DownloadUtil {
             if (sdcard) {
                 moveFilesToSdcard(
                         sdcardUri = sdcardUri,
-                        tempPath = getSdcardTempDir(videoInfo.id),
+                        tempPath = FileUtil.getTaskTempDir(taskId),
                     )
                     .onSuccess {
                         if (privateMode) {
@@ -1435,15 +1588,23 @@ object DownloadUtil {
                         }
                     }
             } else {
-                FileUtil.scanFileToMediaLibraryPostDownload(
-                        title = fileName,
-                        downloadDir = downloadPath,
-                    )
+                FileUtil.deleteTempFilesForTask(taskId)
+                val mediaFiles =
+                    if (savedFiles.isEmpty()) {
+                        FileUtil.scanFileToMediaLibraryPostDownload(
+                            title = fileName,
+                            downloadDir = downloadPath,
+                        )
+                    } else {
+                        FileUtil.scanSavedFiles(savedFiles, includeFolder = splitByChapter)
+                    }
+                mediaFiles
                     .run {
                         if (privateMode) Result.success(emptyList())
                         else
                             Result.success(
-                                if (splitByChapter) {
+                                // Several files get their own names instead of the same title.
+                                if (splitByChapter || savedFiles.size > 1) {
                                     insertSplitChapterIntoHistory(
                                         videoInfo, this,
                                         downloadTimeMillis = downloadTimeMillis,
@@ -1470,6 +1631,15 @@ object DownloadUtil {
         progressCallback: ((Float, Long, String) -> Unit),
     ): Result<YoutubeDLResponse> {
         val urlList = urlString.split(Regex("[\n ]")).filter { it.isNotBlank() }
+        // One file per task: two commands can run at the same time.
+        val templateFile =
+            runCatching {
+                    FileUtil.writeContentToFile(
+                        template.template,
+                        context.getConfigFile(FileUtil.getTaskTempDir(taskId).name),
+                    )
+                }
+                .getOrElse { return Result.failure(it) }
 
         val request =
             with(preferences) {
@@ -1485,11 +1655,7 @@ object DownloadUtil {
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
-                    addOption(
-                        "--config-locations",
-                        FileUtil.writeContentToFile(template.template, context.getConfigFile())
-                            .absolutePath,
-                    )
+                    addOption("--config-locations", templateFile.absolutePath)
                     if (cookies) {
                         runCatching { enableCookies(userAgentString) }
                             .onFailure { cookieErr -> return Result.failure(cookieErr) }
@@ -1501,9 +1667,9 @@ object DownloadUtil {
             }
 
         return runCatching {
-            YoutubeDL.getInstance()
-                .execute(request = request, processId = taskId, callback = progressCallback)
-        }
+                execute(request = request, processId = taskId, callback = progressCallback)
+            }
+            .also { templateFile.delete() }
     }
 
     suspend fun executeCommandInBackground(
@@ -1534,7 +1700,10 @@ object DownloadUtil {
                     }
                     addOption(
                         "--config-locations",
-                        FileUtil.writeContentToFile(template.template, context.getConfigFile())
+                        FileUtil.writeContentToFile(
+                                template.template,
+                                context.getConfigFile(FileUtil.getTaskTempDir(taskId).name),
+                            )
                             .absolutePath,
                     )
                     if (cookies) {
@@ -1556,7 +1725,7 @@ object DownloadUtil {
             withContext(Dispatchers.Main) { onTaskStarted(template, url) }
             runCatching {
                     val response =
-                        YoutubeDL.getInstance().execute(request = request, processId = taskId) {
+                        execute(request = request, processId = taskId) {
                             progress,
                             _,
                             text ->
@@ -1586,6 +1755,7 @@ object DownloadUtil {
                     }
                 }
             onProcessEnded()
+            context.getConfigFile(FileUtil.getTaskTempDir(taskId).name).delete()
         }
     }
 
