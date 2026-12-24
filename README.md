@@ -172,9 +172,51 @@ English
 ## ⬇️ Download & Installation
 
 
-### 🚀 What's New in v3.1?
+### 🚀 What's New in v3.2?
 
 <details open>
+<summary><b>📱 Click to see latest updates - In-App Browser, 16 KB Devices, More Sites, Safer Downloads (December 25, 2026)</b></summary>
+
+## ✨ Seal Plus v3.2.0 - In-App Browser, 16 KB Devices, More Sites, Safer Downloads
+
+---
+
+### 🌐 In-App Browser
+
+* **Browser with Media Detection** — Open any site inside the app. Videos, audio and HLS/DASH streams are listed with resolution, bitrate, length and size
+* **Smart File Names** — Downloads get the title and thumbnail of the page they were found on
+* **Long-Press Downloads** — Long-press an image or a link to download it
+
+### 🎬 Downloads
+
+* **New Phones Supported** — Downloads work on devices with 16 KB memory pages, where they always failed at the end
+* **More Sites** — Browser impersonation for Dailymotion, TikTok and others on 64-bit ARM phones (#33, thanks @UnnamedPeople-Chin, PR #42)
+* **aria2c Works** — Up to 16 connections per download
+* **Format Sorting & Suggested Format** — Edit format sorting in the download sheet, also for playlists (#47). "Suggested" follows your quality settings
+* **Subtitles, Playlists & Covers** — Automatic captions, playlist order and folders, and square covers work as expected (#38, thanks @UnnamedPeople-Chin, PR #45)
+* **No More Failed Saves** — A download gets a new name when Android protects the old file (#50)
+
+### 🔁 Queue & Background
+
+* **Retry Crash Fixed** — Retrying downloads no longer crashes the app, and the queue survives a restart (#36, thanks @UnnamedPeople-Chin, PR #43)
+* **Quick Download** — Keeps running in the background and accepts a second link (thanks @UnnamedPeople-Chin, PR #46)
+* **Battery Reminder Only Once** — The dialog no longer comes back on every start
+
+### 🏠 Home, App Lock & Settings
+
+* **Clear All** — Empty "Recent downloads" at once (#37, thanks @UnnamedPeople-Chin, PR #44)
+* **Reasons for Errors** — Failed downloads show why they failed
+* **App Lock** — One wrong PIN no longer blocks the keypad, and biometric unlock is off until you turn it on (#48)
+* **Settings That Did Nothing** — Notification sounds, cellular downloads, App Lock switches and more now work
+* **Themed Icon** — The launcher icon follows the system colours (thanks @TreeNinjaPRO, PR #40)
+
+For the full list see the [CHANGELOG](CHANGELOG.md).
+
+</details>
+
+### 🚀 What's New in v3.1?
+
+<details>
 <summary><b>📱 Click to see latest updates - Retry All, Download Fixes, Battery Opt-Out (October 13, 2026)</b></summary>
 
 ## ✨ Seal Plus v3.1.0 - Retry All, Download Reliability, Battery Opt-Out
@@ -485,7 +527,10 @@ For most Android devices, install the **arm64-v8a** version for optimal performa
 ### 🚀 Latest Releases
 
 - **Latest Stable**: [Download from GitHub Releases](https://github.com/MaheshTechnicals/Sealplus/releases/latest)
-  - ✅ **Current Version**: v3.1.0 (October 2026)
+  - ✅ **Current Version**: v3.2.0 (December 2026)
+  - 🌐 **In-App Browser** - Finds the videos, audio and streams on any page
+  - 📱 **16 KB Devices** - Downloads work on the newest Android phones
+  - 🧹 **Clear All** - Empty the recent downloads on Home at once
   - 🔁 **Retry All** - Restart all canceled or failed downloads from the home screen or Downloads page
   - 🔋 **Hide Battery Reminder** - Opt-out of the battery optimization popup
   - 🧰 **Dedicated "More Tools" Hub** - Centralized suite for batch imports, thumbnails, video info, and comments
@@ -511,8 +556,8 @@ For most Android devices, install the **arm64-v8a** version for optimal performa
 |------------|---------------|
 | **Minimum Android** | Android 7.0 (API 24) |
 | **Target Android** | Android 17 (API 37) |
-| **Current Version** | 3.1.0 |
-| **Release Date** | October 13, 2026 |
+| **Current Version** | 3.2.0 |
+| **Release Date** | December 25, 2026 |
 
 ### 🏗️ Architecture Support
 

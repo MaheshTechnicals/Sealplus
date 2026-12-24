@@ -26,7 +26,7 @@ jobs:
         build-scan-terms-of-use-url: "https://gradle.com/help/legal-terms-of-use"
         build-scan-terms-of-use-agree: "yes"
 
-    # --- NAYA STEP: Keystore Decode Karna ---
+    # --- Decode the signing keystore ---
     - name: Decode Keystore
       env:
         ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
@@ -34,7 +34,7 @@ jobs:
         echo "? Decoding Key..."
         echo "$ANDROID_SIGNING_KEY" | tr -d '\n\r ' | base64 --decode > "${{ github.workspace }}/Mahesh.jks"
 
-    # --- UPDATED STEP: Fast Build aur Native Signing Ek Sath ---
+    # --- Build and sign in one step ---
     - name: Build and Sign Release APKs
       env:
         ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -83,34 +83,38 @@ jobs:
         tag_name: v${{ steps.version.outputs.VERSION }}
         name: Seal Plus v${{ steps.version.outputs.VERSION }}
         body: |
-          ## ✨ Seal Plus v3.1.0 - Retry All, Download Reliability, Battery Opt-Out
+          ## ✨ Seal Plus v3.2.0 - In-App Browser, 16 KB Devices, More Sites, Safer Downloads
           
           ---
           
-          ### 🔁 Retry All & Queue Recovery
+          ### 🌐 In-App Browser
           
-          * **Retry All on Home** — Retry All button in the "Recent downloads" header for Canceled or Failed tasks
-          * **Queued Tasks Survive Restarts** — Queued tasks restore as queued after force-stop instead of becoming Failed
+          * **Browser with Media Detection** — Open any site inside the app. Videos, audio and HLS/DASH streams are listed with resolution, bitrate, length and size
+          * **Smart File Names** — Downloads get the title and thumbnail of the page they were found on
+          * **Long-Press Downloads** — Long-press an image or a link to download it
           
-          ### 🎬 Download Fixes
+          ### 🎬 Downloads
           
-          * **Custom Video Formats Fixed** — Custom formats with unreported codecs download the video correctly (thanks @ptgullas, PR #29)
-          * **MP4 Output for Merged Videos** — Video downloads use MP4 unless MKV is selected
-          * **Configure Switch Respected** — With "Configure before download" off, Quick Download, share, and the URL button download immediately (#30)
-          * **Output Template** — Custom templates no longer need `.%(ext)s` (#14)
-          * **Douyin Login** — Opens as a desktop session (#27)
+          * **New Phones Supported** — Downloads work on devices with 16 KB memory pages, where they always failed at the end
+          * **More Sites** — Browser impersonation for Dailymotion, TikTok and others on 64-bit ARM phones (#33, thanks @UnnamedPeople-Chin, PR #42)
+          * **aria2c Works** — Up to 16 connections per download
+          * **Format Sorting & Suggested Format** — Edit format sorting in the download sheet, also for playlists (#47). "Suggested" follows your quality settings
+          * **Subtitles, Playlists & Covers** — Automatic captions, playlist order and folders, and square covers work as expected (#38, thanks @UnnamedPeople-Chin, PR #45)
+          * **No More Failed Saves** — A download gets a new name when Android protects the old file (#50)
           
-          ### 🔋 Battery & Stability
+          ### 🔁 Queue & Background
           
-          * **Hide Battery Reminder** — Opt-out in General settings (#26)
-          * **HarmonyOS Crash Fixed** — Battery settings no longer crash on HarmonyOS 4.x (#20)
-          * **Smoother Progress** — Throttled progress updates fix unresponsive menus on OEM ROMs (#10)
-          * **Crash & Memory Hardening** — Safer download state handling and memory leak fixes
+          * **Retry Crash Fixed** — Retrying downloads no longer crashes the app, and the queue survives a restart (#36, thanks @UnnamedPeople-Chin, PR #43)
+          * **Quick Download** — Keeps running in the background and accepts a second link (thanks @UnnamedPeople-Chin, PR #46)
+          * **Battery Reminder Only Once** — The dialog no longer comes back on every start
           
-          ### 💖 Donations & Sponsors
+          ### 🏠 Home, App Lock & Settings
           
-          * **Trust Wallet Donations** — Crypto Donations page with Trust Wallet deep link and QR code
-          * **Sponsor List** — New community supporters added
+          * **Clear All** — Empty "Recent downloads" at once (#37, thanks @UnnamedPeople-Chin, PR #44)
+          * **Reasons for Errors** — Failed downloads show why they failed
+          * **App Lock** — One wrong PIN no longer blocks the keypad, and biometric unlock is off until you turn it on (#48)
+          * **Settings That Did Nothing** — Notification sounds, cellular downloads, App Lock switches and more now work
+          * **Themed Icon** — The launcher icon follows the system colours (thanks @TreeNinjaPRO, PR #40)
           
           ### 📦 Installation
           
@@ -158,30 +162,24 @@ jobs:
         MESSAGE+="📱 <b>App Name:</b> Seal Plus\n\n"
         MESSAGE+="🏷️ <b>Version:</b> v${{ steps.version.outputs.VERSION }}\n\n"
         MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        MESSAGE+="📋 <b>Changelog (v3.1):</b>\n\n"
-        MESSAGE+="<b>🔁 Retry All &amp; Queue Recovery</b>\n"
-        MESSAGE+="  ➤ Retry All button on Home for canceled/failed tasks\n"
-        MESSAGE+="  ➤ Queued tasks survive force-stop instead of failing\n\n"
-        MESSAGE+="<b>🎬 Download Fixes</b>\n"
-        MESSAGE+="  ➤ Custom video formats download video correctly (thanks @ptgullas)\n"
-        MESSAGE+="  ➤ MP4 output for merged videos\n"
-        MESSAGE+="  ➤ Configure switch respected in Quick Download and share\n"
-        MESSAGE+="  ➤ Custom output templates no longer need .%(ext)s\n"
-        MESSAGE+="  ➤ Douyin login opens as desktop session\n\n"
-        MESSAGE+="<b>🔋 Battery &amp; Stability</b>\n"
-        MESSAGE+="  ➤ Hide battery reminder option in General settings\n"
-        MESSAGE+="  ➤ HarmonyOS 4.x battery settings crash fixed\n"
-        MESSAGE+="  ➤ Smoother progress on OEM ROMs, crash &amp; memory hardening\n\n"
-        MESSAGE+="<b>💖 Donations</b>\n"
-        MESSAGE+="  ➤ Trust Wallet deep link &amp; QR code, new sponsors\n\n"
+        MESSAGE+="📋 <b>Changelog (v3.2):</b>\n\n"
+        MESSAGE+="<b>🌐 In-App Browser</b>\n"
+        MESSAGE+="  ➤ Finds videos, audio and streams on any page\n"
+        MESSAGE+="  ➤ File names and thumbnails come from the page\n\n"
+        MESSAGE+="<b>🎬 Downloads</b>\n"
+        MESSAGE+="  ➤ Work on new phones with 16 KB memory pages\n"
+        MESSAGE+="  ➤ More sites: Dailymotion, TikTok and others (thanks @UnnamedPeople-Chin)\n"
+        MESSAGE+="  ➤ aria2c with up to 16 connections\n"
+        MESSAGE+="  ➤ Format sorting for playlists, better subtitles\n\n"
+        MESSAGE+="<b>🔁 Queue &amp; Background</b>\n"
+        MESSAGE+="  ➤ Retry no longer crashes, the queue survives a restart\n"
+        MESSAGE+="  ➤ Battery reminder appears only once\n\n"
+        MESSAGE+="<b>🔐 App Lock &amp; Settings</b>\n"
+        MESSAGE+="  ➤ Keypad works after a wrong PIN, biometrics are opt-in\n"
+        MESSAGE+="  ➤ Notification and network switches work\n"
+        MESSAGE+="  ➤ Clear All on Home, themed icon (thanks @TreeNinjaPRO)\n\n"
         MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        MESSAGE+="✨ <b>Key Features (v3.1):</b>\n"
-        MESSAGE+="🔁 Retry All — Restart canceled/failed downloads in one tap\n"
-        MESSAGE+="🎬 Custom Formats — Video downloads fixed (PR #29)\n"
-        MESSAGE+="🔋 Hide Battery Reminder — Opt-out in settings\n"
-        MESSAGE+="🌐 1000+ sites via yt-dlp\n\n"
-        MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        MESSAGE+="💡 <b>Note:</b> v3.1 adds Retry All on the home screen, fixes custom video format downloads, keeps queued tasks after restarts, adds a battery reminder opt-out, and fixes the HarmonyOS battery crash.\n\n"
+        MESSAGE+="💡 <b>Note:</b> If your downloads failed at 100% on a new Android phone, this update fixes it.\n\n"
         MESSAGE+="🕐 <i>Released: $(date '+%B %d, %Y at %H:%M UTC')</i>"
         
         # URL encode the message to avoid HTML parsing issues

@@ -5,6 +5,78 @@ All notable changes (starting from v1.7.3) to stable releases will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-25
+
+### 🌐 In-App Browser
+
+* **Browser with Media Detection** — Open any site from the globe icon on Home. Videos, audio and HLS/DASH streams on the page are listed with resolution, bitrate, length and size, best quality first
+* **Page Titles as File Names** — Downloads are named after the page they were found on, get its thumbnail, and are numbered when the name is already taken
+* **Sound for Every Stream** — Streams with separate audio are downloaded through their main playlist, so the video is no longer silent
+* **Long-Press Downloads** — Long-press an image or a link to download it
+* **Pop-up Question** — Pages cannot open pop-ups or other apps on their own; the browser asks first
+* **Fullscreen Video** — Fullscreen keeps the clock visible, and Back leaves it. Tablets and landscape get a side bar, and rotating the phone no longer reloads the page
+* **http Pages** — Sites without https can be opened as well
+
+### 🎬 Downloads
+
+* **16 KB Devices** — Downloads work on new phones with 16 KB memory pages. The old ffmpeg did not start there, so every download failed at the end
+* **More Sites** — New Python 3.14 runtime with browser impersonation (64-bit ARM), needed by Dailymotion, TikTok and others (#33, thanks @UnnamedPeople-Chin, PR #42)
+* **aria2c Works** — The Aria2 switch had no effect before. It now downloads with up to 16 connections
+* **Suggested Format** — "Suggested" shows and downloads the format that follows your quality, format preference and sorting
+* **Format Sorting in the Download Sheet** — Turn sorting on and edit it for single videos and playlists (#47)
+* **Subtitles** — Automatic captions can be picked, real subtitles are no longer left out when automatic ones are on, and unticking all of them downloads none
+* **Playlists** — Items download in playlist order, "Playlist title" subfolders and album/track tags work, and posts with several videos download only the picked ones
+* **File Already Exists** — A finished download is saved under a new name when Android does not let the app replace the old file (#50)
+* **Cropped Artwork** — "Crop artwork" crops only the cover, and it can be used without the global audio setting (#38, thanks @UnnamedPeople-Chin, PR #45)
+* **MKV, WebM and Audio Files** — The MKV setting is respected for merged formats, older WebM videos no longer fail at the end, and audio files are not renamed to .mp4
+* **Cookies** — Logins from mobile sites and from pasted cookies.txt files now reach yt-dlp, and parallel downloads no longer share one cookie file
+* **SD Card** — A download is only removed from the phone after it was copied completely, so a full or removed card no longer loses it
+* **Custom Commands** — Retry and Resume no longer crash the app, and two commands at once keep their own template
+
+### 🔁 Queue & Background
+
+* **Crash on Retry Fixed** — Retrying or resuming downloads no longer ends in "Check failed" (#36, thanks @UnnamedPeople-Chin, PR #43)
+* **Queue Survives** — One unreadable entry or a very long queue can no longer empty the whole list after a restart (#36)
+* **Quick Download in the Background** — The download service stays on from the first step to the last, waits until yt-dlp is ready after an update, and accepts a second link while its window is open (thanks @UnnamedPeople-Chin, PR #46)
+* **Automatic Retry** — Short network errors are retried while fetching video info too
+* **No Stuck Tasks** — Tasks continue when the network returns at once, and low memory no longer stops the downloader
+* **Own Folder per Download** — Deleting one download never touches the partial files of another
+
+### 🏠 Home & History
+
+* **Clear All** — Empty "Recent downloads" at once, with all failed and canceled entries. Your files and the history page stay (#37, thanks @UnnamedPeople-Chin, PR #44)
+* **Reasons for Errors** — Failed downloads show why they failed, on the card and in the notification, with "Copy error report" in the menu
+* **Battery Reminder Only Once** — The battery dialog no longer comes back on every start. The option stays in Settings
+* **Shared Links** — Links shared to the app open from every page, and the address is kept when a download cannot start
+* **Media Info in History** — Details show the file's size, resolution, length and location. Direct downloads get a thumbnail from the video itself
+* **History Fixes** — Filters stay on the chosen site, selections survive finished downloads, exports report errors, and repeated imports add no duplicates
+* **SD Card Files** — Shown as available, with size and date, and they can be hidden
+
+### 🔐 App Lock & Privacy
+
+* **Keypad Fixed** — One wrong PIN no longer blocks the keypad. Five wrong ones lock it for 30 seconds, also after a restart
+* **Nothing Behind the Lock** — The app is not loaded until it is unlocked. Shared links wait until then
+* **Biometric Unlock Is Your Choice** — It is off until you turn it on (#48)
+* **Timeout by Inactivity** — The timeout counts from the last use, and changing the clock does not skip it
+* **Backups** — The PIN and the browser's logins are not part of cloud backups
+
+### 🧰 Tools & Settings
+
+* **Comment Download** — Very large comment sets no longer crash the page, and fetches can be canceled
+* **Thumbnail Download** — Always saves the picture and title of the video on the screen
+* **Batch Import** — The 200-character limit is gone, and Paste adds links instead of replacing the list
+* **Notification Settings** — Sound, vibration and light switches work on Android 8 and newer. Progress is always silent
+* **Settings That Did Nothing** — App Lock switches, "Download using cellular", "Disable preview", the notification switch, 32 Kbps audio and the update page now work
+* **Android 10 and Older** — The app asks for the storage permission, without which nothing could be saved
+* **Themed Icon** — The launcher icon follows the system colours on Android 13+ (thanks @TreeNinjaPRO, PR #40)
+* **Small Screens** — Lock screen, download sheet, onboarding and dialogs scroll in landscape and with large fonts
+* **yt-dlp Update Channel** — Clearer dialog with a description for each channel
+
+### 🛠️ Project
+
+* **Website** — Faster pages, a new download page and an updated privacy policy
+* **Unit Tests** — New tests for the queue, file names, stream detection, app lock and format choice
+
 ## [3.1.0] - 2026-10-13
 
 ### 🔁 Retry All & Download Queue Recovery
