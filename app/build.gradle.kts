@@ -131,7 +131,14 @@ android {
 
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            // Both youtubedl-android and the ytdlnis packages contain these. The ytdlnis ones win
+            // because they come first in the dependencies block below.
+            pickFirsts +=
+                listOf("libpython.so", "libpython.zip.so", "libqjs.so", "libffmpeg.so", "libffmpeg.zip.so", "libffprobe.so")
+                    .map { "**/$it" }
+        }
     }
     androidResources { generateLocaleConfig = true }
 
@@ -172,6 +179,11 @@ dependencies {
 
     implementation(libs.okhttp)
 
+    // Must stay above youtubedlAndroid, see packaging.jniLibs.
+    // Python with curl_cffi: needed by sites that check for a real browser (TikTok, Dailymotion).
+    // ffmpeg: the one in youtubedl-android does not start on devices with 16 KB memory pages.
+    implementation(libs.ytdlnis.python)
+    implementation(libs.ytdlnis.ffmpeg)
     implementation(libs.bundles.youtubedlAndroid)
 
     implementation(libs.mmkv)
