@@ -2,7 +2,7 @@
  * Seal Plus Website — main.js
  * Author: Mahesh Technicals
  * Features:
- *   - GitHub Releases API with localStorage cache (1 hr TTL)
+ *   - GitHub Releases API with localStorage cache (5 min)
  *   - Markdown-lite renderer for changelogs
  *   - Scroll-reveal animations (IntersectionObserver)
  *   - Sticky navbar with scroll detection
@@ -17,7 +17,7 @@
 const CONFIG = {
   apiUrl:    'https://api.github.com/repos/MaheshTechnicals/Sealplus/releases',
   cacheKey:  'sealplus_releases_cache',
-  cacheTTL:  60 * 60 * 1000,   // 1 hour in ms
+  cacheTTL:  5 * 60 * 1000,    // saves API calls while browsing the site
   maxReleases: 15,
 };
 
@@ -288,18 +288,23 @@ function animateCounter(el, end, duration = 1400, suffix = '') {
 
 /* ── GitHub Releases ────────────────────────────────────────── */
 
+/* The version this page was published with, read before the live data replaces it */
+const pageVersion = document.querySelector('.release-version, #dl-version')?.textContent.trim() || '';
+
 /**
- * Returns cached releases if fresh, otherwise null.
+ * Returns cached releases if they are not older than maxAge (ms), otherwise null.
+ * A list from before the release this page was made for is never used: it would
+ * replace the new version on the page with the old one.
  */
-function getCachedReleases() {
+function getCachedReleases(maxAge) {
   try {
-    const raw = localStorage.getItem(CONFIG.cacheKey);
-    if (!raw) return null;
-    const { data, timestamp } = JSON.parse(raw);
-    if (Date.now() - timestamp > CONFIG.cacheTTL) return null;
-    return data;
+    const { data, timestamp } = JSON.parse(localStorage.getItem(CONFIG.cacheKey));
+    if (Date.now() - timestamp > maxAge) return null;
+    const latest = data.find(r => !r.prerelease).tag_name;
+    const isOld  = latest.localeCompare(pageVersion, 'en', { numeric: true }) < 0;
+    return isOld ? null : data;
   } catch {
-    return null;
+    return null; // nothing cached, or not readable
   }
 }
 
@@ -313,15 +318,24 @@ function cacheReleases(data) {
 }
 
 /**
- * Fetches releases from GitHub API.
+ * Releases from the GitHub API, so a new release shows up without touching the site.
+ * When GitHub cannot be reached, the last list this browser has seen is used.
  */
 async function fetchReleases(forceRefresh = false) {
-  if (!forceRefresh) {
-    const cached = getCachedReleases();
-    if (cached) return cached;
-  }
+  const cached = getCachedReleases(CONFIG.cacheTTL);
+  if (cached && !forceRefresh) return cached;
 
-  const resp = await fetch(`${CONFIG.apiUrl}?per_page=${CONFIG.maxReleases}`);
+  try {
+    return await downloadReleases();
+  } catch (err) {
+    const lastSeen = getCachedReleases(Infinity);
+    if (lastSeen && !forceRefresh) return lastSeen;
+    throw err;
+  }
+}
+
+async function downloadReleases() {
+  const resp = await fetch(`${CONFIG.apiUrl}?per_page=${CONFIG.maxReleases}`, { cache: 'no-cache' });
   if (!resp.ok) throw new Error(`GitHub API error: ${resp.status}`);
   const data = (await resp.json()).map(r => ({
     tag_name: r.tag_name,
@@ -608,8 +622,6 @@ async function loadReleases(forceRefresh) {
   const btn = document.querySelector('.btn-refresh');
   if (!btn) return;
   btn.addEventListener('click', () => {
-    // Invalidate cache
-    localStorage.removeItem(CONFIG.cacheKey);
     loadReleases(true);
     toast('Refreshing releases…', 'info', 2000);
   });

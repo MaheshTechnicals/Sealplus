@@ -3,7 +3,7 @@
  * Countdown on download.html. Uses the release helpers from main.js.
  *
  * download.html                       choose an APK, then the countdown runs
- * download.html?tag=v3.1.0&file=X.apk  the countdown runs straight away
+ * download.html?tag=v3.2.0&file=X.apk  the countdown runs straight away
  *
  * The wait in seconds is the data-wait attribute on #dl-card.
  */
