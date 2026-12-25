@@ -3,25 +3,66 @@ name: Build Release APK
 on:
   workflow_dispatch:
 
+# Only what "Create Release" needs
+permissions:
+  contents: write
+
+# Two runs must never publish the same release at once
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
 
-    - name: set up JDK 21
-      uses: actions/setup-java@v4
+    - name: Get version name
+      id: version
+      run: |
+        VERSION=$(sed -nE 's/.*versionMajor = ([0-9]+), versionMinor = ([0-9]+), versionPatch = ([0-9]+).*/\1.\2.\3/p' buildSrc/src/main/kotlin/Version.kt)
+        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::No single version found in Version.kt (got '$VERSION')"
+          exit 1
+        fi
+        echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+        echo "Version: ${VERSION}"
+
+    # Releases are only published from main. A run on any other branch builds the same signed
+    # APKs and uploads them as artifacts.
+    - name: Read release configuration
+      id: release_config
+      run: |
+        SHOULD_RELEASE=$(jq -r '.release' release.json)
+        if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+          SHOULD_RELEASE=false
+        fi
+        echo "SHOULD_RELEASE=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+        if [ "${SHOULD_RELEASE}" = "true" ]; then
+          echo "Release will be published"
+        else
+          echo "Release publishing is off - APKs will be uploaded as artifacts only"
+        fi
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v6
       with:
         java-version: '21'
         distribution: 'temurin'
-        cache: 'gradle'
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v4
 
-    - uses: gradle/actions/setup-gradle@v4
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v6
       with:
+        # The open source cache. The default one ("enhanced") has its own licence terms.
+        cache-provider: basic
         build-scan-publish: true
         build-scan-terms-of-use-url: "https://gradle.com/help/legal-terms-of-use"
         build-scan-terms-of-use-agree: "yes"
@@ -31,8 +72,11 @@ jobs:
       env:
         ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
       run: |
-        echo "? Decoding Key..."
-        echo "$ANDROID_SIGNING_KEY" | tr -d '\n\r ' | base64 --decode > "${{ github.workspace }}/Mahesh.jks"
+        if [ -z "$ANDROID_SIGNING_KEY" ]; then
+          echo "::error::The secret ANDROID_SIGNING_KEY is empty"
+          exit 1
+        fi
+        echo "$ANDROID_SIGNING_KEY" | tr -d '\n\r ' | base64 --decode > "$RUNNER_TEMP/Mahesh.jks"
 
     # --- Build and sign in one step ---
     - name: Build and Sign Release APKs
@@ -42,45 +86,23 @@ jobs:
         ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       run: |
         ./gradlew assembleRelease --parallel --build-cache --no-daemon \
-          -Pandroid.injected.signing.store.file="${{ github.workspace }}/Mahesh.jks" \
+          -Pandroid.injected.signing.store.file="$RUNNER_TEMP/Mahesh.jks" \
           -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
           -Pandroid.injected.signing.key.alias="$ANDROID_ALIAS" \
           -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
-    - name: Get version name
-      id: version
+    - name: List APK files
+      id: apks
       run: |
-        VERSION=$(grep -A 1 'val currentVersion: Version =' buildSrc/src/main/kotlin/Version.kt | grep -oP 'versionMajor = \K\d+' | head -1).$(grep -A 1 'val currentVersion: Version =' buildSrc/src/main/kotlin/Version.kt | grep -oP 'versionMinor = \K\d+' | head -1).$(grep -A 1 'val currentVersion: Version =' buildSrc/src/main/kotlin/Version.kt | grep -oP 'versionPatch = \K\d+' | head -1)
-        echo "VERSION=${VERSION}" >> $GITHUB_OUTPUT
-        echo "Version: ${VERSION}"
-
-    - name: Read release configuration
-      id: release_config
-      run: |
-        SHOULD_RELEASE=$(jq -r '.release' release.json)
-        echo "SHOULD_RELEASE=${SHOULD_RELEASE}" >> $GITHUB_OUTPUT
-        echo "Release flag: ${SHOULD_RELEASE}"
-        if [ "${SHOULD_RELEASE}" = "true" ]; then
-          echo "? Release will be published"
-        else
-          echo "?? Release publishing is disabled - APKs will be uploaded as artifacts only"
-        fi
-
-    - name: List all APK files for debugging
-      run: |
-        echo "? All APK files in output directory:"
-        find app/build/outputs/apk -name "*.apk" -type f -exec ls -lh {} \;
-        echo ""
-        echo "? Directory structure:"
-        ls -R app/build/outputs/apk/
+        ls -lh app/build/outputs/apk/generic/release/*.apk
+        echo "BUILT_ON=$(date -u '+%B %d, %Y at %H:%M UTC')" >> "$GITHUB_OUTPUT"
 
     - name: Create Release
       if: steps.release_config.outputs.SHOULD_RELEASE == 'true'
-      uses: softprops/action-gh-release@v2
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      uses: softprops/action-gh-release@v3
       with:
         tag_name: v${{ steps.version.outputs.VERSION }}
+        target_commitish: ${{ github.sha }}
         name: Seal Plus v${{ steps.version.outputs.VERSION }}
         body: |
           ## ✨ Seal Plus v3.2.0 - In-App Browser, 16 KB Devices, More Sites, Safer Downloads
@@ -130,11 +152,12 @@ jobs:
           
           ---
           
-          Built on: ${{ github.event.head_commit.timestamp }}
+          Built on: ${{ steps.apks.outputs.BUILT_ON }}
           Commit: ${{ github.sha }}
         draft: false
         prerelease: false
         make_latest: true
+        fail_on_unmatched_files: true
         files: |
           app/build/outputs/apk/generic/release/*.apk
 
@@ -147,11 +170,9 @@ jobs:
       run: |
         # Skip if Telegram credentials are not configured
         if [ -z "$TGTOKEN" ] || [ -z "$TGCHANNEL" ]; then
-          echo "?? Telegram notification skipped (TGTOKEN or TGCHANNEL not configured)"
+          echo "Telegram notification skipped (TGTOKEN or TGCHANNEL not configured)"
           exit 0
         fi
-        
-        echo "? Sending notification to Telegram Channel: $TGCHANNEL"
         
         # Prepare the release URL
         RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/v${{ steps.version.outputs.VERSION }}"
@@ -180,73 +201,71 @@ jobs:
         MESSAGE+="  ➤ Clear All on Home, themed icon (thanks @TreeNinjaPRO)\n\n"
         MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         MESSAGE+="💡 <b>Note:</b> If your downloads failed at 100% on a new Android phone, this update fixes it.\n\n"
-        MESSAGE+="🕐 <i>Released: $(date '+%B %d, %Y at %H:%M UTC')</i>"
+        MESSAGE+="🕐 <i>Released: $(date -u '+%B %d, %Y at %H:%M UTC')</i>"
         
         # URL encode the message to avoid HTML parsing issues
         MESSAGE_ENCODED=$(echo -ne "$MESSAGE" | jq -sRr @uri)
         
         # Send ONLY to Channel
-        curl -s -X POST "https://api.telegram.org/bot${TGTOKEN}/sendMessage" \
+        curl -sS --fail-with-body --retry 3 -X POST "https://api.telegram.org/bot${TGTOKEN}/sendMessage" \
           -d "chat_id=${TGCHANNEL}" \
           -d "text=${MESSAGE_ENCODED}" \
           -d "parse_mode=HTML" \
           -d "disable_web_page_preview=false" \
-          && echo "? Telegram Channel notification sent successfully!" \
-          || echo "? Failed to send Telegram notification"
+          && echo "Telegram Channel notification sent" \
+          || { echo "::warning::Failed to send the Telegram notification"; exit 1; }
 
     - name: Upload Universal APK as Artifact
-      if: steps.release_config.outputs.SHOULD_RELEASE == 'false'
-      uses: actions/upload-artifact@v4
+      if: steps.release_config.outputs.SHOULD_RELEASE != 'true'
+      uses: actions/upload-artifact@v7
       with:
-        name: SealPlus-${{ steps.version.outputs.VERSION }}-universal
-        path: app/build/outputs/apk/generic/release/*universal*.apk
-        if-no-files-found: warn
+        path: app/build/outputs/apk/generic/release/SealPlus-${{ steps.version.outputs.VERSION }}-universal.apk
+        archive: false # the APK itself, not a zip
+        if-no-files-found: error
         retention-days: 30
 
     - name: Upload arm64-v8a APK as Artifact
-      if: steps.release_config.outputs.SHOULD_RELEASE == 'false'
-      uses: actions/upload-artifact@v4
+      if: steps.release_config.outputs.SHOULD_RELEASE != 'true'
+      uses: actions/upload-artifact@v7
       with:
-        name: SealPlus-${{ steps.version.outputs.VERSION }}-arm64-v8a
-        path: app/build/outputs/apk/generic/release/*arm64-v8a*.apk
-        if-no-files-found: warn
+        path: app/build/outputs/apk/generic/release/SealPlus-${{ steps.version.outputs.VERSION }}-arm64-v8a.apk
+        archive: false # the APK itself, not a zip
+        if-no-files-found: error
         retention-days: 30
 
     - name: Upload armeabi-v7a APK as Artifact
-      if: steps.release_config.outputs.SHOULD_RELEASE == 'false'
-      uses: actions/upload-artifact@v4
+      if: steps.release_config.outputs.SHOULD_RELEASE != 'true'
+      uses: actions/upload-artifact@v7
       with:
-        name: SealPlus-${{ steps.version.outputs.VERSION }}-armeabi-v7a
-        path: app/build/outputs/apk/generic/release/*armeabi-v7a*.apk
-        if-no-files-found: warn
+        path: app/build/outputs/apk/generic/release/SealPlus-${{ steps.version.outputs.VERSION }}-armeabi-v7a.apk
+        archive: false # the APK itself, not a zip
+        if-no-files-found: error
         retention-days: 30
 
     - name: Upload x86_64 APK as Artifact
-      if: steps.release_config.outputs.SHOULD_RELEASE == 'false'
-      uses: actions/upload-artifact@v4
+      if: steps.release_config.outputs.SHOULD_RELEASE != 'true'
+      uses: actions/upload-artifact@v7
       with:
-        name: SealPlus-${{ steps.version.outputs.VERSION }}-x86_64
-        path: app/build/outputs/apk/generic/release/*x86_64*.apk
-        if-no-files-found: warn
+        path: app/build/outputs/apk/generic/release/SealPlus-${{ steps.version.outputs.VERSION }}-x86_64.apk
+        archive: false # the APK itself, not a zip
+        if-no-files-found: error
         retention-days: 30
 
     - name: Upload x86 APK as Artifact
-      if: steps.release_config.outputs.SHOULD_RELEASE == 'false'
-      uses: actions/upload-artifact@v4
+      if: steps.release_config.outputs.SHOULD_RELEASE != 'true'
+      uses: actions/upload-artifact@v7
       with:
-        name: SealPlus-${{ steps.version.outputs.VERSION }}-x86
-        # NOTE: must be "*-x86.apk", not "*x86*.apk" — the latter also matches
-        # "...-x86_64.apk" (substring collision), which bundled the x86_64 APK
-        # into the "x86" artifact as well.
-        path: app/build/outputs/apk/generic/release/*-x86.apk
-        if-no-files-found: warn
+        path: app/build/outputs/apk/generic/release/SealPlus-${{ steps.version.outputs.VERSION }}-x86.apk
+        archive: false # the APK itself, not a zip
+        if-no-files-found: error
         retention-days: 30
 
-    - name: Upload Artifacts (Backup - Always)
+    - name: Upload Backup Artifacts
       if: steps.release_config.outputs.SHOULD_RELEASE == 'true'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: signed-apks-backup
         path: app/build/outputs/apk/generic/release/*.apk
         if-no-files-found: error
         retention-days: 20
+        compression-level: 0 # APKs are already compressed

@@ -6,40 +6,29 @@ on:
   issues:
     types: [opened]
 
+permissions:
+  issues: write
+
 # Job definitions
 jobs:
   handle-issues:
-    # Run this job only for issues
-    if: github.event_name == 'issues'
     # Specify the runner environment
     runs-on: ubuntu-latest
     steps:
-      # Step 1: Check out the repository code
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      # Step 2: Set up Node.js environment (version 16)
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 16
-
-      # Step 3: Custom script to check and close issues
       - name: Check and close issues
         id: close-issues
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
-          github-token: ${{secrets.GITHUB_TOKEN}}
           script: |
-            // Define keywords and labels for issue filtering
-            const keywordsToCheck = ['instagram', 'facebook', 'twitter', 'HTTP Error 403', 'not a bot'];
+            // Define keywords (lower case) and labels for issue filtering
+            const keywordsToCheck = ['instagram', 'facebook', 'twitter', 'http error 403', 'not a bot'];
             const requiredLabel = 'new issue';
-            const referenceIssueNumber = 1399;
+            const referenceIssue = 'https://github.com/JunkFood02/Seal/issues/1399'; // Known Issues & FAQs
             const actionClosedLabel = 'action-closed'; // Unique label to track action-closed issues
 
             // Function to process each issue
             async function processIssue(issue) {
-              const issueBody = issue.body.toLowerCase();
+              const issueBody = (issue.body || '').toLowerCase();
               const issueLabels = issue.labels.map(label => label.name);
               const wasClosedByAction = issueLabels.includes(actionClosedLabel);
 
@@ -64,7 +53,7 @@ jobs:
                   labels: ['duplicate', actionClosedLabel]
                 });
 
-                  await github.rest.issues.removeLabel({
+                await github.rest.issues.removeLabel({
                   owner: context.repo.owner,
                   repo: context.repo.repo,
                   issue_number: issue.number,
@@ -75,13 +64,9 @@ jobs:
                   owner: context.repo.owner,
                   repo: context.repo.repo,
                   issue_number: issue.number,
-                  body: `This issue has been closed and labeled as duplicate. Please see issue #${referenceIssueNumber} for more details. If you believe this is not the case, you can reopen this issue.`
+                  body: `This issue has been closed and labeled as duplicate. Please see ${referenceIssue} for more details. If you believe this is not the case, you can reopen this issue.`
                 });
               }
             }
 
-            // Process newly opened issues
-            if (context.payload.action === 'opened') {
-              await processIssue(context.payload.issue);
-            }
-
+            await processIssue(context.payload.issue);
