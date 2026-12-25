@@ -1,6 +1,7 @@
 package com.junkfood.seal.ui.page.settings.sealplus
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
+import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
@@ -45,6 +47,7 @@ import com.junkfood.seal.ui.component.PreferenceSingleChoiceItem
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.page.security.LockScreen
 import com.junkfood.seal.util.AuthenticationManager
+import com.junkfood.seal.util.ARIA2C
 import com.junkfood.seal.util.ARIA2C_CONNECTIONS
 import com.junkfood.seal.util.FORMAT_LIST_VIEW
 import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
@@ -69,6 +72,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.makeToast
 import kotlin.math.roundToInt
+import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +82,7 @@ fun SealPlusExtrasPage(
     onNavigateToHiddenContent: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val downloader: DownloaderV2 = koinInject()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var networkTypeRestriction by remember { mutableStateOf(NETWORK_TYPE_RESTRICTION.getInt()) }
     var showNetworkDialog by remember { mutableStateOf(false) }
@@ -109,6 +114,12 @@ fun SealPlusExtrasPage(
     // Authentication state for Hidden Content navigation
     var showHiddenContentAuthScreen by remember { mutableStateOf(false) }
     var hiddenContentAuthDone by remember { mutableStateOf(false) }
+
+    // Back closes the lock screen, not the page behind it.
+    BackHandler(enabled = showAuthScreen || showHiddenContentAuthScreen) {
+        showAuthScreen = false
+        showHiddenContentAuthScreen = false
+    }
 
     // Show authentication screen if AppLock is enabled and user tries to access settings
     if (showAuthScreen && !isAuthenticated) {
@@ -199,10 +210,11 @@ fun SealPlusExtrasPage(
                     androidx.compose.material3.Slider(
                         value = maxConcurrentDownloads.toFloat(),
                         onValueChange = { newValue ->
-                            maxConcurrentDownloads = newValue.toInt()
+                            maxConcurrentDownloads = newValue.roundToInt()
                         },
                         onValueChangeFinished = {
                             MAX_CONCURRENT_DOWNLOADS.updateInt(maxConcurrentDownloads)
+                            downloader.applySettings()
                         },
                         valueRange = 0f..5f,
                         steps = 4,
@@ -234,6 +246,7 @@ fun SealPlusExtrasPage(
                         if (saved in aria2cConnectionOptions) saved else 16
                     })
                 }
+                val isAria2cOn = remember { ARIA2C.getBoolean() }
                 val aria2cSliderIndex = aria2cConnectionOptions.indexOf(aria2cConnections).coerceAtLeast(0)
 
                 Column(
@@ -253,7 +266,10 @@ fun SealPlusExtrasPage(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = stringResource(R.string.aria2c_connections_desc, aria2cConnections),
+                                text =
+                                    if (isAria2cOn)
+                                        stringResource(R.string.aria2c_connections_desc, aria2cConnections)
+                                    else stringResource(R.string.aria2c_connections_off),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -268,6 +284,7 @@ fun SealPlusExtrasPage(
 
                     androidx.compose.material3.Slider(
                         value = aria2cSliderIndex.toFloat(),
+                        enabled = isAria2cOn,
                         onValueChange = { newValue ->
                             val idx = newValue.roundToInt().coerceIn(0, aria2cConnectionOptions.size - 1)
                             aria2cConnections = aria2cConnectionOptions[idx]
@@ -548,6 +565,7 @@ fun SealPlusExtrasPage(
                 onDismissRequest = { showNetworkDialog = false },
                 onConfirm = { selectedType ->
                     NETWORK_TYPE_RESTRICTION.updateInt(selectedType)
+                    downloader.applySettings()
                     networkTypeRestriction = selectedType
                     showNetworkDialog = false
                 }

@@ -634,6 +634,7 @@
     <string name="unlimited_concurrent">Unlimited simultaneous downloads</string>
     <string name="aria2c_connections">Aria2c Connections</string>
     <string name="aria2c_connections_desc">%d connections per download</string>
+    <string name="aria2c_connections_off">Has no effect while Aria2 is off. Turn it on in Settings &gt; Network</string>
     
     <!-- Sponsor Support Dialog -->
     <string name="support_us">Support Us ✨</string>
@@ -774,7 +775,7 @@
     <string name="browser_no_media_title">No file to download</string>
     <string name="browser_no_media_tips">1) Start playing the video or audio on the page. Detected files appear in this list.
 2) If a file is missing, play it again, then reopen this list.
-3) Media that the page builds in memory cannot be detected.</string>
+3) On well-known sites, use “Download from this page”.</string>
     <string name="browser_size_unknown">Size unknown</string>
     <string name="browser_kind_video">Video</string>
     <string name="browser_kind_audio">Audio</string>
@@ -795,6 +796,38 @@
     <string name="browser_download_link">Download link</string>
     <string name="browser_image_saved">Image saved: %1$s</string>
     <string name="browser_download_failed">Download failed</string>
+    <string name="browser_view">View</string>
+    <string name="browser_file_saved">File saved to Download/SealPlus/Files</string>
+    <string name="browser_blob_not_supported">This page creates the file in memory, so it cannot be downloaded</string>
+    <string name="browser_nav_tabs">Tabs</string>
+    <string name="browser_new_tab">New tab</string>
+    <string name="browser_open_new_tab">Open in new tab</string>
+    <string name="browser_bookmarks">Bookmarks</string>
+    <string name="browser_history">History</string>
+    <string name="browser_bookmarks_history">Bookmarks and history</string>
+    <string name="browser_bookmark_page">Bookmark this page</string>
+    <string name="browser_nothing_saved">Nothing here yet</string>
+    <string name="browser_find">Find in page</string>
+    <string name="browser_find_previous">Previous match</string>
+    <string name="browser_find_next">Next match</string>
+    <string name="browser_desktop_site">Desktop site</string>
+    <string name="browser_block_ads">Block ads</string>
+    <string name="browser_open_other">Open in another browser</string>
+    <string name="browser_open_app_title">Open in another app?</string>
+    <string name="browser_no_app">No app can open this link</string>
+    <string name="browser_clear_data">Clear browsing data</string>
+    <string name="browser_clear">Clear</string>
+    <string name="browser_clear_history">History and cached files</string>
+    <string name="browser_clear_cookies">Cookies. Signs you out of all sites, also those used for downloads</string>
+    <string name="browser_data_cleared">Browsing data cleared</string>
+    <string name="browser_not_secure">The certificate of this site is not valid, so it was not opened</string>
+    <string name="browser_page_crashed">This page stopped working</string>
+    <string name="browser_download_page">Download from this page</string>
+    <string name="browser_download_page_desc">Best for YouTube, Instagram, Facebook, X and other well-known sites</string>
+    <string name="browser_show_small_files">Show small files (%1$d)</string>
+    <string name="browser_earlier_pages">From other pages</string>
+    <string name="browser_live">Live</string>
+    <string name="browser_protected">Protected (DRM), cannot be downloaded</string>
     <string name="channel_progress">Download progress</string>
     <string name="channel_success">Download finished</string>
     <string name="channel_error">Download failed</string>

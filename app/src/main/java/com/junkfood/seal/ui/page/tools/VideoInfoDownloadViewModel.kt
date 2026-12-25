@@ -9,7 +9,7 @@ import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.VideoInfo
-import com.yausername.youtubedl_android.YoutubeDL
+import com.junkfood.seal.util.YtDlpProcess
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,7 +44,7 @@ internal fun stopToolFetch(job: Job?, taskKey: String) {
     job.cancel()
     App.applicationScope.launch(Dispatchers.IO) {
         while (!job.isCompleted) {
-            runCatching { YoutubeDL.getInstance().destroyProcessById(taskKey) }
+            runCatching { YtDlpProcess.stop(taskKey) }
             delay(200L)
         }
     }

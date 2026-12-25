@@ -14,6 +14,7 @@ import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.YoutubeDLInfo
 import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.YtDlpProcess
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -310,7 +311,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     private fun cancel(): Boolean {
         return when (val state = sheetState) {
             is SheetState.Loading -> {
-                val res = YoutubeDL.destroyProcessById(id = state.taskKey)
+                val res = YtDlpProcess.stop(state.taskKey)
                 state.job.cancel()
                 return res
             }

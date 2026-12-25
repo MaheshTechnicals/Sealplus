@@ -89,6 +89,9 @@ const val USER_AGENT_STRING = "user_agent_string"
 const val AUTO_UPDATE = "auto_update"
 const val UPDATE_CHANNEL = "update_channel"
 const val PRIVATE_MODE = "private_mode"
+const val BROWSER_AD_BLOCK = "browser_ad_block"
+const val BROWSER_BOOKMARKS = "browser_bookmarks"
+const val BROWSER_HISTORY = "browser_history"
 private const val DYNAMIC_COLOR = "dynamic_color"
 const val RATE_LIMIT = "rate_limit"
 const val MAX_RATE = "max_rate"
@@ -280,6 +283,7 @@ private val BooleanPreferenceDefaults =
         FORMAT_MP4_ONLY to true,
         DOWNLOAD_DOCS to false,
         USER_AGENT to true,
+        BROWSER_AD_BLOCK to true,
     )
 
 private val IntPreferenceDefaults =
@@ -376,25 +380,23 @@ object PreferenceUtil {
             capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    fun isNetworkAvailableForDownload(): Boolean {
-        // First check if network is available at all
-        if (!isNetworkAvailable()) {
-            return false
-        }
-        
+    fun isNetworkAvailableForDownload(): Boolean =
+        isNetworkAvailable() &&
+            isNetworkTypeAllowed(App.connectivityManager.run { getNetworkCapabilities(activeNetwork) })
+
+    /**
+     * Whether "Network type restriction" allows downloads over a network with [capabilities]. It
+     * is about the type, not whether the network is metered: a phone hotspot is Wi-Fi too.
+     */
+    fun isNetworkTypeAllowed(capabilities: android.net.NetworkCapabilities?): Boolean {
+        val isMobile =
+            capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
         return when (NETWORK_TYPE_RESTRICTION.getInt()) {
-            NETWORK_WIFI_ONLY -> !isOnMobileNetwork()
-            NETWORK_MOBILE_ONLY -> isOnMobileNetwork()
+            NETWORK_WIFI_ONLY -> !isMobile
+            NETWORK_MOBILE_ONLY -> isMobile
             else -> true
         }
     }
-
-    /** Asks for the network type, not whether it is metered: a phone hotspot is Wi-Fi too. */
-    private fun isOnMobileNetwork(): Boolean =
-        App.connectivityManager.run {
-            getNetworkCapabilities(activeNetwork)
-                ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
-        }
 
     fun getNetworkPauseDelayMs(): Long {
         val seconds = NETWORK_PAUSE_DELAY_SECONDS.getInt().coerceIn(5, 120)

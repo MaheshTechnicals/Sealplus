@@ -23,6 +23,7 @@ import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.toHttpsUrl
+import com.junkfood.seal.util.YtDlpProcess
 import com.yausername.youtubedl_android.YoutubeDL
 import java.util.concurrent.CancellationException
 import kotlin.math.roundToInt
@@ -126,7 +127,7 @@ object Downloader {
 
         fun onCancel() {
             toKey().run {
-                YoutubeDL.destroyProcessById(this)
+                YtDlpProcess.stop(this)
                 onProcessCanceled(this)
             }
         }
@@ -565,7 +566,7 @@ object Downloader {
         updateState(State.Idle)
         clearProgressState(isFinished = false)
         taskState.value.taskId.run {
-            YoutubeDL.destroyProcessById(this)
+            YtDlpProcess.stop(this)
             NotificationUtil.cancelNotification(this.toNotificationId())
         }
     }
