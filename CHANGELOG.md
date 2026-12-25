@@ -76,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **Website** — Faster pages, a new download page and an updated privacy policy
 * **Unit Tests** — New tests for the queue, file names, stream detection, app lock and format choice
-* **GitHub Actions** — All workflows use current action versions. Pull requests now run the unit tests and a full release build, and releases are only published from `main`
+* **GitHub Actions** — All workflows use current action versions. Pull requests now run the unit tests and a full release build, and a release starts as a draft that can be checked before it goes public
 * **GitLab CI** — Build image with Java 21 and Android SDK 37 included
 
 ## [3.1.0] - 2026-10-13

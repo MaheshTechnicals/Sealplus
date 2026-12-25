@@ -1,4 +1,4 @@
 {
   "release": true,
-  "description": "Control release publishing. Set to true to publish releases, false to upload APKs as artifacts only."
+  "description": "Control release publishing. Set to true to create releases (draft or public, chosen when the workflow is started), false to upload APKs as artifacts only."
 }
