@@ -1,0 +1,541 @@
+package com.junkfood.seal.ui.page.browser
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.junkfood.seal.R
+import com.junkfood.seal.ui.common.identifyAsChrome
+import com.junkfood.seal.ui.page.settings.network.ANTI_DETECTION_SCRIPT
+import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.makeToast
+
+/** What the pages of a tab ask the browser screen for. All calls come on the UI thread. */
+internal interface BrowserHost {
+    fun openTab(tab: BrowserTab)
+
+    fun closeTab(tab: BrowserTab)
+
+    /** [popup] wants to show [url]. It is only loaded when the user agrees. */
+    fun askForPopup(popup: BrowserTab, url: String)
+
+    fun askToOpenApp(url: String)
+
+    fun showLongPress(target: LongPressTarget)
+
+    fun offerFile(file: FileToDownload)
+
+    fun showFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
+
+    fun hideFullscreen()
+
+    fun pickFiles(params: WebChromeClient.FileChooserParams, result: ValueCallback<Array<Uri>>)
+}
+
+internal data class LongPressTarget(
+    val link: String?,
+    val image: String?,
+    val pageUrl: String,
+    val userAgent: String,
+)
+
+/** The open tabs. They stay until the app is closed, also while another screen is shown. */
+internal object BrowserSession {
+    /** Every loaded page needs a lot of memory. Older ones are loaded again when they are shown. */
+    private const val MAX_LOADED_TABS = 5
+
+    val tabs = mutableStateListOf<BrowserTab>()
+    var current by mutableStateOf<BrowserTab?>(null)
+        private set
+
+    /** The last pop-up that has not said yet what it wants to show. Many never do. */
+    var undecidedPopup: BrowserTab? = null
+        set(popup) {
+            field?.takeIf { it.isUndecided && it !== popup }?.unload()
+            field = popup
+        }
+
+    fun open(tab: BrowserTab) {
+        if (tab !in tabs) tabs += tab
+        show(tab)
+    }
+
+    fun show(tab: BrowserTab) {
+        current?.takeIf { it !== tab }?.webView?.onPause()
+        tab.lastShownAt = System.nanoTime()
+        current = tab
+        tab.webView?.onResume()
+        tabs.filter { it.webView != null }
+            .sortedByDescending { it.lastShownAt }
+            .drop(MAX_LOADED_TABS)
+            .forEach { it.unload() }
+    }
+
+    /** Shows the tab that opened [tab], or its neighbour. There is always one tab. */
+    fun close(tab: BrowserTab) {
+        if (undecidedPopup?.opener === tab) undecidedPopup = null
+        val index = tabs.indexOf(tab)
+        tabs -= tab
+        tab.unload()
+        if (tab !== current) return
+        current = null
+        val next = tab.opener?.takeIf { it in tabs } ?: tabs.getOrNull((index - 1).coerceAtLeast(0))
+        open(next ?: BrowserTab(HOME_URL))
+    }
+
+    /** Frees the memory of all pages. Their address and their Back list are kept. */
+    fun unloadAll() {
+        undecidedPopup = null
+        tabs.forEach { it.unload() }
+    }
+}
+
+@Stable
+internal class BrowserTab(initialUrl: String, val opener: BrowserTab? = null) {
+    val id = nextId++
+
+    /** What the address bar shows. */
+    var url by mutableStateOf(initialUrl)
+    var title by mutableStateOf("")
+    var progress by mutableIntStateOf(100)
+    var canGoBack by mutableStateOf(false)
+    var canGoForward by mutableStateOf(false)
+    var isDesktop by mutableStateOf(false)
+    var hasCrashed by mutableStateOf(false)
+    var webView by mutableStateOf<WebView?>(null)
+        private set
+
+    var lastShownAt = 0L
+
+    /** A pop-up that nobody has agreed to yet. It has no address when it opens. */
+    var isUndecided = false
+
+    /** An address typed without "https://". When that fails, the site may only know http. */
+    var guessedUrl: String? = null
+
+    /** Position in the WebView's Back list. */
+    var historyIndex = -1
+
+    private var savedState: Bundle? = null
+
+    // The WebView reads these from its own threads.
+    @Volatile var pageUrl = initialUrl
+    /** The page that is being requested, until it is shown. */
+    @Volatile var nextUrl: String? = null
+    @Volatile var pageTitle = ""
+    @Volatile var pageThumbnail = ""
+    @Volatile var userAgent = ""
+
+    /** Creates the WebView and loads the page that this tab showed last. */
+    fun load(context: Context, host: BrowserHost) {
+        if (webView != null) return
+        hasCrashed = false
+        val view = createWebView(context, this, host)
+        webView = view
+        val state = savedState
+        savedState = null
+        if (state == null || view.restoreState(state) == null) view.loadUrl(url)
+    }
+
+    /** For a pop-up: the page that opened it decides what is loaded. It stays silent until then. */
+    fun createEmpty(context: Context, host: BrowserHost): WebView =
+        createWebView(context, this, host).also {
+            it.settings.mediaPlaybackRequiresUserGesture = true
+            webView = it
+        }
+
+    fun accept() {
+        isUndecided = false
+        webView?.settings?.mediaPlaybackRequiresUserGesture = false
+    }
+
+    fun unload() {
+        val view = webView ?: return
+        webView = null
+        if (!hasCrashed) savedState = Bundle().also { view.saveState(it) }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.stopLoading()
+        view.destroy()
+    }
+
+    fun showDesktopSite(isDesktop: Boolean) {
+        this.isDesktop = isDesktop
+        val view = webView ?: return
+        userAgent = view.settings.identifyAsChrome(isDesktop)
+        view.reload()
+    }
+
+    /** The page that [request] belongs to. The WebView asks for media before it says that a new page is shown. */
+    fun pageOf(request: WebResourceRequest): String {
+        val next = nextUrl ?: return pageUrl
+        val referer = request.requestHeaders?.get("Referer").orEmpty()
+        val isFromNext = referer == next.substringBefore('#') || referer == "${PageScript.originOf(next)}/"
+        return if (isFromNext) next else pageUrl
+    }
+
+    private companion object {
+        var nextId = 0
+    }
+}
+
+/** View.post does nothing for the WebView of a pop-up, which is not on the screen. */
+private val mainThread = Handler(Looper.getMainLooper())
+
+/** Passes a request of [tab]'s page to [MediaSniffer] when it is for a media file. */
+private fun sniff(request: WebResourceRequest, tab: BrowserTab) {
+    if (request.method != "GET") return
+    val url = request.url.toString()
+    val headers = request.requestHeaders.orEmpty()
+    val kind = MediaSniffer.classify(url, headers) ?: return
+    val pageUrl = tab.pageOf(request)
+    MediaSniffer.offer(
+        SniffedMedia(
+            url = url,
+            pageUrl = pageUrl,
+            pageUserAgent = tab.userAgent,
+            kind = kind,
+            referer = headers["Referer"] ?: PageScript.refererFor(pageUrl, url),
+            origin = headers["Origin"].orEmpty(),
+            pageTitle = if (pageUrl == tab.pageUrl) tab.pageTitle else "",
+            pageThumbnail = if (pageUrl == tab.pageUrl) tab.pageThumbnail else "",
+        )
+    )
+}
+
+private fun handleReport(report: PageReport, tab: BrowserTab) {
+    when (report) {
+        is PageReport.Media -> {
+            val name = Uri.parse(report.url).lastPathSegment.orEmpty()
+            if (MediaSniffer.isPieceOfStream(report.url, name)) return
+            // Scripts at the top of a page run before the WebView says that the page is shown.
+            val pageUrl =
+                if (report.isMainFrame) report.frameUrl.substringBefore('#') else tab.pageUrl
+            val isShown = pageUrl == tab.pageUrl.substringBefore('#')
+            MediaSniffer.offer(
+                SniffedMedia(
+                    url = report.url,
+                    pageUrl = if (isShown) tab.pageUrl else pageUrl,
+                    pageUserAgent = tab.userAgent,
+                    kind =
+                        MediaSniffer.classify(report.url).takeIf { it == SniffedKind.Stream }
+                            ?: report.kind,
+                    referer = PageScript.refererFor(report.frameUrl, report.url),
+                    pageTitle = if (isShown) tab.pageTitle else "",
+                    pageThumbnail = if (isShown) tab.pageThumbnail else "",
+                    width = report.width,
+                    height = report.height,
+                    durationSec = report.seconds,
+                )
+            )
+        }
+        is PageReport.Page -> {
+            if (report.url != tab.pageUrl) return
+            tab.pageThumbnail = report.image
+            MediaSniffer.updatePage(report.url, report.title, report.image)
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost): WebView =
+    WebView(context).apply {
+        layoutParams =
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            // Every new window goes through onCreateWindow, which asks the user first.
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            allowFileAccess = false
+            allowContentAccess = false
+            builtInZoomControls = true
+            displayZoomControls = false
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            // Allow http media on https pages so more sites play and can be detected.
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            tab.userAgent = identifyAsChrome(tab.isDesktop)
+        }
+        // Players and "I am human" checks inside frames do not work without them.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(this, ANTI_DETECTION_SCRIPT, setOf("*"))
+        }
+        PageScript.install(this) { handleReport(it, tab) }
+        webViewClient = TabWebViewClient(tab, host)
+        webChromeClient = TabChromeClient(tab, host)
+        sniffServiceWorkers()
+
+        setDownloadListener { url, userAgent, disposition, mimeType, length ->
+            tab.nextUrl = null
+            host.offerFile(
+                FileToDownload(
+                    url = url,
+                    name = fileNameOf(url, disposition, mimeType),
+                    mimeType = mimeType.orEmpty(),
+                    sizeBytes = length.takeIf { it > 0 },
+                    // A link that opens in a new tab was tapped on the page before.
+                    referer =
+                        PageScript.refererFor(tab.pageUrl.ifEmpty { tab.opener?.pageUrl.orEmpty() }, url),
+                    userAgent = userAgent.orEmpty(),
+                )
+            )
+            // A tab that was only opened for this file stays empty.
+            if (tab.isUndecided || copyBackForwardList().size == 0) mainThread.post { host.closeTab(tab) }
+        }
+
+        setOnLongClickListener { view ->
+            val hit = (view as WebView).hitTestResult
+            val isImage =
+                hit.type == WebView.HitTestResult.IMAGE_TYPE ||
+                    hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            val isLink =
+                hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                    hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            if (!isImage && !isLink) return@setOnLongClickListener false
+            // For an image inside a link, the hit only knows the image. The link comes in a message.
+            val answer =
+                Handler(Looper.getMainLooper()) { message ->
+                    val link = message.data?.getString("url").takeIf { isLink }
+                    val image = hit.extra.takeIf { isImage }
+                    if (link?.startsWith("http") == true || image != null) {
+                        host.showLongPress(
+                            LongPressTarget(
+                                link = link?.takeIf { it.startsWith("http") },
+                                image = image,
+                                pageUrl = tab.pageUrl,
+                                userAgent = tab.userAgent,
+                            )
+                        )
+                    }
+                    true
+                }
+            view.requestFocusNodeHref(answer.obtainMessage())
+            true
+        }
+    }
+
+/** Requests of service workers do not belong to a WebView, so they are attributed to the open tab. */
+private fun sniffServiceWorkers() {
+    ServiceWorkerController.getInstance()
+        .setServiceWorkerClient(
+            object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                    val tab = BrowserSession.current ?: return null
+                    if (AdBlocker.isBlocked(request.url.toString(), tab.pageUrl))
+                        return AdBlocker.emptyResponse()
+                    sniff(request, tab)
+                    return null
+                }
+            }
+        )
+}
+
+private class TabWebViewClient(private val tab: BrowserTab, private val host: BrowserHost) :
+    WebViewClient() {
+
+    /**
+     * Decides about the first address of a pop-up. Returns true when it must not be loaded, at
+     * least not yet.
+     */
+    private fun stopsPopup(view: WebView, url: String): Boolean {
+        if (!tab.isUndecided || !url.startsWith("http")) return false
+        val openerUrl = tab.opener?.pageUrl.orEmpty()
+        when {
+            AdBlocker.isBlocked(url, openerUrl) -> mainThread.post { host.closeTab(tab) }
+            // "Open in a new tab" links of the same site need no question.
+            DownloadUtil.cookieDomain(url) == DownloadUtil.cookieDomain(openerUrl) -> {
+                tab.accept()
+                host.openTab(tab)
+                return false
+            }
+            else -> host.askForPopup(tab, url)
+        }
+        return true
+    }
+
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val url = request.url.toString()
+        if (request.isForMainFrame && stopsPopup(view, url)) return true
+        return when (request.url.scheme?.lowercase()) {
+            "http",
+            "https" ->
+                // An ad that replaces the page by itself. A tapped link is the user's own choice.
+                request.isForMainFrame && !request.hasGesture() && AdBlocker.isBlocked(url, tab.pageUrl)
+            "about",
+            "blob",
+            "data",
+            "javascript" -> false
+            // Other schemes belong to other apps. Pages cannot open those by themselves.
+            else -> {
+                val fallback = runCatching {
+                    Intent.parseUri(url, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url")
+                }
+                val webUrl = fallback.getOrNull()?.takeIf { it.startsWith("http") }
+                if (webUrl != null) {
+                    if (!AdBlocker.isBlocked(webUrl, tab.pageUrl)) view.loadUrl(webUrl)
+                } else if (request.hasGesture()) host.askToOpenApp(url)
+                true
+            }
+        }
+    }
+
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url.toString()
+        if (request.isForMainFrame) tab.nextUrl = url
+        else if (AdBlocker.isBlocked(url, tab.pageUrl)) return AdBlocker.emptyResponse()
+        else sniff(request, tab)
+        return null
+    }
+
+    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        if (stopsPopup(view, url)) {
+            view.stopLoading()
+            return
+        }
+        tab.nextUrl = null
+        if (BrowserSession.undecidedPopup?.opener === tab) BrowserSession.undecidedPopup = null
+        if (url != tab.pageUrl) {
+            // Forget the previous page's name and thumbnail so a new download never uses them.
+            tab.pageTitle = ""
+            tab.pageThumbnail = ""
+        }
+        tab.pageUrl = url
+        tab.url = url
+        tab.title = ""
+    }
+
+    override fun onPageFinished(view: WebView, url: String) {
+        updateNavigation(view)
+        tab.guessedUrl = null
+        tab.historyIndex = view.copyBackForwardList().currentIndex
+        CookieManager.getInstance().flush()
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        updateNavigation(view)
+        // Sites that change pages by script never call onPageStarted. Without this, the next page's
+        // title would replace the title of media found earlier. Before the first title arrives it
+        // is still the same page loading.
+        val index = view.copyBackForwardList().currentIndex
+        if (tab.pageTitle.isNotBlank() && url != tab.pageUrl) {
+            // The same place in the Back list: the page only gave itself another address.
+            if (index == tab.historyIndex) MediaSniffer.movePage(from = tab.pageUrl, to = url)
+            tab.pageUrl = url
+            tab.url = url
+        }
+        tab.historyIndex = index
+        if (!isReload) BrowserStore.addToHistory(SavedPage(url, tab.pageTitle))
+    }
+
+    private fun updateNavigation(view: WebView) {
+        tab.canGoBack = view.canGoBack()
+        tab.canGoForward = view.canGoForward()
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        val guess = tab.guessedUrl ?: return
+        if (!request.isForMainFrame) return
+        tab.guessedUrl = null
+        if (request.url.toString().removeSuffix("/") == guess.removeSuffix("/")) {
+            view.loadUrl(guess.replaceFirst("https://", "http://"))
+        }
+    }
+
+    override fun onReceivedSslError(
+        view: WebView,
+        handler: SslErrorHandler,
+        error: android.net.http.SslError,
+    ) {
+        handler.cancel()
+        if (error.url == tab.nextUrl) view.context.makeToast(R.string.browser_not_secure)
+    }
+
+    /** Without this, a page that crashes or needs too much memory closes the whole app. */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        tab.hasCrashed = true
+        tab.progress = 100
+        tab.unload()
+        if (tab.isUndecided) host.closeTab(tab)
+        return true
+    }
+}
+
+private class TabChromeClient(private val tab: BrowserTab, private val host: BrowserHost) :
+    WebChromeClient() {
+
+    override fun onProgressChanged(view: WebView, newProgress: Int) {
+        tab.progress = newProgress
+    }
+
+    override fun onReceivedTitle(view: WebView, title: String?) {
+        // The official page title; used to name downloaded files.
+        tab.pageTitle = title.orEmpty()
+        tab.title = title.orEmpty()
+        MediaSniffer.updatePage(tab.pageUrl, title = title.orEmpty())
+        if (!title.isNullOrBlank()) BrowserStore.addToHistory(SavedPage(tab.pageUrl, title))
+    }
+
+    override fun onShowCustomView(view: View, callback: CustomViewCallback) =
+        host.showFullscreen(view, callback)
+
+    override fun onHideCustomView() = host.hideFullscreen()
+
+    override fun onCreateWindow(
+        view: WebView,
+        isDialog: Boolean,
+        isUserGesture: Boolean,
+        resultMsg: Message,
+    ): Boolean {
+        // Pages may only open windows when the user taps something, as in other browsers.
+        if (!isUserGesture) return false
+        val popup = BrowserTab(initialUrl = "", opener = tab)
+        popup.isUndecided = true
+        BrowserSession.undecidedPopup = popup
+        // The page keeps its connection to this window, which logins with a pop-up need.
+        (resultMsg.obj as WebView.WebViewTransport).webView = popup.createEmpty(view.context, host)
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    override fun onCloseWindow(window: WebView) = host.closeTab(tab)
+
+    override fun onShowFileChooser(
+        webView: WebView,
+        filePathCallback: ValueCallback<Array<Uri>>,
+        fileChooserParams: FileChooserParams,
+    ): Boolean {
+        host.pickFiles(fileChooserParams, filePathCallback)
+        return true
+    }
+}

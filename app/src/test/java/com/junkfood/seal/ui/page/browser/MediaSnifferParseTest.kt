@@ -27,7 +27,7 @@ class MediaSnifferParseTest {
 
     @Test
     fun masterPlaylistYieldsEveryResolution() {
-        val variants = MediaSniffer.parseHlsVariants(sixResolutionMaster)
+        val variants = MediaParser.parseHlsVariants(sixResolutionMaster)
         assertEquals(6, variants.size)
         assertEquals(
             listOf("3840x2160", "2560x1440", "1920x1080", "1280x720", "960x540", "854x480"),
@@ -39,7 +39,7 @@ class MediaSnifferParseTest {
     @Test
     fun variantWithoutResolutionKeepsBandwidth() {
         val body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1200000\nlow/index.m3u8\n"
-        val v = MediaSniffer.parseHlsVariants(body).single()
+        val v = MediaParser.parseHlsVariants(body).single()
         assertNull(v.width)
         assertNull(v.height)
         assertEquals(1_200_000L, v.bitrate)
@@ -51,7 +51,7 @@ class MediaSnifferParseTest {
         SniffedMedia(url, pageUrl, "UA", SniffedKind.Stream, pageTitle = "Title", pageThumbnail = "t.jpg")
 
     private fun List<SniffedMedia>.resolved(offered: SniffedMedia, body: String) =
-        with(MediaSniffer) { withHlsMaster(offered, parseHlsMaster(offered.url, body)!!) }
+        with(MediaSniffer) { withHlsMaster(offered, MediaParser.parseHlsMaster(offered.url, body)!!) }
 
     @Test
     fun masterWithSoundListsEachVariantInsteadOfItself() {
@@ -95,7 +95,7 @@ class MediaSnifferParseTest {
             .trimIndent()
 
     @Test
-    fun masterWithSeparateAudioStaysListedAndSilentVariantsAreRemoved() {
+    fun masterWithSeparateAudioIsListedOncePerQualityInsteadOfItsSilentVariants() {
         val master = media(masterUrl)
         // The player already loaded one silent quality and the audio track.
         val before =
@@ -106,8 +106,9 @@ class MediaSnifferParseTest {
                 media("https://cdn.example.com/other.m3u8"),
             )
         val items = before.resolved(master, separateAudioMaster)
-        assertEquals(listOf("https://cdn.example.com/other.m3u8", masterUrl), items.map { it.url })
-        assertEquals("1920×1080", items.last().resolutionLabel)
+        assertEquals("https://cdn.example.com/other.m3u8", items.first().url)
+        assertEquals(listOf("$masterUrl#1080", "$masterUrl#720"), items.drop(1).map { it.key })
+        assertEquals(listOf("1920×1080", "1280×720"), items.drop(1).map { it.resolutionLabel })
         assertEquals("Title", items.last().pageTitle)
     }
 
@@ -122,9 +123,9 @@ class MediaSnifferParseTest {
             720.m3u8
             """
                 .trimIndent()
-        val parsed = MediaSniffer.parseHlsMaster(masterUrl, body)!!
+        val parsed = MediaParser.parseHlsMaster(masterUrl, body)!!
         assertEquals(listOf("https://cdn.example.com/v/720.m3u8"), parsed.playable.map { it.uri })
-        assertNull(parsed.bestWithSeparateAudio)
+        assertTrue(parsed.withSeparateAudio.isEmpty())
         assertTrue(parsed.partialUrls.isEmpty())
     }
 
@@ -150,7 +151,7 @@ class MediaSnifferParseTest {
         writeBe32(payload, 76, width)
         writeBe32(payload, 80, height)
         val box = byteArrayOf(0, 0, 0, (8 + payload.size).toByte()) + "tkhd".toByteArray() + payload
-        assertEquals(1920 to 1080, MediaSniffer.parseTkhdDimensions(box))
+        assertEquals(1920 to 1080, MediaParser.parseTkhdDimensions(box))
     }
 
     private fun box(type: String, size: Int, payload: ByteArray = ByteArray(0)): ByteArray {
@@ -163,7 +164,7 @@ class MediaSnifferParseTest {
     @Test
     fun moovIsFoundBehindTheMediaData() {
         val start = box("ftyp", 24, ByteArray(16)) + box("free", 8) + box("mdat", 5_000_000, ByteArray(64))
-        assertEquals(24L + 8 + 5_000_000, MediaSniffer.moovAfterMediaData(start))
+        assertEquals(24L + 8 + 5_000_000, MediaParser.moovAfterMediaData(start))
     }
 
     @Test
@@ -172,17 +173,138 @@ class MediaSnifferParseTest {
         writeBe32(size, 0, 1)
         writeBe32(size, 4, 0)
         val start = box("ftyp", 16, ByteArray(8)) + box("mdat", 1, size + ByteArray(16))
-        assertEquals(16L + (1L shl 32), MediaSniffer.moovAfterMediaData(start))
+        assertEquals(16L + (1L shl 32), MediaParser.moovAfterMediaData(start))
     }
 
     @Test
     fun noMoovPositionForOtherFiles() {
-        assertNull(MediaSniffer.moovAfterMediaData("<html><body>not a video</body></html>".toByteArray()))
-        assertNull(MediaSniffer.moovAfterMediaData(ByteArray(64)))
-        assertNull(MediaSniffer.moovAfterMediaData(ByteArray(0)))
+        assertNull(MediaParser.moovAfterMediaData("<html><body>not a video</body></html>".toByteArray()))
+        assertNull(MediaParser.moovAfterMediaData(ByteArray(64)))
+        assertNull(MediaParser.moovAfterMediaData(ByteArray(0)))
         // A size near the largest number must not overflow.
         val huge = box("free", 1, ByteArray(8) { if (it == 0) 0x7F else -1 }) + ByteArray(64)
-        assertNull(MediaSniffer.moovAfterMediaData(huge))
+        assertNull(MediaParser.moovAfterMediaData(huge))
+    }
+
+    @Test
+    fun mp4WithLargeNumbersReadsVideoDimensions() {
+        val payload = ByteArray(88 + 8)
+        payload[0] = 1 // version 1: 64-bit times
+        writeBe32(payload, 84, 0x40000000) // last value of the matrix
+        writeBe32(payload, 88, 1280 shl 16)
+        writeBe32(payload, 92, 720 shl 16)
+        assertEquals(1280 to 720, MediaParser.parseTkhdDimensions(box("tkhd", 104, payload)))
+    }
+
+    @Test
+    fun mvhdGivesTheLengthOfTheVideo() {
+        val payload = ByteArray(24)
+        writeBe32(payload, 12, 1000)
+        writeBe32(payload, 16, 90_500)
+        assertEquals(90.5, MediaParser.parseMvhdSeconds(box("mvhd", 32, payload))!!, 0.001)
+        writeBe32(payload, 16, -1) // unknown
+        assertNull(MediaParser.parseMvhdSeconds(box("mvhd", 32, payload)))
+    }
+
+    @Test
+    fun webmTrackGivesTheResolution() {
+        fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+        val header = bytes(0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42)
+        val track = bytes(0xE0, 0x88, 0xB0, 0x82, 0x07, 0x80, 0xBA, 0x82, 0x04, 0x38)
+        assertEquals(1920 to 1080, MediaParser.parseWebmDimensions(header + track))
+        assertNull(MediaParser.parseWebmDimensions(track + header))
+    }
+
+    @Test
+    fun onlyRealMediaLooksLikeMedia() {
+        assertTrue(MediaParser.looksLikeMedia(box("ftyp", 24, ByteArray(16))))
+        assertTrue(MediaParser.looksLikeMedia("ID3".toByteArray() + ByteArray(20)))
+        assertTrue(!MediaParser.looksLikeMedia("<!doctype html><html>".toByteArray()))
+        assertTrue(!MediaParser.looksLikeMedia("{\"error\":\"expired\"}".toByteArray()))
+        assertTrue(!MediaParser.looksLikeMedia(ByteArray(3)))
+    }
+
+    @Test
+    fun playlistDetailsTellLiveAndProtectedStreamsApart() {
+        val live = "#EXTM3U\n#EXTINF:6.0,\na.ts\n#EXTINF:4.5,\nb.ts\n"
+        assertEquals(MediaParser.HlsDetails(2, 10.5, isLive = true, isProtected = false), MediaParser.parseHlsDetails(live))
+        assertTrue(!MediaParser.parseHlsDetails("$live#EXT-X-ENDLIST\n").isLive)
+        val aes = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"
+        val fairPlay = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://1\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n"
+        val widevine = "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"\n"
+        assertEquals(listOf(false, true, true), listOf(aes, fairPlay, widevine).map(MediaParser::isHlsProtected))
+    }
+
+    private val dashManifest =
+        """
+        <MPD type="static" mediaPresentationDuration="PT1H2M3.5S">
+        <AdaptationSet contentType="video">
+        <Representation id="0" width="640" height="360" bandwidth="800000"/>
+        <Representation id="1" width="1280" height="720" bandwidth="2000000"/>
+        <Representation id="2" width="1280" height="720" bandwidth="3000000"/>
+        </AdaptationSet><AdaptationSet contentType="audio"><Representation id="3" bandwidth="128000"/></AdaptationSet>
+        </MPD>
+        """
+            .trimIndent()
+
+    @Test
+    fun dashManifestIsListedOncePerQuality() {
+        val offered = media("https://cdn.example.com/v/manifest.mpd")
+        val items = with(MediaSniffer) { listOf(offered).withDash(offered, MediaParser.parseDash(dashManifest)) }
+        assertEquals(listOf(720, 360), items.map { it.pickHeight })
+        assertEquals(3_000_000L, items.first().bitrate)
+        assertEquals("1:02:03", items.first().durationLabel)
+        assertTrue(items.first().sizeIsEstimate)
+        assertTrue(!items.first().isProtected)
+        assertTrue(MediaParser.parseDash("$dashManifest<ContentProtection/>").isProtected)
+    }
+
+    @Test
+    fun isoDurations() {
+        assertEquals(90.0, MediaParser.parseIsoDuration("PT1M30S")!!, 0.0)
+        assertEquals(86_400.0, MediaParser.parseIsoDuration("P1D")!!, 0.0)
+        assertNull(MediaParser.parseIsoDuration("soon"))
+    }
+
+    @Test
+    fun aSecondReportOnlyFillsWhatIsMissing() {
+        val first = media("https://cdn.example.com/1.mp4").copy(height = 480)
+        val merged = first.withDetailsOf(first.copy(height = 1080, width = 1920, durationSec = 12.0, pageTitle = ""))
+        assertEquals(480, merged.height)
+        assertEquals(1920, merged.width)
+        assertEquals("Title", merged.pageTitle)
+        assertEquals("0:12", merged.durationLabel)
+    }
+
+    @Test
+    fun mediaMovesToThePageThatUsesItNow() {
+        val first = media("https://cdn.example.com/1.mp4", pageUrl = "https://example.com/1").copy(sizeBytes = 5L)
+        val second = first.copy(pageUrl = "https://example.com/2", referer = "https://example.com/", pageTitle = "", sizeBytes = null)
+        val moved = first.withDetailsOf(second)
+        assertEquals("https://example.com/2", moved.pageUrl)
+        assertEquals("https://example.com/", moved.referer)
+        assertEquals("", moved.pageTitle) // not the title of the first page
+        assertEquals(5L, moved.sizeBytes)
+    }
+
+    @Test
+    fun piecesOfStreamsAreNotListed() {
+        fun isPiece(url: String) = MediaSniffer.isPieceOfStream(url, url.substringBefore('?').substringAfterLast('/'))
+        listOf(
+                "https://a.com/video-seg-12.mp4",
+                "https://a.com/init.mp4",
+                "https://a.com/chunk_3.m4a",
+                "https://video.fbcdn.net/v/123.mp4?bytestart=0&byteend=999",
+                "https://rr3.sn-x.googlevideo.com/videoplayback?id=1",
+            )
+            .forEach { assertTrue(it, isPiece(it)) }
+        listOf(
+                "https://a.com/movie.mp4",
+                "https://a.com/Initial%20D.mp4",
+                "https://a.com/segments-explained.mp4",
+                "https://a.com/clip.mp4?token=init&range=all",
+            )
+            .forEach { assertTrue(it, !isPiece(it)) }
     }
 
     private fun writeBe32(b: ByteArray, at: Int, v: Int) {

@@ -304,6 +304,14 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     )
                 }
 
+                animatedComposable(Route.BROWSER) {
+                    BrowserPage(
+                        onNavigateBack = onNavigateBack,
+                        // Home shows the dialog. This page goes there for a shared link.
+                        onDownloadPage = dialogViewModel::setSharedUrl,
+                    )
+                }
+
                 settingsGraph(
                     onNavigateBack = onNavigateBack,
                     onNavigateTo = { route ->
@@ -409,9 +417,6 @@ fun NavGraphBuilder.settingsGraph(
                 onNavigateToSecurity = { onNavigateTo(Route.SECURITY_SETTINGS) },
                 onNavigateToHiddenContent = { onNavigateTo(Route.HIDDEN_CONTENT) },
             )
-        }
-        animatedComposable(Route.BROWSER) {
-            BrowserPage(onNavigateBack = onNavigateBack)
         }
         animatedComposable(Route.HIDDEN_CONTENT) {
             HiddenContentPage(onNavigateBack = onNavigateBack)

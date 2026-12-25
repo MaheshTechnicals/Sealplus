@@ -369,8 +369,7 @@ object DownloadUtil {
                         addOption("-x")
                     }
                     applyFormatSorter(this@with, toFormatSorter())
-                    if (referer.isNotEmpty()) addOption("--referer", referer)
-                    if (pageUserAgent.isNotEmpty()) addOption("--user-agent", pageUserAgent)
+                    addBrowserHeaders(this@with, url)
                     if (cookies) {
                         enableCookies(userAgentString)
                     }
@@ -514,8 +513,12 @@ object DownloadUtil {
         val downloadDocs: Boolean = false,
         /** Page URL the media was found on; sent as --referer for sniffed browser downloads. */
         val referer: String = "",
+        /** Origin header of the player that loaded the media, or empty when it sent none. */
+        val origin: String = "",
         /** User-Agent of the browser session that found the media (empty = yt-dlp default). */
         val pageUserAgent: String = "",
+        /** Send the cookies that the in-app browser has for the media and its page. */
+        val browserCookies: Boolean = false,
     ) {
         companion object {
             val EMPTY =
@@ -649,6 +652,39 @@ object DownloadUtil {
                 addOption("--add-header", "User-Agent:$userAgentString")
             }
         }
+    }
+
+    /** For media found in the in-app browser: what its page would send with the request. */
+    private fun YoutubeDLRequest.addBrowserHeaders(preferences: DownloadPreferences, url: String) {
+        with(preferences) {
+            if (referer.isNotEmpty()) addOption("--referer", referer)
+            if (origin.isNotEmpty()) addOption("--add-header", "Origin:$origin")
+            if (pageUserAgent.isNotEmpty()) addOption("--user-agent", pageUserAgent)
+            if (!browserCookies || cookies) return
+        }
+        val manager = CookieManager.getInstance()
+        val found =
+            listOf(url, preferences.referer)
+                .filter { it.startsWith("http") }
+                .flatMap { address ->
+                    val host = address.toHttpUrlOrNull()?.host.orEmpty()
+                    val isIpAddress = host.contains(':') || host.matches(Regex("[\\d.]+"))
+                    parseHeaderCookies(address, manager.getCookie(address).orEmpty()).map {
+                        // An IP address has no subdomains.
+                        val domain = if (isIpAddress) host else it.domain
+                        it.copy(
+                            domain = domain,
+                            includeSubdomains = !isIpAddress,
+                            // Some of them may not be sent without encryption.
+                            secure = address.startsWith("https://"),
+                        )
+                    }
+                }
+                .distinctBy { it.domain to it.name }
+        if (found.isEmpty()) return
+        val file = File.createTempFile("cookies-", ".txt", context.cacheDir)
+        file.writeText(found.toCookiesFileContent())
+        addOption("--cookies", file.absolutePath)
     }
 
     /**
@@ -1282,8 +1318,7 @@ object DownloadUtil {
                     addOption("--continue")
                     enableRetryOptions()
                     //                addOption("-v")
-                    if (referer.isNotEmpty()) addOption("--referer", referer)
-                    if (pageUserAgent.isNotEmpty()) addOption("--user-agent", pageUserAgent)
+                    addBrowserHeaders(this@with, url)
                     if (cookies) {
                         // runCatching inside apply (which is inline) lets us use return
                         // to surface cookie-setup failures as Result.failure — the non-local

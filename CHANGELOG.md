@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🌐 In-App Browser
+
+* **More Media Found** — Players inside frames, playlists without a file extension, signed links, DASH manifests and media loaded by service workers are listed now. Before, a video disappeared from the list when its server refused a size request
+* **Logins and Protected Sites** — Downloads send the cookies, Referer and Origin of the page's own player, so files behind a login or a hotlink check can be saved
+* **Download from This Page** — One tap opens the download dialog for YouTube, Instagram, Facebook, X and all other sites that yt-dlp knows
+* **Every Quality** — Streams with separate sound are listed once per resolution. Live streams and DRM-protected streams are marked
+* **Direct Links** — Videos and songs that a page only links to are listed as well
+* **Any File** — Documents, archives and other files are saved to Download/SealPlus/Files. File names can be changed first, and videos can be saved as audio
+* **Tabs** — Open several pages, also with a long press on a link. Logins that need a pop-up window work
+* **Menu** — Bookmarks, history, find in page, desktop site, ad blocker, share and clear browsing data
+* **Uploads** — Pages can ask for files
+* **Stays Open** — The browser stays on its page after a download has started
+* **No More App Crash** — A page that crashes or needs too much memory no longer closes the app
+* **Recognised as Chrome** — A broken User-Agent made some sites hide their videos or refuse logins, also in the cookie browser
+
+### 🧰 SealPlus Extras & Queue
+
+* **Pause Really Pauses** — With Aria2 on, a paused or canceled download went on in the background, and resuming could damage the file
+* **WiFi Only** — Running downloads stop when the phone changes from Wi-Fi to mobile data, and continue on Wi-Fi
+* **Settings Apply at Once** — Changing the network type or the number of parallel downloads starts or stops waiting downloads immediately
+* **Parallel Downloads** — Phones with few CPU cores run as many downloads at once as chosen
+* **Back on the Lock Screen** — Returns to SealPlus Extras instead of leaving it
+* **Aria2c Connections** — The setting says when it has no effect because Aria2 is off
+
+### 🔧 Other
+
 * **Update Dialog** — Tapping "Update" shows the progress at once instead of nothing until GitHub answers, tapping again no longer starts a second download of the same file, and closing the dialog stops the download
 
 ## [3.2.0] - 2026-12-25

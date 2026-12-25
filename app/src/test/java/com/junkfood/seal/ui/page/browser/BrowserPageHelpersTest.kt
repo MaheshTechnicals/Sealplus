@@ -1,5 +1,7 @@
 package com.junkfood.seal.ui.page.browser
 
+import com.junkfood.seal.ui.common.chromeUserAgent
+import com.junkfood.seal.ui.common.desktopUserAgent
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
@@ -59,20 +61,74 @@ class BrowserPageHelpersTest {
     }
 
     @Test
-    fun findPageThumbnail_readsOgImage() {
-        val html = """<meta property="og:image" content="https://cdn.example.com/t.jpg">"""
-        assertEquals("https://cdn.example.com/t.jpg", findPageThumbnail(html))
+    fun toLoadableUrl_knowsLocalhost() {
+        assertEquals("https://localhost:8080/a", toLoadableUrl("localhost:8080/a"))
+        assertTrue(toLoadableUrl("localhost and more").startsWith("https://www.google.com/search"))
     }
 
     @Test
-    fun findPageThumbnail_readsVideoPoster() {
-        val html = """<video controls poster="https://cdn.example.com/p.jpg?a=1&amp;b=2"></video>"""
-        assertEquals("https://cdn.example.com/p.jpg?a=1&b=2", findPageThumbnail(html))
+    fun refererFollowsTheBrowserRules() {
+        val frame = "https://player.example.com/embed/1?a=b#t"
+        assertEquals("https://player.example.com/embed/1?a=b", PageScript.refererFor(frame, "https://player.example.com/v.mp4"))
+        assertEquals("https://player.example.com/", PageScript.refererFor(frame, "https://cdn.example.com/v.mp4"))
+        assertEquals("", PageScript.refererFor(frame, "http://cdn.example.com/v.mp4"))
+        assertEquals("", PageScript.refererFor("about:blank", "https://cdn.example.com/v.mp4"))
     }
 
     @Test
-    fun findPageThumbnail_emptyWhenNone() {
-        assertEquals("", findPageThumbnail("<html></html>"))
+    fun aPageCannotSpeakForAnotherSite() {
+        assertEquals("https://a.com/x", PageScript.trustedFrameUrl("https://a.com/x", "https://a.com"))
+        assertEquals("https://a.com/", PageScript.trustedFrameUrl("about:srcdoc", "https://a.com"))
+        assertEquals(null, PageScript.trustedFrameUrl("https://bank.com/", "https://a.com"))
+        assertEquals(null, PageScript.trustedFrameUrl("http://a.com/", "https://a.com"))
+        assertEquals(null, PageScript.trustedFrameUrl("about:blank", "null"))
+    }
+
+    @Test
+    fun aWebsiteCannotReachTheLocalNetwork() {
+        val page = "https://example.com/"
+        listOf("http://192.168.1.1/x.m3u8", "http://10.0.0.5/", "http://172.20.1.1/", "http://127.0.0.1:8080/", "http://localhost/a", "http://[::1]/", "http://nas.local/v.mp4")
+            .forEach { assertTrue(it, !BrowserHttp.mayPageRequest(it, page)) }
+        listOf("https://cdn.example.com/v.mp4", "http://172.32.1.1/v.mp4", "http://100.1.2.3/v.mp4", "https://10tv.com/v.mp4")
+            .forEach { assertTrue(it, BrowserHttp.mayPageRequest(it, page)) }
+        // The user has opened the page of a media server at home.
+        assertTrue(BrowserHttp.mayPageRequest("http://192.168.1.1:9000/v.mp4", "http://192.168.1.1/"))
+    }
+
+    @Test
+    fun fileNameComesFromTheServer() {
+        assertEquals("Report 2026 €.xlsx", nameFromDisposition("attachment; filename*=UTF-8''Report%202026%20%E2%82%AC.xlsx"))
+        assertEquals("a+b.zip", nameFromDisposition("attachment; filename=\"x.zip\"; filename*=utf-8'en'a+b.zip"))
+        assertEquals("My Movie.mp4", nameFromDisposition("attachment; filename=\"My Movie.mp4\""))
+        assertEquals("plain.pdf", nameFromDisposition("attachment; filename=plain.pdf"))
+        assertEquals("passwd", nameFromDisposition("attachment; filename=\"../../etc/passwd\""))
+        assertEquals(null, nameFromDisposition("inline"))
+    }
+
+    @Test
+    fun userAgentIsThatOfChrome() {
+        val webView = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.0.0 Mobile Safari/537.36"
+        val chrome = chromeUserAgent(webView)
+        assertEquals("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36", chrome)
+        assertEquals("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36", desktopUserAgent(chrome))
+    }
+
+    @Test
+    fun adHostsIncludeTheirSubdomainsOnly() {
+        assertTrue(AdBlocker.isAdHost("ads.exoclick.com"))
+        assertTrue(AdBlocker.isAdHost("DOUBLECLICK.net"))
+        assertTrue(!AdBlocker.isAdHost("notexoclick.com"))
+        assertTrue(!AdBlocker.isAdHost("example.com"))
+        assertTrue(!AdBlocker.isAdHost(""))
+    }
+
+    @Test
+    fun historyMovesAPageToTheTop() {
+        val list = List(300) { SavedPage("https://a.com/$it", "Page $it") }
+        val visited = list.withVisit(SavedPage("https://a.com/7", "New title"))
+        assertEquals(SavedPage("https://a.com/7", "New title"), visited.first())
+        assertEquals(300, visited.size)
+        assertEquals(300, list.withVisit(SavedPage("https://b.com")).size)
     }
 
     @Test

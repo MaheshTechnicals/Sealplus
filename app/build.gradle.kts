@@ -193,7 +193,7 @@ dependencies {
     // AndroidX WebKit — provides WebViewCompat.addDocumentStartJavaScript() which
     // injects JavaScript BEFORE any page script runs. Required to inject the
     // window.chrome shim that bypasses Meta's (Facebook/Instagram) bot detection.
-    implementation("androidx.webkit:webkit:1.16.0")
+    implementation("androidx.webkit:webkit:1.18.0")
 
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.ext)

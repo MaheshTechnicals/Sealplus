@@ -40,18 +40,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.webkit.UserAgentMetadata
-import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.ui.common.chromeUserAgent
+import com.junkfood.seal.ui.common.identifyAsChrome
 import com.junkfood.seal.util.USER_AGENT_STRING
 
 private const val TAG = "WebViewPage"
-
-private const val DESKTOP_CHROME_UA =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/136.0.0.0 Safari/537.36"
 
 // =============================================================================
 // WHY FACEBOOK / INSTAGRAM LOGIN PAGES SHOWED A BLANK PAGE
@@ -84,7 +80,7 @@ private const val DESKTOP_CHROME_UA =
 // Anti-detection JavaScript shim — injected before every page's own scripts.
 // Fixes LAYER 2 (client-side fingerprinting).
 // ---------------------------------------------------------------------------
-private val ANTI_DETECTION_SCRIPT = """
+internal val ANTI_DETECTION_SCRIPT = """
 (function() {
   'use strict';
   try {
@@ -370,73 +366,14 @@ fun WebViewPage(cookiesViewModel: CookiesViewModel, onDismissRequest: () -> Unit
                             javaScriptCanOpenWindowsAutomatically = true
                             mediaPlaybackRequiresUserGesture = false
 
-                            // Strip " wv" suffix so User-Agent string looks like real Chrome.
-                            val chromeLikeUA = userAgentString.replace(Regex("\\swv\\b"), "")
                             // Douyin's login page sends mobile browsers straight to the download
                             // page, so it is opened as a desktop Chrome session (issue #27).
                             val desktopLogin = websiteUrl.contains("douyin.com", ignoreCase = true)
-                            setUserAgentString(if (desktopLogin) DESKTOP_CHROME_UA else chromeLikeUA)
-                            USER_AGENT_STRING.updateString(chromeLikeUA)
-
-                            // -----------------------------------------------------------------
-                            // CRITICAL FIX — Layer 1: Sec-CH-UA header override
-                            //
-                            // Android WebView sends `Sec-CH-UA: "Android WebView";v="136"`.
-                            // Meta's (Facebook/Instagram) servers check this HTTP header
-                            // BEFORE sending HTML. Seeing "Android WebView" they return a
-                            // blank page response — before any JavaScript can run.
-                            //
-                            // WebSettingsCompat.setUserAgentMetadata() is the ONLY way to
-                            // change the Sec-CH-UA header. JavaScript injection cannot change
-                            // outgoing HTTP request headers.
-                            //
-                            // Feature requires WebView 112+ / androidx.webkit 1.9.0+.
-                            // On older WebViews the JS fallback in ANTI_DETECTION_SCRIPT
-                            // overrides navigator.userAgentData as a partial mitigation.
-                            // -----------------------------------------------------------------
-                            if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
-                                runCatching {
-                                    val current = WebSettingsCompat.getUserAgentMetadata(this)
-                                    // Only patch if "Google Chrome" brand is missing —
-                                    // indicating this is a WebView environment.
-                                    if (current.brandVersionList.isNotEmpty() &&
-                                        current.brandVersionList.none { it.brand == "Google Chrome" }
-                                    ) {
-                                        val newBrands = current.brandVersionList.map { bv ->
-                                            if (bv.brand == "Android WebView") {
-                                                // Replace "Android WebView" with "Google Chrome"
-                                                // keeping the same version numbers.
-                                                UserAgentMetadata.BrandVersion.Builder()
-                                                    .setBrand("Google Chrome")
-                                                    .setMajorVersion(bv.majorVersion)
-                                                    .setFullVersion(
-                                                        bv.fullVersion.ifEmpty { bv.majorVersion }
-                                                    )
-                                                    .build()
-                                            } else bv
-                                        }
-                                        // Rebuild metadata, preserving all existing fields
-                                        // except the brands list.
-                                        val metaBuilder = UserAgentMetadata.Builder()
-                                            .setBrandVersionList(newBrands)
-                                            .setMobile(!desktopLogin)
-                                        current.platform?.let       { metaBuilder.setPlatform(it) }
-                                        current.platformVersion?.let { metaBuilder.setPlatformVersion(it) }
-                                        current.architecture?.let   { metaBuilder.setArchitecture(it) }
-                                        current.model?.let          { metaBuilder.setModel(it) }
-                                        metaBuilder.setBitness(current.bitness)
-                                        metaBuilder.setWow64(current.isWow64)
-                                        WebSettingsCompat.setUserAgentMetadata(
-                                            this, metaBuilder.build()
-                                        )
-                                        Log.d(TAG, "Sec-CH-UA brands patched: Android WebView → Google Chrome")
-                                    }
-                                }.onFailure { e ->
-                                    Log.w(TAG, "UA brand metadata override failed: ${e.message}")
-                                }
-                            } else {
-                                Log.d(TAG, "USER_AGENT_METADATA not supported; JS fallback will handle userAgentData")
-                            }
+                            // Layer 1 of the fix described at the top of this file.
+                            identifyAsChrome(isDesktop = desktopLogin)
+                            USER_AGENT_STRING.updateString(
+                                chromeUserAgent(WebSettings.getDefaultUserAgent(context))
+                            )
                         }
 
                         cookieManager.setAcceptCookie(true)

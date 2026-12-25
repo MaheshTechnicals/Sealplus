@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
@@ -46,7 +48,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,11 +66,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.SealDialog
 
 /** One action in the bottom bar (phones) or the side rail (tablets and landscape). */
 internal data class BrowserNavAction(
@@ -134,7 +142,10 @@ internal fun BrowserNavigationRail(actions: List<BrowserNavAction>) {
     }
 }
 
-/** Rounded address field. Shows a lock for https pages and a reload or stop button at the end. */
+/**
+ * Rounded address field with a lock for https pages, a reload or stop button and the [menu], which
+ * gets a function that closes it.
+ */
 @Composable
 internal fun AddressBar(
     value: String,
@@ -143,7 +154,9 @@ internal fun AddressBar(
     onFocusChanged: (Boolean) -> Unit,
     onGo: () -> Unit,
     onReloadOrStop: () -> Unit,
+    menu: @Composable (onClose: () -> Unit) -> Unit,
 ) {
+    var isMenuOpen by remember { mutableStateOf(false) }
     val secure = value.startsWith("https://", ignoreCase = true)
     var field by remember { mutableStateOf(TextFieldValue(value)) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
@@ -207,22 +220,19 @@ internal fun AddressBar(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
+            Box {
+                IconButton(onClick = { isMenuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.show_more_actions),
+                    )
+                }
+                DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+                    menu { isMenuOpen = false }
+                }
+            }
         }
     }
-}
-
-private val adHosts = listOf("adtng.com", "trafficjunky", "trafficfactory", "exoclick", "juicyads", "vcmdiawe")
-
-/**
- * True for the real video, false for previews and ad creatives. Known sizes under 2 MB are
- * previews. Streams (HLS/DASH) have no size yet, so they are kept.
- */
-internal fun isMainMedia(media: SniffedMedia): Boolean {
-    if (adHosts.any { media.host.contains(it, ignoreCase = true) }) return false
-    if (media.fileName.contains("_fb", ignoreCase = true)) return false
-    val size = media.sizeBytes
-    if (media.kind != SniffedKind.Stream && size != null && !media.sizeIsEstimate && size < 2_000_000L) return false
-    return true
 }
 
 @Composable
@@ -236,19 +246,23 @@ private fun SniffedKind.label(): String =
 
 /**
  * The list of detected files. Tap a card to open the download dialog; nothing downloads until the
- * user confirms there.
+ * user confirms there. [onDownloadPage] is null when the tab shows no web page.
  */
 @Composable
 internal fun DetectedFilesContent(
-    items: List<SniffedMedia>,
+    onThisPage: List<SniffedMedia>,
+    onOtherPages: List<SniffedMedia>,
+    pageTitle: String,
+    onDownloadPage: (() -> Unit)?,
     onOpen: (SniffedMedia) -> Unit,
     onCopyLink: (SniffedMedia) -> Unit,
     onRemove: (SniffedMedia) -> Unit,
     onClearAll: () -> Unit,
     onClose: () -> Unit,
 ) {
-    // Only real files are listed. Small previews and ad clips are hidden.
-    val visible = items.filter { isMainMedia(it) }
+    val (main, small) = onThisPage.partition { isMainMedia(it) }
+    val earlier = onOtherPages.filter { isMainMedia(it) }
+    var showSmall by remember { mutableStateOf(false) }
     // Half the screen height at most, so the list stays usable in landscape and on small screens.
     val listMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.5f).coerceAtMost(440.dp)
 
@@ -263,7 +277,7 @@ internal fun DetectedFilesContent(
             )
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
                 Text(
-                    text = visible.size.toString(),
+                    text = main.size.toString(),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -274,14 +288,12 @@ internal fun DetectedFilesContent(
             }
         }
 
-        if (visible.isEmpty()) {
-            DetectedEmptyState()
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(max = listMaxHeight),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(visible, key = { it.url }) { media ->
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(max = listMaxHeight),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            fun files(files: List<SniffedMedia>) =
+                items(files, key = { it.key }) { media ->
                     DetectedCard(
                         media = media,
                         onOpen = { onOpen(media) },
@@ -289,9 +301,71 @@ internal fun DetectedFilesContent(
                         onRemove = { onRemove(media) },
                     )
                 }
+
+            if (onDownloadPage != null) item { DownloadPageCard(pageTitle, onDownloadPage) }
+            if (main.isEmpty() && small.isEmpty()) item { DetectedEmptyState() }
+            files(main)
+            if (small.isNotEmpty()) {
+                // Nothing else was found, so one of these may be what the user is looking for.
+                if (main.isEmpty() || showSmall) files(small)
+                else
+                    item {
+                        TextButton(onClick = { showSmall = true }) {
+                            Text(stringResource(R.string.browser_show_small_files, small.size))
+                        }
+                    }
             }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                TextButton(onClick = onClearAll) { Text(text = stringResource(R.string.browser_clear_all)) }
+            if (earlier.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.browser_earlier_pages),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                files(earlier)
+            }
+        }
+        if (onThisPage.isNotEmpty() || earlier.isNotEmpty()) {
+            TextButton(onClick = onClearAll, modifier = Modifier.padding(top = 8.dp)) {
+                Text(text = stringResource(R.string.browser_clear_all))
+            }
+        }
+    }
+}
+
+/** Large sites send their videos in pieces that cannot be downloaded one by one. yt-dlp knows them. */
+@Composable
+private fun DownloadPageCard(pageTitle: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.TravelExplore,
+                contentDescription = null,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
+            Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(
+                    text = stringResource(R.string.browser_download_page),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(R.string.browser_download_page_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = pageTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -338,17 +412,18 @@ private fun DetectedCard(
     onCopyLink: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    val sizeText =
-        media.sizeBytes?.let { (if (media.sizeIsEstimate) "~" else "") + Formatter.formatShortFileSize(context, it) }
-            ?: stringResource(R.string.browser_size_unknown)
+    val sizeText = media.sizeText()
     val partsText = media.segments?.let { stringResource(R.string.browser_parts, it) }
-    val qualityText = media.resolutionLabel ?: media.bitrateLabel ?: media.kind.label()
+    val qualityText = listOfNotNull(
+        media.resolutionLabel ?: media.bitrateLabel ?: media.kind.label(),
+        stringResource(R.string.browser_live).takeIf { media.isLive },
+    ).joinToString(" · ")
     val details = listOfNotNull(media.host, sizeText, partsText, media.durationLabel).joinToString(" · ")
 
     Surface(
         onClick = onOpen,
+        enabled = !media.isProtected,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -380,9 +455,12 @@ private fun DetectedCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = qualityText,
+                    text =
+                        if (media.isProtected) stringResource(R.string.browser_protected) else qualityText,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color =
+                        if (media.isProtected) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -401,6 +479,7 @@ private fun DetectedCard(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.download)) },
+                        enabled = !media.isProtected,
                         onClick = {
                             menuOpen = false
                             onOpen()
@@ -426,20 +505,32 @@ private fun DetectedCard(
     }
 }
 
-/** Confirmation for one detected file. Confirm starts the download and returns to Home. */
 @Composable
-internal fun SniffedDownloadDialog(media: SniffedMedia, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun SniffedMedia.sizeText(): String {
     val context = LocalContext.current
-    val sizeText =
-        media.sizeBytes?.let { (if (media.sizeIsEstimate) "~" else "") + Formatter.formatShortFileSize(context, it) }
-            ?: stringResource(R.string.browser_size_unknown)
-    com.junkfood.seal.ui.component.SealDialog(
+    return sizeBytes?.let { (if (sizeIsEstimate) "~" else "") + Formatter.formatShortFileSize(context, it) }
+        ?: stringResource(R.string.browser_size_unknown)
+}
+
+/** Name and details of one detected file. Confirm starts the download. */
+@Composable
+internal fun SniffedDownloadDialog(
+    media: SniffedMedia,
+    onConfirm: (name: String, audioOnly: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val isAudio = media.kind == SniffedKind.Audio
+    var name by remember(media) { mutableStateOf(suggestedName(media)) }
+    var audioOnly by remember(media) { mutableStateOf(isAudio) }
+    SealDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            com.junkfood.seal.ui.component.ConfirmButton(text = stringResource(R.string.download)) { onConfirm() }
+            ConfirmButton(text = stringResource(R.string.download), enabled = name.isNotBlank()) {
+                onConfirm(name, audioOnly)
+            }
         },
         dismissButton = {
-            com.junkfood.seal.ui.component.DismissButton(text = stringResource(R.string.cancel)) { onDismiss() }
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismiss)
         },
         icon = {
             Icon(
@@ -448,23 +539,49 @@ internal fun SniffedDownloadDialog(media: SniffedMedia, onConfirm: () -> Unit, o
                 tint = MaterialTheme.colorScheme.primary,
             )
         },
-        title = { Text(text = media.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(text = stringResource(R.string.download)) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                listOfNotNull(media.resolutionLabel ?: media.bitrateLabel, media.durationLabel)
-                    .takeIf { it.isNotEmpty() }
-                    ?.let {
-                        Text(
-                            text = it.joinToString(" · "),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.file_name)) },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Text(
-                    text = "${media.host} · $sizeText",
+                    text =
+                        listOfNotNull(
+                                media.resolutionLabel ?: media.bitrateLabel,
+                                stringResource(R.string.browser_live).takeIf { media.isLive },
+                                media.durationLabel,
+                                media.sizeText(),
+                            )
+                            .joinToString(" · "),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    text = media.host,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!isAudio) {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .toggleable(audioOnly, role = Role.Switch) { audioOnly = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.extract_audio),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(checked = audioOnly, onCheckedChange = null)
+                    }
+                }
             }
         },
     )
