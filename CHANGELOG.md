@@ -5,6 +5,10 @@ All notable changes (starting from v1.7.3) to stable releases will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+* **Update Dialog** — Tapping "Update" shows the progress at once instead of nothing until GitHub answers, tapping again no longer starts a second download of the same file, and closing the dialog stops the download
+
 ## [3.2.0] - 2026-12-25
 
 ### 🌐 In-App Browser

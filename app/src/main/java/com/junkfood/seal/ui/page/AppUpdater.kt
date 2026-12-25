@@ -12,19 +12,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.junkfood.seal.App
-import com.junkfood.seal.R
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.UpdateUtil
-import com.junkfood.seal.util.makeToast
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -32,13 +24,7 @@ fun AppUpdater() {
 
     val context = LocalContext.current
 
-    var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
-    var currentDownloadStatus by remember {
-        mutableStateOf(UpdateUtil.DownloadStatus.NotYet as UpdateUtil.DownloadStatus)
-    }
-    val scope = rememberCoroutineScope()
-    var updateJob by remember { mutableStateOf<Job?>(null) }
-    var release by remember { mutableStateOf(UpdateUtil.Release()) }
+    var newRelease by remember { mutableStateOf<UpdateUtil.Release?>(null) }
     val settings =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             UpdateUtil.installLatestApk()
@@ -69,51 +55,16 @@ fun AppUpdater() {
         )
             return@LaunchedEffect
         withContext(Dispatchers.IO) {
-            runCatching {
-                    UpdateUtil.checkForUpdate()?.let {
-                        release = it
-                        showUpdateDialog = true
-                    }
-                }
+            runCatching { newRelease = UpdateUtil.checkForUpdate() }
                 .onFailure { it.printStackTrace() }
         }
     }
 
-    if (showUpdateDialog) {
-        UpdateDialogImpl(
-            onDismissRequest = {
-                showUpdateDialog = false
-                updateJob?.cancel()
-            },
-            title = release.name.toString(),
-            onConfirmUpdate = {
-                updateJob =
-                    scope.launch(Dispatchers.IO) {
-                        runCatching {
-                                UpdateUtil.downloadApk(release = release).collect { downloadStatus
-                                    ->
-                                    currentDownloadStatus = downloadStatus
-                                    if (downloadStatus is UpdateUtil.DownloadStatus.Finished) {
-                                        launcher.launch(
-                                            Manifest.permission.REQUEST_INSTALL_PACKAGES
-                                        )
-                                    }
-                                }
-                            }
-                            .onFailure {
-                                // The user closed the dialog.
-                                if (it is CancellationException) throw it
-                                it.printStackTrace()
-                                currentDownloadStatus = UpdateUtil.DownloadStatus.NotYet
-                                App.applicationScope.launch(Dispatchers.Main) {
-                                    context.makeToast(R.string.app_update_failed)
-                                }
-                                return@launch
-                            }
-                    }
-            },
-            releaseNote = release.body.toString(),
-            downloadStatus = currentDownloadStatus,
+    newRelease?.let { release ->
+        UpdateDialog(
+            onDismissRequest = { newRelease = null },
+            release = release,
+            onDownloaded = { launcher.launch(Manifest.permission.REQUEST_INSTALL_PACKAGES) },
         )
     }
 }

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import androidx.core.content.FileProvider
 import com.junkfood.seal.App
 import com.junkfood.seal.App.Companion.context
@@ -16,18 +15,25 @@ import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import java.io.IOException
 import java.util.regex.Pattern
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.ResponseBody
+import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
 object UpdateUtil {
@@ -38,7 +44,7 @@ object UpdateUtil {
     private const val ARM32 = "armeabi-v7a"
     private const val X86 = "x86"
     private const val X64 = "x86_64"
-    private const val TAG = "UpdateUtil"
+    private const val PART_SUFFIX = ".part"
 
     private fun getClient(): OkHttpClient {
         return OkHttpClient.Builder()
@@ -136,6 +142,13 @@ object UpdateUtil {
     suspend fun deleteOutdatedApk(context: Context = App.context) =
         context.runCatching {
             val apkFile = getLatestApk()
+            // Left behind when the app was closed during a download
+            val anHourAgo = System.currentTimeMillis() - 3_600_000L
+            apkFile.parentFile
+                ?.listFiles { file ->
+                    file.name.endsWith(PART_SUFFIX) && file.lastModified() < anHourAgo
+                }
+                ?.forEach { it.delete() }
             if (apkFile.exists()) {
                 val apkVersion =
                     context.packageManager
@@ -148,107 +161,108 @@ object UpdateUtil {
             }
         }
 
-    /** Throws, or ends the flow with an exception, when there is no complete APK to install. */
-    suspend fun downloadApk(
-        context: Context = App.context,
-        release: Release,
-    ): Flow<DownloadStatus> =
-        withContext(Dispatchers.IO) {
-            val apkVersion =
-                context.packageManager
-                    .getPackageArchiveInfo(context.getLatestApk().absolutePath, 0)
-                    ?.versionName
-                    .toVersion()
-
-            Log.d(TAG, apkVersion.toString())
-
-            if (apkVersion != null && apkVersion >= release.name.toVersion()) {
-                return@withContext flow<DownloadStatus> {
-                    emit(DownloadStatus.Finished(context.getLatestApk()))
-                }
-            }
-
-            val preferredArch = Build.SUPPORTED_ABIS.first()
-
-            val asset =
-                release.assets?.find { asset ->
-                    asset.name?.contains(preferredArch, ignoreCase = true) == true
-                }
-                    ?: release.assets?.find { asset ->
-                        asset.name?.contains("universal", ignoreCase = true) == true ||
-                            asset.name?.endsWith(".apk", ignoreCase = true) == true
-                    }
-                    ?: throw IOException("No APK in release ${release.name}")
-            val targetUrl =
-                asset.browserDownloadUrl ?: throw IOException("No link for ${asset.name}")
-            val response = getClient().newCall(Request.Builder().url(targetUrl).build()).execute()
-            if (!response.isSuccessful) {
-                response.close()
-                throw IOException("HTTP ${response.code}")
-            }
-            val responseBody = response.body ?: throw IOException("Empty response body")
-            responseBody.downloadFileWithProgress(
-                saveFile = context.getLatestApk(),
-                expectedSize = asset.size?.toLong() ?: 0L,
-            )
-        }
-
-    private fun ResponseBody.downloadFileWithProgress(
-        saveFile: File,
-        expectedSize: Long,
-    ): Flow<DownloadStatus> =
+    /**
+     * Downloads the APK of [release] for this phone. The first [DownloadStatus.Progress] comes at
+     * once, not only when GitHub has answered. The flow fails when there is no complete APK to
+     * install.
+     */
+    fun downloadApk(context: Context = App.context, release: Release): Flow<DownloadStatus> =
         flow {
                 emit(DownloadStatus.Progress(0))
 
-                var deleteFile = true
-
-                try {
-                    byteStream().use { inputStream ->
-                        saveFile.outputStream().use { outputStream ->
-                            val totalBytes = contentLength()
-                            val data = ByteArray(8_192)
-                            var progressBytes = 0L
-
-                            while (true) {
-                                val bytes = inputStream.read(data)
-
-                                if (bytes == -1) {
-                                    break
-                                }
-
-                                outputStream.write(data, 0, bytes)
-                                progressBytes += bytes
-                                if (totalBytes > 0L) {
-                                    emit(
-                                        DownloadStatus.Progress(
-                                            percent = ((progressBytes * 100) / totalBytes).toInt()
-                                        )
-                                    )
-                                } else {
-                                    emit(DownloadStatus.Progress(percent = -1))
-                                }
-                            }
-
-                            // GitHub lists the exact size, so a file that is cut off or is not
-                            // the APK at all (a Wi-Fi login page) is never offered for install.
-                            listOf(totalBytes, expectedSize).forEach {
-                                if (it > 0L && it != progressBytes) {
-                                    throw IOException("Got $progressBytes of $it bytes")
-                                }
-                            }
-                            deleteFile = false
-                        }
-                    }
-
-                    emit(DownloadStatus.Finished(saveFile))
-                } finally {
-                    if (deleteFile) {
-                        saveFile.delete()
-                    }
+                val apkFile = context.getLatestApk()
+                val apkVersion =
+                    context.packageManager
+                        .getPackageArchiveInfo(apkFile.absolutePath, 0)
+                        ?.versionName
+                        .toVersion()
+                if (apkVersion >= release.name.toVersion()) {
+                    emit(DownloadStatus.Finished(apkFile))
+                    return@flow
                 }
+
+                val preferredArch = Build.SUPPORTED_ABIS.first()
+                val asset =
+                    release.assets?.find { asset ->
+                        asset.name?.contains(preferredArch, ignoreCase = true) == true
+                    }
+                        ?: release.assets?.find { asset ->
+                            asset.name?.contains("universal", ignoreCase = true) == true ||
+                                asset.name?.endsWith(".apk", ignoreCase = true) == true
+                        }
+                        ?: throw IOException("No APK in release ${release.name}")
+                val url =
+                    asset.browserDownloadUrl ?: throw IOException("No link for ${asset.name}")
+                emitAll(downloadFile(url, apkFile, expectedSize = asset.size?.toLong() ?: 0L))
             }
             .flowOn(Dispatchers.IO)
             .distinctUntilChanged()
+
+    /**
+     * Writes to a file of its own and moves it to [saveFile] when it is complete, so a download
+     * that was closed a moment ago cannot touch the file of the next one.
+     */
+    internal fun downloadFile(
+        url: String,
+        saveFile: File,
+        expectedSize: Long,
+    ): Flow<DownloadStatus> = flow {
+        emit(DownloadStatus.Progress(0))
+
+        getClient().newCall(Request.Builder().url(url).build()).await().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body ?: throw IOException("Empty response body")
+            val totalBytes = body.contentLength().takeIf { it > 0L } ?: expectedSize
+
+            val partFile = File.createTempFile("update", PART_SUFFIX, saveFile.parentFile)
+            try {
+                var progressBytes = 0L
+                var lastPercent = 0
+                partFile.outputStream().use { outputStream ->
+                    val inputStream = body.byteStream()
+                    val data = ByteArray(64 * 1024)
+                    while (true) {
+                        val bytes = inputStream.read(data)
+                        if (bytes == -1) break
+                        outputStream.write(data, 0, bytes)
+                        progressBytes += bytes
+                        currentCoroutineContext().ensureActive()
+                        if (totalBytes > 0L) {
+                            val percent = (progressBytes * 100 / totalBytes).toInt()
+                            if (percent != lastPercent) emit(DownloadStatus.Progress(percent))
+                            lastPercent = percent
+                        }
+                    }
+                }
+
+                // GitHub lists the exact size, so a file that is cut off or is not the APK at all
+                // (a Wi-Fi login page) is never offered for install.
+                listOf(totalBytes, expectedSize).forEach {
+                    if (it > 0L && it != progressBytes) {
+                        throw IOException("Got $progressBytes of $it bytes")
+                    }
+                }
+                if (!partFile.renameTo(saveFile)) throw IOException("Cannot write $saveFile")
+            } finally {
+                partFile.delete()
+            }
+        }
+        emit(DownloadStatus.Finished(saveFile))
+    }
+
+    /** Unlike execute(), canceling the coroutine also ends a connection that is still being made. */
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) =
+                    continuation.resumeWithException(e)
+
+                override fun onResponse(call: Call, response: Response) =
+                    continuation.resume(response) { _, unused, _ -> unused.close() }
+            }
+        )
+    }
 
     @Serializable
     data class Release(
