@@ -27,14 +27,14 @@ fun PasteFromClipBoardButton(onPaste: (String) -> Unit = {}) {
 @Composable
 fun PasteButton(onClick: () -> Unit = {}) {
     IconButton(onClick = onClick) {
-        Icon(Icons.Outlined.ContentPaste, stringResource(R.string.paste), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.ContentPaste, stringResource(R.string.paste))
     }
 }
 
 @Composable
 fun AddButton(onClick: () -> Unit, enabled: Boolean = true) {
     IconButton(onClick = onClick, enabled = enabled) {
-        Icon(imageVector = Icons.Outlined.Add, contentDescription = stringResource(R.string.add), tint = MaterialTheme.colorScheme.primary)
+        Icon(imageVector = Icons.Outlined.Add, contentDescription = stringResource(R.string.add))
     }
 }
 
@@ -42,10 +42,10 @@ fun AddButton(onClick: () -> Unit, enabled: Boolean = true) {
 fun ClearButton(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(20.dp),
             imageVector = Icons.Outlined.Cancel,
             contentDescription = stringResource(id = R.string.clear),
-            tint = MaterialTheme.colorScheme.tertiary,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -63,7 +63,6 @@ fun BackButton(onClick: () -> Unit) {
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
             contentDescription = stringResource(R.string.back),
-            tint = MaterialTheme.colorScheme.primary,
         )
     }
 }

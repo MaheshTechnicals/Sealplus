@@ -1,0 +1,18 @@
+# What Android compiles before the app is used. Without it, the first look at each page after an
+# installation or an update runs in the interpreter, and the change to it stutters.
+Lcom/junkfood/seal/ui/**;
+HSPLcom/junkfood/seal/ui/**->**(**)**
+HSPLcom/junkfood/seal/MainActivity**->**(**)**
+HSPLcom/junkfood/seal/QuickDownloadActivity**->**(**)**
+HSPLcom/junkfood/seal/App**->**(**)**
+HSPLcom/junkfood/seal/download/**->**(**)**
+HSPLcom/junkfood/seal/database/**->**(**)**
+HSPLcom/junkfood/seal/util/PreferenceUtil**->**(**)**
+HSPLcom/junkfood/seal/util/DatabaseUtil**->**(**)**
+# The parts of the libraries that build and draw every page.
+HSPLandroidx/compose/**->**(**)**
+HSPLandroidx/navigation/**->**(**)**
+HSPLandroidx/lifecycle/**->**(**)**
+HSPLandroidx/collection/**->**(**)**
+HSPLcoil3/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**

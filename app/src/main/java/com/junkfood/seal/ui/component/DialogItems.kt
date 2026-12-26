@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -61,19 +62,20 @@ fun DialogSingleChoiceItem(
                     interactionSource = interactionSource,
                 )
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .heightIn(min = 46.dp)
+                .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
         RadioButton(
-            modifier = Modifier.minimumInteractiveComponentSize().clearAndSetSemantics {},
+            modifier = Modifier.padding(end = 16.dp).clearAndSetSemantics {},
             selected = selected,
             onClick = null,
             interactionSource = interactionSource,
         )
         Text(
             text = text,
-            style = LocalTextStyle.current.copy(fontSize = 16.sp),
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
@@ -126,21 +128,21 @@ fun DialogSingleChoiceItemVariant(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f).padding(vertical = 12.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp).clearAndSetSemantics {},
+                    modifier = Modifier.padding(start = 24.dp, end = 16.dp).clearAndSetSemantics {},
                     selected = selected,
                     onClick = null,
                 )
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(text = title, style = MaterialTheme.typography.bodyLarge)
             }
             desc?.let {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp, start = 48.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 64.dp, end = 20.dp),
                 )
             }
         }
@@ -189,22 +191,10 @@ fun DialogSwitchItem(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f).padding(end = 16.dp),
         )
-        val thumbContent: (@Composable () -> Unit)? = rememberThumbContent(isChecked = value)
-
-        val density = LocalDensity.current
-        CompositionLocalProvider(
-            LocalDensity provides Density(density.density * 0.8f, density.fontScale)
-        ) {
-            Switch(
-                checked = value,
-                onCheckedChange = onValueChange,
-                modifier = Modifier.clearAndSetSemantics {},
-                thumbContent = thumbContent,
-            )
-        }
+        Switch(checked = value, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 

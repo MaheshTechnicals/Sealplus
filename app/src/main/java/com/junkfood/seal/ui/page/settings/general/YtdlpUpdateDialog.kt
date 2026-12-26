@@ -1,26 +1,18 @@
 package com.junkfood.seal.ui.page.settings.general
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SyncAlt
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -28,173 +20,157 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.booleanState
 import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DialogSingleChoiceItemVariant
+import com.junkfood.seal.ui.component.DialogSubtitle
 import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.LoadingSpinner
+import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.ui.page.settings.SelectField
 import com.junkfood.seal.util.PreferenceStrings.getUpdateIntervalText
 import com.junkfood.seal.util.PreferenceUtil.getLong
+import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateLong
 import com.junkfood.seal.util.UpdateIntervalList
+import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.YT_DLP_AUTO_UPDATE
 import com.junkfood.seal.util.YT_DLP_NIGHTLY
 import com.junkfood.seal.util.YT_DLP_STABLE
 import com.junkfood.seal.util.YT_DLP_UPDATE_CHANNEL
 import com.junkfood.seal.util.YT_DLP_UPDATE_INTERVAL
+import com.junkfood.seal.util.YT_DLP_VERSION
+import com.junkfood.seal.util.makeToast
+import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/** Small pill that shows the channel kind. It never wraps, so it stays readable on any width. */
+/**
+ * Updates yt-dlp, and leads to the settings of the update.
+ *
+ * @param isUpdating kept by the page, because a row that is scrolled away forgets everything
+ */
 @Composable
-private fun ChannelBadge(text: String, containerColor: Color) {
-    Surface(
-        modifier = Modifier.wrapContentWidth(),
-        shape = RoundedCornerShape(50),
-        color = containerColor,
-    ) {
-        Text(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            text = text,
-            color = MaterialTheme.colorScheme.contentColorFor(containerColor),
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
+fun YtdlpUpdateItem(isUpdating: Boolean, onUpdatingChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var showDialog by remember { mutableStateOf(false) }
+    var version by remember {
+        mutableStateOf(
+            YoutubeDL.getInstance().version(context.applicationContext)
+                ?: context.getString(R.string.ytdlp_update)
         )
     }
+    PreferenceItem(
+        title = stringResource(id = R.string.ytdlp_update_action),
+        description = version,
+        icon = if (isUpdating) null else Icons.Outlined.Update,
+        leadingIcon =
+            if (isUpdating) {
+                { LoadingSpinner(modifier = Modifier.padding(end = 18.dp), size = 22.dp) }
+            } else null,
+        onClick = {
+            // Not tied to this page: the update goes on when the user leaves it.
+            App.applicationScope.launch(Dispatchers.Main) {
+                onUpdatingChange(true)
+                runCatching {
+                        UpdateUtil.updateYtDlp()
+                        version = YT_DLP_VERSION.getString()
+                    }
+                    .onFailure {
+                        it.printStackTrace()
+                        App.context.makeToast(R.string.yt_dlp_update_fail)
+                    }
+                    .onSuccess {
+                        App.context.makeToast(
+                            context.getString(R.string.yt_dlp_up_to_date) +
+                                " (${YT_DLP_VERSION.getString()})"
+                        )
+                    }
+                onUpdatingChange(false)
+            }
+        },
+        onClickLabel = stringResource(id = R.string.update),
+        trailingIcon = {
+            // The icon, not its touch area, ends where the switches of the other rows end.
+            IconButton(onClick = { showDialog = true }, modifier = Modifier.offset(x = 12.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = stringResource(id = R.string.open_settings),
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    )
+    if (showDialog) YtdlpUpdateChannelDialog(onDismissRequest = { showDialog = false })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YtdlpUpdateChannelDialog(modifier: Modifier = Modifier, onDismissRequest: () -> Unit) {
-    var ytdlpUpdateChannel by YT_DLP_UPDATE_CHANNEL.intState
-    var ytdlpAutoUpdate by YT_DLP_AUTO_UPDATE.booleanState
+    var channel by YT_DLP_UPDATE_CHANNEL.intState
+    var isAutoUpdateOn by YT_DLP_AUTO_UPDATE.booleanState
     var updateInterval by remember { mutableLongStateOf(YT_DLP_UPDATE_INTERVAL.getLong()) }
-    var autoUpdateExpanded by remember { mutableStateOf(false) }
 
     SealDialog(
         modifier = modifier,
         onDismissRequest = onDismissRequest,
+        title = { Text(text = stringResource(id = R.string.update)) },
+        isList = true,
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DialogSubtitle(text = stringResource(id = R.string.update_channel))
+                DialogSingleChoiceItemVariant(
+                    title = stringResource(id = R.string.stable_channel),
+                    desc = stringResource(id = R.string.ytdlp_stable_desc),
+                    selected = channel == YT_DLP_STABLE,
+                ) {
+                    channel = YT_DLP_STABLE
+                }
+                DialogSingleChoiceItemVariant(
+                    title = stringResource(id = R.string.ytdlp_nightly),
+                    desc = stringResource(id = R.string.ytdlp_nightly_desc),
+                    selected = channel == YT_DLP_NIGHTLY,
+                ) {
+                    channel = YT_DLP_NIGHTLY
+                }
+
+                // Null: never by itself.
+                SelectField(
+                    label = stringResource(id = R.string.auto_update),
+                    value =
+                        if (isAutoUpdateOn) getUpdateIntervalText(updateInterval)
+                        else stringResource(id = R.string.disabled),
+                    options = listOf<Long?>(null) + UpdateIntervalList.keys,
+                    optionText = { interval ->
+                        stringResource(
+                            interval?.let { UpdateIntervalList[it] } ?: R.string.disabled
+                        )
+                    },
+                    onSelect = { interval ->
+                        isAutoUpdateOn = interval != null
+                        if (interval != null) updateInterval = interval
+                    },
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp),
+                )
+            }
+        },
+        dismissButton = { DismissButton { onDismissRequest() } },
         confirmButton = {
             ConfirmButton {
-                YT_DLP_AUTO_UPDATE.updateBoolean(ytdlpAutoUpdate)
-                YT_DLP_UPDATE_CHANNEL.updateInt(ytdlpUpdateChannel)
+                YT_DLP_AUTO_UPDATE.updateBoolean(isAutoUpdateOn)
+                YT_DLP_UPDATE_CHANNEL.updateInt(channel)
                 YT_DLP_UPDATE_INTERVAL.updateLong(updateInterval)
                 onDismissRequest()
             }
         },
-        dismissButton = { DismissButton { onDismissRequest() } },
-        title = { Text(text = stringResource(id = R.string.update)) },
-        icon = { Icon(Icons.Outlined.SyncAlt, null, tint = MaterialTheme.colorScheme.primary) },
-        text = {
-            Column(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState())
-            ) {
-                SectionLabel(text = stringResource(id = R.string.update_channel))
-
-                DialogSingleChoiceItemVariant(
-                    title = "yt-dlp",
-                    desc = "Recommended. Tested stable release.",
-                    selected = ytdlpUpdateChannel == YT_DLP_STABLE,
-                    action = {
-                        ChannelBadge(
-                            text = stringResource(id = R.string.stable_channel),
-                            containerColor = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                ) {
-                    ytdlpUpdateChannel = YT_DLP_STABLE
-                }
-
-                DialogSingleChoiceItemVariant(
-                    title = "yt-dlp nightly builds",
-                    desc = "Newest fixes. May be less stable.",
-                    selected = ytdlpUpdateChannel == YT_DLP_NIGHTLY,
-                    action = {
-                        ChannelBadge(
-                            text = "Nightly",
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                        )
-                    },
-                ) {
-                    ytdlpUpdateChannel = YT_DLP_NIGHTLY
-                }
-
-                SectionLabel(
-                    text = stringResource(id = R.string.additional_settings),
-                    topPadding = 20.dp,
-                )
-
-                ExposedDropdownMenuBox(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    expanded = autoUpdateExpanded,
-                    onExpandedChange = { autoUpdateExpanded = it },
-                ) {
-                    OutlinedTextField(
-                        value =
-                            if (!ytdlpAutoUpdate) stringResource(id = R.string.disabled)
-                            else getUpdateIntervalText(updateInterval),
-                        onValueChange = {},
-                        label = { Text(text = stringResource(id = R.string.auto_update)) },
-                        readOnly = true,
-                        singleLine = true,
-                        modifier =
-                            Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                        colors = ExposedDropdownMenuDefaults.textFieldColors(),
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = autoUpdateExpanded)
-                        },
-                    )
-                    ExposedDropdownMenu(
-                        expanded = autoUpdateExpanded,
-                        onDismissRequest = { autoUpdateExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(id = R.string.disabled)) },
-                            onClick = {
-                                ytdlpAutoUpdate = false
-                                autoUpdateExpanded = false
-                            },
-                        )
-                        for ((interval, stringId) in UpdateIntervalList) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(id = stringId)) },
-                                onClick = {
-                                    ytdlpAutoUpdate = true
-                                    updateInterval = interval
-                                    autoUpdateExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun SectionLabel(text: String, topPadding: Dp = 0.dp) {
-    Text(
-        text = text,
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(top = topPadding + 8.dp, bottom = 8.dp),
-        color = MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
     )
 }

@@ -9,17 +9,12 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -65,7 +60,7 @@ object ThemedToastManager {
 }
 
 private const val TOAST_DISPLAY_DURATION = 2500L
-private const val TOAST_ANIMATION_DURATION = 300
+private const val TOAST_ANIMATION_DURATION = 200
 
 /** Longer than a menu needs to close, so messages from menu items still use the themed toast. */
 private const val WINDOW_FOCUS_TIMEOUT = 300L
@@ -117,10 +112,10 @@ fun ThemedToastHost(modifier: Modifier = Modifier) {
             visible = isVisible,
             enter = slideInVertically(
                 animationSpec = tween(TOAST_ANIMATION_DURATION, easing = EaseOutCubic)
-            ) { it } + fadeIn(animationSpec = tween(TOAST_ANIMATION_DURATION)),
+            ) { it / 2 } + fadeIn(animationSpec = tween(TOAST_ANIMATION_DURATION)),
             exit = slideOutVertically(
                 animationSpec = tween(TOAST_ANIMATION_DURATION, easing = EaseInCubic)
-            ) { it } + fadeOut(animationSpec = tween(TOAST_ANIMATION_DURATION))
+            ) { it / 2 } + fadeOut(animationSpec = tween(TOAST_ANIMATION_DURATION))
         ) {
             currentMessage?.let { message ->
                 ThemedToastContent(message = message)
@@ -129,44 +124,18 @@ fun ThemedToastHost(modifier: Modifier = Modifier) {
     }
 }
 
+/** One line of ink over the page, as short as its message. */
 @Composable
 private fun ThemedToastContent(message: String) {
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainerHigh
-    val onSurface = MaterialTheme.colorScheme.onSurface
-
-    val gradientBrush = Brush.horizontalGradient(
-        colors = listOf(primary, secondary, tertiary)
+    Text(
+        text = message,
+        modifier =
+            // Above the navigation, and above the button at the bottom of some pages.
+            Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 84.dp)
+                .widthIn(max = 420.dp)
+                .background(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.shapes.medium)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.inverseOnSurface,
     )
-
-    val shape = RoundedCornerShape(20.dp)
-
-    Box(
-        modifier = Modifier
-            .padding(horizontal = 24.dp, vertical = 32.dp)
-            .shadow(
-                elevation = 8.dp,
-                shape = shape,
-                ambientColor = primary.copy(alpha = 0.3f),
-                spotColor = primary.copy(alpha = 0.3f)
-            )
-            // Gradient border layer
-            .clip(shape)
-            .background(gradientBrush)
-            .padding(1.5.dp)
-            // Inner background
-            .clip(RoundedCornerShape(19.dp))
-            .background(surfaceContainer)
-    ) {
-        Text(
-            text = message,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.Medium
-            ),
-            color = onSurface
-        )
-    }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowRight
-import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,10 +22,8 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +38,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.text.isDigitsOnly
@@ -128,7 +124,7 @@ fun VideoSelectionSlider(
         }
 
         Row(
-            modifier = Modifier.padding(bottom = 16.dp).align(Alignment.End),
+            modifier = Modifier.padding(bottom = 6.dp).align(Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -151,7 +147,7 @@ fun VideoSelectionSlider(
                 onClick = onDiscard,
                 icon = Icons.Outlined.Delete,
                 text = stringResource(id = R.string.discard),
-                contentColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -223,13 +219,11 @@ fun VideoClipDialog(
     SealDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(id = R.string.clip_video)) },
-        icon = { Icon(Icons.Outlined.ContentCut, null) },
         confirmButton = { ConfirmButton { onDone() } },
         dismissButton = { DismissButton { onDismissRequest() } },
         text = {
             Column() {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
@@ -274,7 +268,7 @@ fun VideoClipDialog(
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ArrowRight,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(
                         modifier = Modifier.weight(1f).padding(start = 6.dp),
@@ -317,44 +311,6 @@ fun VideoClipDialog(
             }
         },
     )
-}
-
-@Composable
-@Preview
-fun VideoClipDialogPreview() {
-    VideoClipDialog(
-        onDismissRequest = {},
-        initialValue = 0f..560f,
-        valueRange = 0f..660f,
-        onConfirm = {},
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-@Preview
-fun SliderPreview() {
-    val time = 3700
-    var valueRange by remember { mutableStateOf(0f..time.toFloat()) }
-    var shouldUpdate by remember { mutableStateOf(false) }
-    val state = remember {
-        RangeSliderState(
-            activeRangeStart = valueRange.start,
-            activeRangeEnd = valueRange.endInclusive,
-            valueRange = 0f..time.toFloat(),
-            onValueChangeFinished = { shouldUpdate = true },
-        )
-    }
-    DisposableEffect(shouldUpdate) {
-        valueRange = state.activeRangeStart..state.activeRangeEnd
-        onDispose { shouldUpdate = false }
-    }
-    Surface() {
-        Column {
-            Text(text = "${valueRange.toIntRange()}")
-            VideoSelectionSlider(state = state, onDiscard = {}, onDurationClick = {})
-        }
-    }
 }
 
 private fun convertToSecs(min: String, sec: String): Int {

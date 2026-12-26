@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the app until its first picture is there. The same as the background in SealColors.kt. -->
+    <color name="window_background">#FBFAF8</color>
+</resources>

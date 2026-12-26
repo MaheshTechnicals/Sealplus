@@ -92,6 +92,11 @@ class VideoListViewModel : ViewModel() {
         mutableStateFlow.update { it.copy(isSearching = isSearching, searchText = "") }
     }
 
+    /** The next visit shows everything again. */
+    fun clearFilters() {
+        mutableStateFlow.value = VideoListViewState()
+    }
+
     fun updateSearchText(text: String) {
         mutableStateFlow.update { it.copy(searchText = text) }
     }

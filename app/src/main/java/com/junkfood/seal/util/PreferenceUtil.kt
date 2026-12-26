@@ -1,5 +1,6 @@
 package com.junkfood.seal.util
 
+import com.junkfood.seal.ui.theme.hadSealColors
 import android.os.Build
 import androidx.annotation.DeprecatedSinceApi
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -97,7 +98,10 @@ private const val DYNAMIC_COLOR = "dynamic_color"
 const val RATE_LIMIT = "rate_limit"
 const val MAX_RATE = "max_rate"
 private const val HIGH_CONTRAST = "high_contrast"
-private const val GRADIENT_DARK_MODE = "gradient_dark_mode"
+/** The app's own colors, and not those of the user or of the wallpaper. */
+private const val SEAL_COLORS = "seal_colors"
+/** Until 3.2.0: the purple dark theme. The light theme had the colors of the user or the wallpaper. */
+private const val OLD_GRADIENT_DARK = "gradient_dark_mode"
 const val DISABLE_PREVIEW = "disable_preview"
 const val PRIVATE_DIRECTORY = "private_directory"
 const val CROP_ARTWORK = "crop_artwork"
@@ -494,10 +498,26 @@ object PreferenceUtil {
         val isDynamicColorEnabled: Boolean = false,
         val seedColor: Int = DEFAULT_SEED_COLOR,
         val paletteStyleIndex: Int = 0,
-        val isGradientDarkModeEnabled: Boolean = false,
+        val isSealColorEnabled: Boolean = true,
     )
 
     fun getMaxDownloadRate(): String = MAX_RATE.getString()
+
+    /** Someone who has chosen colors in an older version keeps them. Decided once and then saved. */
+    private fun readSealColors(): Boolean {
+        if (kv.containsKey(SEAL_COLORS)) return kv.decodeBool(SEAL_COLORS, true)
+        val isEnabled =
+            hadSealColors(
+                isGradientOn = kv.decodeBool(OLD_GRADIENT_DARK, true),
+                hasChosenColors =
+                    kv.containsKey(THEME_COLOR) ||
+                        (kv.containsKey(DYNAMIC_COLOR) && kv.decodeBool(DYNAMIC_COLOR, false)),
+                isAlwaysDark =
+                    kv.decodeInt(DARK_THEME_VALUE, DarkThemePreference.ON) == DarkThemePreference.ON,
+            )
+        kv.encode(SEAL_COLORS, isEnabled)
+        return isEnabled
+    }
 
     private val mutableAppSettingsStateFlow =
         MutableStateFlow(
@@ -511,7 +531,7 @@ object PreferenceUtil {
                     kv.decodeBool(DYNAMIC_COLOR, DynamicColors.isDynamicColorAvailable()),
                 seedColor = kv.decodeInt(THEME_COLOR, DEFAULT_SEED_COLOR),
                 paletteStyleIndex = kv.decodeInt(PALETTE_STYLE, 0),
-                isGradientDarkModeEnabled = kv.decodeBool(GRADIENT_DARK_MODE, true),
+                isSealColorEnabled = readSealColors(),
             )
         )
     val AppSettingsStateFlow = mutableAppSettingsStateFlow.asStateFlow()
@@ -555,12 +575,12 @@ object PreferenceUtil {
         }
     }
 
-    fun switchGradientDarkMode(
-        enabled: Boolean = !mutableAppSettingsStateFlow.value.isGradientDarkModeEnabled
+    fun switchSealColors(
+        enabled: Boolean = !mutableAppSettingsStateFlow.value.isSealColorEnabled
     ) {
         applicationScope.launch(Dispatchers.IO) {
-            mutableAppSettingsStateFlow.update { it.copy(isGradientDarkModeEnabled = enabled) }
-            kv.encode(GRADIENT_DARK_MODE, enabled)
+            mutableAppSettingsStateFlow.update { it.copy(isSealColorEnabled = enabled) }
+            kv.encode(SEAL_COLORS, enabled)
         }
     }
 

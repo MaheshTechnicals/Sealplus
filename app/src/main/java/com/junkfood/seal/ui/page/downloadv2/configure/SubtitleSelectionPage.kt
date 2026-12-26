@@ -1,31 +1,19 @@
 package com.junkfood.seal.ui.page.downloadv2.configure
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,20 +23,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.TaskFactory
+import com.junkfood.seal.ui.component.CenteredList
+import com.junkfood.seal.ui.component.DownloadButton
 import com.junkfood.seal.ui.component.FormatVideoPreview
+import com.junkfood.seal.ui.component.PageBottomBar
+import com.junkfood.seal.ui.component.PageInsets
+import com.junkfood.seal.ui.component.PageMargin
+import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.SealSearchBar
-import com.junkfood.seal.ui.component.VideoFilterChip
+import com.junkfood.seal.ui.component.SealTopBar
+import com.junkfood.seal.ui.component.SectionHeader
+import com.junkfood.seal.ui.component.SegmentedChoice
 import com.junkfood.seal.util.AUTO_SUBTITLE
 import com.junkfood.seal.util.CONVERT_ASS
 import com.junkfood.seal.util.CONVERT_LRC
@@ -135,60 +130,38 @@ fun SubtitleSelectionPage(
         onNavigateBack()
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = PageInsets,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.subtitle),
-                        style =
-                            MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.close))
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    ),
+            SealTopBar(
+                title = stringResource(R.string.subtitle),
+                onNavigateBack = onNavigateBack,
+                scrollBehavior = scrollBehavior,
             )
         },
-        floatingActionButton = {
-            GradientExtendedFab(
-                modifier = Modifier.padding(12.dp),
-                expanded = true,
-                enabled = selected.isNotEmpty(),
-                onClick = ::download,
-                icon = {
-                    Icon(
-                        imageVector = Icons.Outlined.FileDownload,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                    )
-                },
-                text = {
-                    val text = stringResource(R.string.start_download)
-                    Text(if (selected.size > 1) "$text (${selected.size})" else text)
-                },
-            )
+        bottomBar = {
+            PageBottomBar {
+                Text(
+                    text = stringResource(R.string.selected_item_count).format(selected.size),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                DownloadButton(
+                    text = stringResource(R.string.start_download),
+                    onClick = ::download,
+                    enabled = selected.isNotEmpty(),
+                )
+            }
         },
-        floatingActionButtonPosition = FabPosition.End,
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier.padding(paddingValues),
-            // The last language can be scrolled above the download button.
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-        ) {
+    ) { padding ->
+        CenteredList(padding) {
             item {
                 FormatVideoPreview(
+                    modifier = Modifier.padding(start = PageMargin, end = 4.dp, top = 8.dp),
                     title = newTitle.ifEmpty { videoInfo.title },
                     author = videoInfo.run { uploader ?: channel ?: uploaderId.toString() },
                     thumbnailUrl = videoInfo.thumbnail.toHttpsUrl(),
@@ -205,33 +178,25 @@ fun SubtitleSelectionPage(
                 )
             }
             item {
-                Column(modifier = Modifier.padding(top = 8.dp)) {
-                    FormatSectionHeader(text = stringResource(R.string.subtitles_file_type))
-                    Row(
-                        modifier =
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                PreferenceSubtitle(text = stringResource(R.string.subtitles_file_type))
+                SegmentedChoice(
+                    options = fileTypes,
+                    selected = fileType,
+                    label = { PreferenceStrings.getSubtitleFileType(it) },
+                    onSelect = {
+                        fileType = it
+                        CONVERT_SUBTITLE.updateInt(it)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                if (written.size + captions.size > 8) {
+                    SealSearchBar(
+                        text = searchText,
+                        placeholderText = stringResource(R.string.search_in_subtitles),
+                        autoFocus = false,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
                     ) {
-                        fileTypes.forEach { type ->
-                            VideoFilterChip(
-                                selected = fileType == type,
-                                onClick = {
-                                    fileType = type
-                                    CONVERT_SUBTITLE.updateInt(type)
-                                },
-                                label = PreferenceStrings.getSubtitleFileType(type),
-                            )
-                        }
-                    }
-                    if (written.size + captions.size > 8) {
-                        SealSearchBar(
-                            text = searchText,
-                            placeholderText = stringResource(R.string.search_in_subtitles),
-                            autoFocus = false,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            searchText = it
-                        }
+                        searchText = it
                     }
                 }
             }
@@ -256,13 +221,14 @@ private fun LazyListScope.languages(
     onToggle: (String) -> Unit,
 ) {
     if (subtitles.isEmpty()) return
-    item(key = title) { FormatSectionHeader(text = stringResource(title), count = subtitles.size) }
+    item(key = title) { SectionHeader(text = stringResource(title), count = subtitles.size, modifier = Modifier.padding(top = 12.dp)) }
     items(subtitles.entries.toList(), key = { it.key }) { (code, formats) ->
         Row(
             modifier =
                 Modifier.fillMaxWidth()
                     .toggleable(value = code in selected, role = Role.Checkbox) { onToggle(code) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .heightIn(min = 46.dp)
+                    .padding(horizontal = PageMargin, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(checked = code in selected, onCheckedChange = null)
@@ -273,7 +239,6 @@ private fun LazyListScope.languages(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Next to the name: the download button covers the other end.
             Text(
                 text = code,
                 style = MaterialTheme.typography.bodySmall,

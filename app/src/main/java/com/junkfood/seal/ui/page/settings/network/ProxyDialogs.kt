@@ -1,9 +1,10 @@
 package com.junkfood.seal.ui.page.settings.network
 
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,19 +14,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -41,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -50,8 +50,13 @@ import androidx.core.text.isDigitsOnly
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DialogSingleChoiceItem
 import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.LoadingSpinner
 import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.ui.component.SingleSelectChip
+import com.junkfood.seal.ui.page.settings.DialogDescription
+import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.ProxyAddress
 import com.junkfood.seal.util.ProxyStore
@@ -190,6 +195,7 @@ fun ProxyEditDialog(
                     singleLine = true,
                     keyboardOptions =
                         KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 OutlinedTextField(
                     value = port,
@@ -198,6 +204,7 @@ fun ProxyEditDialog(
                     label = { Text(stringResource(R.string.proxy_port)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 OutlinedTextField(
                     value = user,
@@ -206,6 +213,7 @@ fun ProxyEditDialog(
                     label = { Text(stringResource(R.string.proxy_user)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 OutlinedTextField(
                     value = password,
@@ -223,35 +231,37 @@ fun ProxyEditDialog(
                                     if (isPasswordShown) Icons.Outlined.VisibilityOff
                                     else Icons.Outlined.Visibility,
                                 contentDescription = stringResource(R.string.proxy_show_password),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
+                    OutlinedButton(
                         onClick = { test(isForSaving = false) },
                         enabled = address != null && !isTesting,
                     ) {
                         Text(stringResource(R.string.proxy_test))
                     }
                     if (isTesting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(start = 8.dp).size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
+                        LoadingSpinner(modifier = Modifier.padding(start = 14.dp), size = 18.dp)
                     }
                     result?.let {
                         Text(
                             text =
                                 it.fold(
-                                    { ok -> "${ok.flag} ${ok.countryName} · ${stringResource(R.string.proxy_millis, ok.millis)}" },
+                                    { ok ->
+                                        "${ok.flag} ${ok.countryName} · " +
+                                            stringResource(R.string.proxy_millis, ok.millis)
+                                    },
                                     { error -> context.proxyErrorText(error) },
                                 ),
-                            modifier = Modifier.padding(start = 8.dp),
+                            modifier = Modifier.weight(1f).padding(start = 14.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color =
-                                if (it.isSuccess) MaterialTheme.colorScheme.primary
+                                if (it.isSuccess) MaterialTheme.sealColors.success
                                 else MaterialTheme.colorScheme.error,
                         )
                     }
@@ -263,16 +273,12 @@ fun ProxyEditDialog(
 
 @Composable
 private fun ProxyTypeChoice(isSocks: Boolean, onChange: (Boolean) -> Unit) =
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(false to "HTTP / HTTPS", true to "SOCKS5").forEach { (value, label) ->
-            FilterChip(
+            SingleSelectChip(
                 selected = isSocks == value,
                 onClick = { onChange(value) },
                 label = { Text(label) },
-                leadingIcon =
-                    if (isSocks == value) {
-                        { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }
-                    } else null,
             )
         }
     }
@@ -323,11 +329,11 @@ fun ProxyImportDialog(onDismiss: () -> Unit) {
             DismissButton(text = stringResource(R.string.close), onClick = onDismiss)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.proxy_import_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = stringResource(R.string.proxy_import_desc))
                 ProxyTypeChoice(isSocks = isSocks, onChange = { isSocks = it })
                 OutlinedTextField(
                     value = text,
@@ -337,9 +343,10 @@ fun ProxyImportDialog(onDismiss: () -> Unit) {
                     minLines = 3,
                     keyboardOptions =
                         KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                    shape = MaterialTheme.shapes.medium,
                 )
-                if (isRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                status?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+                if (isRunning) LoadingSpinner(size = 20.dp)
+                status?.let { Text(text = it, color = MaterialTheme.colorScheme.onSurface) }
             }
         },
     )
@@ -386,14 +393,32 @@ internal fun ProxyRow(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
     actions: @Composable () -> Unit = {},
 ) {
     Row(
         modifier =
-            modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+            modifier
+                .fillMaxWidth()
+                .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = isSelected, onClick = onClick)
+        RadioButton(
+            selected = isSelected,
+            onClick = null,
+            modifier = Modifier.padding(end = 16.dp),
+        )
+        ProxyText(proxy = proxy, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        actions()
+    }
+}
+
+/** The flag, the country, and the address below it. */
+@Composable
+private fun ProxyText(proxy: SavedProxy, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(text = proxy.flag, style = MaterialTheme.typography.titleLarge)
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
@@ -412,7 +437,6 @@ internal fun ProxyRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        actions()
     }
 }
 
@@ -442,37 +466,32 @@ fun ProxyPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.proxy_choose)) },
         confirmButton = {
-            TextButton(onClick = { isAdding = true }) { Text(stringResource(R.string.proxy_add)) }
+            ConfirmButton(text = stringResource(R.string.proxy_add)) { isAdding = true }
         },
         dismissButton = {
             DismissButton(text = stringResource(R.string.cancel), onClick = onDismiss)
         },
+        isList = true,
         text = {
             Column {
                 CountryAccess.countriesIn(errorMessage)?.let {
-                    Text(
-                        text = stringResource(R.string.needs_other_country_only, it),
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+                    DialogDescription(stringResource(R.string.needs_other_country_only, it))
                 }
-                if (proxies.isEmpty()) Text(stringResource(R.string.proxy_none_yet))
+                if (proxies.isEmpty()) DialogDescription(stringResource(R.string.proxy_none_yet))
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 340.dp),
                     // The chosen one may be far down the list.
                     state =
                         rememberLazyListState(
                             (sorted.indexOfFirst { it.id == selectedId } - 1).coerceAtLeast(0)
-                        ),
+                        )
                 ) {
                     if (canPickNone) {
                         item {
-                            Row(
-                                modifier =
-                                    Modifier.fillMaxWidth().clickable { onPick(null) }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            DialogSingleChoiceItem(
+                                text = stringResource(R.string.proxy_without),
+                                selected = selectedId == null,
                             ) {
-                                RadioButton(selected = selectedId == null, onClick = { onPick(null) })
-                                Text(stringResource(R.string.proxy_without))
+                                onPick(null)
                             }
                         }
                     }
@@ -506,11 +525,13 @@ fun ProxySelector(
     Surface(
         onClick = { isChoosing = true },
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
+        // Also visible on a card and in a sheet.
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier =
+                Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selected == null) {
@@ -520,26 +541,14 @@ fun ProxySelector(
                     style = MaterialTheme.typography.bodyLarge,
                 )
             } else {
-                Text(text = selected.flag, style = MaterialTheme.typography.titleLarge)
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(
-                        text = selected.label(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = selected.details(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color =
-                            if (selected.works) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                ProxyText(proxy = selected, modifier = Modifier.weight(1f))
             }
-            Icon(Icons.Outlined.ExpandMore, stringResource(R.string.proxy_choose))
+            Icon(
+                imageVector = Icons.Outlined.ExpandMore,
+                contentDescription = stringResource(R.string.proxy_choose),
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     if (isChoosing) {

@@ -1,80 +1,44 @@
 package com.junkfood.seal.ui.component
 
-import android.content.res.Configuration
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.VerticalSplit
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.QuestionMark
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.contentColorFor
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.VideoInfo
-import com.junkfood.seal.util.connectWithDelimiter
 import com.junkfood.seal.util.toBitrateText
 import com.junkfood.seal.util.toDurationText
 import com.junkfood.seal.util.toFileSizeText
@@ -120,6 +84,7 @@ private fun Format.toDisplayTitle(): String {
 internal fun soundTitle(formatNote: String?): String? =
     formatNote?.replace("original (default)", "original")
 
+/** The video that a page is about, with what else can be done with it in its menu. */
 @Composable
 fun FormatVideoPreview(
     modifier: Modifier = Modifier,
@@ -136,145 +101,55 @@ fun FormatVideoPreview(
     onClippingToggled: () -> Unit = {},
     onSplittingToggled: () -> Unit = {},
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = false),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.large,
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier) {
-                    MediaImage(
-                        modifier = Modifier.clip(MaterialTheme.shapes.medium),
-                        imageModel = thumbnailUrl,
-                        isAudio = false,
-                        contentDescription = stringResource(id = R.string.thumbnail),
-                    )
-                    Surface(
-                        modifier = Modifier.padding(4.dp).align(Alignment.BottomEnd),
-                        color = Color.Black.copy(alpha = 0.68f),
-                        shape = MaterialTheme.shapes.extraSmall,
-                    ) {
-                        val durationText = duration.toDurationText()
-                        Text(
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                            text = durationText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(end = 32.dp),
-                    verticalArrangement = Arrangement.Top,
-                ) {
-                    Text(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (author != "playlist" && author != "null")
-                        Text(
-                            modifier = Modifier.padding(horizontal = 12.dp).padding(top = 4.dp),
-                            text = author,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                }
-            }
-            var expanded by remember { mutableStateOf(false) }
-            Box(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) {
-                Surface(
-                    onClick = { expanded = true },
-                    modifier = Modifier.size(32.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = stringResource(id = R.string.show_more_actions),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                DropdownMenu(
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    scrollState = rememberScrollState(),
-                ) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(imageVector = Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.primary) },
-                        text = { Text(text = stringResource(id = R.string.rename)) },
-                        onClick = {
-                            onRename()
-                            expanded = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(imageVector = Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.primary) },
-                        text = { Text(text = stringResource(id = R.string.thumbnail)) },
-                        onClick = {
-                            onOpenThumbnail()
-                            expanded = false
-                        },
-                    )
-                    if (isClippingAvailable && !isClippingVideo && !isSplittingVideo) {
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Outlined.ContentCut, null, tint = MaterialTheme.colorScheme.primary) },
-                            text = { Text(text = stringResource(id = R.string.clip_video)) },
-                            onClick = {
-                                onClippingToggled()
-                                expanded = false
-                            },
-                        )
-                    }
-                    if (isSplitByChapterAvailable && !isClippingVideo && !isSplittingVideo) {
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(Icons.Outlined.VerticalSplit, null, tint = MaterialTheme.colorScheme.primary) },
-                            text = { Text(text = stringResource(id = R.string.split_video)) },
-                            onClick = {
-                                onSplittingToggled()
-                                expanded = false
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-@Preview
-fun VideoInfoPreview() {
-    SealTheme {
-        Surface {
-            Column {
-                FormatVideoPreview(
-                    title = stringResource(id = R.string.video_title_sample_text),
-                    author = stringResource(id = R.string.video_creator_sample_text),
-                    thumbnailUrl = "",
-                    duration = 7890,
-                    isSplittingVideo = false,
-                    isClippingVideo = false,
-                    isSplitByChapterAvailable = true,
-                    isClippingAvailable = true,
+        MediaThumbnail(model = thumbnailUrl, width = 120.dp, label = duration.toDurationText())
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (author != "playlist" && author != "null") {
+                Text(
+                    text = author,
+                    modifier = Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        MoreMenu { close ->
+            SealMenuItem(stringResource(R.string.rename), Icons.Outlined.Edit) {
+                close()
+                onRename()
+            }
+            SealMenuItem(stringResource(R.string.thumbnail), Icons.Outlined.Image) {
+                close()
+                onOpenThumbnail()
+            }
+            if (isClippingAvailable && !isClippingVideo && !isSplittingVideo) {
+                SealMenuItem(stringResource(R.string.clip_video), Icons.Outlined.ContentCut) {
+                    close()
+                    onClippingToggled()
+                }
+            }
+            if (isSplitByChapterAvailable && !isClippingVideo && !isSplittingVideo) {
+                SealMenuItem(stringResource(R.string.split_video), Icons.Outlined.VerticalSplit) {
+                    close()
+                    onSplittingToggled()
+                }
+            }
+        }
     }
 }
 
+/** What yt-dlp would take by itself. */
 @Composable
 fun SuggestedFormatItem(
     modifier: Modifier = Modifier,
@@ -283,78 +158,33 @@ fun SuggestedFormatItem(
     selected: Boolean = false,
     onClick: () -> Unit = {},
 ) {
-    val requestedFormats =
-        overrideFormats ?:
-        videoInfo.requestedFormats
+    val formats =
+        overrideFormats
+            ?: videoInfo.requestedFormats
             ?: videoInfo.requestedDownloads?.map { it.toFormat() }
             ?: emptyList()
-    val duration = videoInfo.duration ?: 0.0
-
-    val containsVideo = requestedFormats.any { it.containsVideo() }
-    val containsAudio = requestedFormats.any { it.containsAudio() }
-
-    val title = requestedFormats.map { it.toDisplayTitle() }.joinToString(separator = " + ")
-
-    val fileSizeText =
-        requestedFormats.totalSize(duration).toFileSizeText(isEstimate = requestedFormats.any { it.fileSize == null })
-
-    val totalTbr =
-        requestedFormats.fold(initial = 0.0) { acc: Double, format: Format ->
-            acc + (format.tbr ?: 0.0)
-        }
-
-    val tbrText = totalTbr.toBitrateText()
-
-    val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
-
-    val codecText =
+    val codec =
         codecText(
             vcodec = overrideFormats?.firstOrNull()?.vcodec ?: videoInfo.vcodec,
             acodec = overrideFormats?.lastOrNull()?.acodec ?: videoInfo.acodec,
         )
-
-    val secondLineText = connectWithDelimiter(
-        (overrideFormats?.firstOrNull()?.ext ?: videoInfo.ext), 
-        codecText, 
-        delimiter = " "
-    ).uppercase()
-
-    FormatItem(
-        modifier = modifier,
-        title = title,
-        containsAudio = containsAudio,
-        containsVideo = containsVideo,
-        firstLineText = firstLineText,
-        secondLineText = secondLineText,
+    FormatRow(
+        title = formats.map { it.toDisplayTitle() }.joinToString(separator = " + "),
+        details =
+            detailsOf(
+                overrideFormats?.firstOrNull()?.ext ?: videoInfo.ext,
+                codec,
+                formats.sumOf { it.tbr ?: 0.0 }.toBitrateText(),
+            ),
+        size =
+            formats
+                .totalSize(videoInfo.duration ?: 0.0)
+                .toFileSizeText(isEstimate = formats.any { it.fileSize == null }),
         selected = selected,
+        modifier = modifier,
+        onLongClick = null,
         onClick = onClick,
     )
-}
-
-private const val SMALLEST_TEXT = 0.7f
-
-/**
- * Draws a line of text slightly smaller on narrow phones, so that "MP4 (H264 AAC)" fits next to two
- * icons. TextAutoSize does the same, but lays out the text again for every size that it tries.
- */
-private fun Modifier.shrinkToFit() = layout { measurable, constraints ->
-    val text =
-        measurable.measure(
-            constraints.copy(
-                minWidth = 0,
-                maxWidth = (constraints.maxWidth / SMALLEST_TEXT).toInt(),
-            )
-        )
-    val scale = (constraints.maxWidth / text.width.coerceAtLeast(1).toFloat()).coerceAtMost(1f)
-    layout(minOf(text.width, constraints.maxWidth), text.height) {
-        if (scale == 1f) text.placeRelative(0, 0)
-        else
-            text.placeRelativeWithLayer(0, 0) {
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(0f, 0.5f)
-            }
-    }
 }
 
 private val codecNames =
@@ -378,6 +208,18 @@ internal fun codecText(vcodec: String?, acodec: String?): String =
         .joinToString(separator = " ")
         .let { if (it.isEmpty()) "" else "($it)" }
 
+/** "MP4 · H264 AAC · 2.4 Mbps" */
+private fun detailsOf(ext: String?, codec: String, bitrate: String): String =
+    listOf(ext.orEmpty().uppercase(), codec.trim('(', ')').uppercase(), bitrate)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+
+/**
+ * One format to choose.
+ *
+ * @param soundFormat the sound that is downloaded with a picture that has none
+ * @param listView a row over the whole width instead of a card in a grid
+ */
 @Composable
 fun FormatItem(
     modifier: Modifier = Modifier,
@@ -385,496 +227,169 @@ fun FormatItem(
     soundFormat: Format? = null,
     duration: Double,
     selected: Boolean = false,
-    outlineColor: Color = MaterialTheme.colorScheme.primary,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     listView: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit = {},
 ) {
-
-    with(formatInfo) {
-        // The download consists of both.
-        val parts = listOfNotNull(formatInfo, soundFormat)
-        val codec = codecText(vcodec = vcodec, acodec = (soundFormat ?: formatInfo).acodec)
-        val tbrText = parts.mapNotNull { it.tbr }.sum().toBitrateText()
-        val fileSizeText =
-            parts.totalSize(duration).toFileSizeText(isEstimate = parts.any { it.fileSize == null })
-
-        val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
-
-        val secondLineText = connectWithDelimiter(ext, codec, delimiter = " ").uppercase()
-
-        FormatItem(
-            modifier = modifier,
-            title = formatInfo.toDisplayTitle(),
-            containsAudio = parts.any { it.containsAudio() },
-            containsVideo = formatInfo.containsVideo(),
-            firstLineText = firstLineText,
-            secondLineText = secondLineText,
-            listViewFileSizeText = fileSizeText,
-            listViewBitrateCodecText = connectWithDelimiter(tbrText, codec, delimiter = " "),
-            listViewFormatExt = ext?.uppercase() ?: "",
-            outlineColor = outlineColor,
-            containerColor = containerColor,
+    // The download consists of both.
+    val parts = listOfNotNull(formatInfo, soundFormat)
+    val codec = codecText(formatInfo.vcodec, (soundFormat ?: formatInfo).acodec)
+    val bitrate = parts.mapNotNull { it.tbr }.sum().toBitrateText()
+    val size =
+        parts.totalSize(duration).toFileSizeText(isEstimate = parts.any { it.fileSize == null })
+    val title = formatInfo.toDisplayTitle()
+    if (listView) {
+        FormatRow(title, detailsOf(formatInfo.ext, codec, bitrate), size, selected, modifier, onLongClick, onClick)
+    } else {
+        FormatCard(
+            title = title,
+            // Only names of sounds need a second line. All of them have it, so that they line up.
+            titleLines = if (formatInfo.isAudioOnly()) 2 else 1,
+            size = listOf(size, bitrate).filter { it.isNotEmpty() }.joinToString(" · "),
+            details = detailsOf(formatInfo.ext, codec, ""),
             selected = selected,
-            listView = listView,
+            modifier = modifier,
             onLongClick = onLongClick,
             onClick = onClick,
         )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * The surface of both: quiet, and with a line of ink around it when it is chosen. One animation for
+ * all of it. With one for each color, a new card was so much work that the list got stuck while it
+ * scrolled.
+ */
 @Composable
-fun FormatItem(
-    modifier: Modifier = Modifier,
-    title: String = "247 - 1280x720 (720p)",
-    containsAudio: Boolean = false,
-    containsVideo: Boolean = false,
-    firstLineText: String,
-    secondLineText: String,
-    listViewFileSizeText: String = "",
-    listViewBitrateCodecText: String = "",
-    listViewFormatExt: String = "",
-    selected: Boolean = false,
-    outlineColor: Color = MaterialTheme.colorScheme.primary,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    listView: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit = {},
-) {
-
-    // Determine proper text colors based on container background
-    val selectedTextColor = when (containerColor) {
-        MaterialTheme.colorScheme.primaryContainer -> MaterialTheme.colorScheme.onPrimaryContainer
-        MaterialTheme.colorScheme.secondaryContainer -> MaterialTheme.colorScheme.onSecondaryContainer
-        MaterialTheme.colorScheme.tertiaryContainer -> MaterialTheme.colorScheme.onTertiaryContainer
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
-    }
-
-    // One animation for the whole card. With one for each colour, a new card was so much work that the
-    // list got stuck while it scrolled.
-    val selection by
-        animateFloatAsState(if (selected) 1f else 0f, tween(150), label = "formatItemSelection")
-    val titleColor = lerp(MaterialTheme.colorScheme.onSurface, selectedTextColor, selection)
-    val detailColor =
-        lerp(
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedTextColor.copy(alpha = 0.8f),
-            selection,
+private fun Modifier.choice(selection: Float, isSelected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) =
+    this.fillMaxWidth()
+        .clip(MaterialTheme.shapes.medium)
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .border(
+            width = 1.5.dp,
+            color =
+                lerp(
+                    MaterialTheme.colorScheme.surfaceContainer,
+                    MaterialTheme.colorScheme.primary,
+                    selection,
+                ),
+            shape = MaterialTheme.shapes.medium,
         )
-    val iconColor = lerp(outlineColor, selectedTextColor, selection)
-    val cardColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, containerColor, selection)
-    val borderColor =
-        lerp(
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            outlineColor,
-            selection,
-        )
-    val cardShape = RoundedCornerShape(lerp(16.dp, 20.dp, selection))
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-
-    val scale by
-        animateFloatAsState(
-            targetValue = if (pressed) 0.96f else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-            label = "formatItemScale",
+        .semantics { selected = isSelected }
+        .combinedClickable(
+            role = Role.RadioButton,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onLongClickLabel = stringResource(R.string.copy_link),
         )
 
-    val checkBadge: @Composable BoxScope.() -> Unit = {
-        if (selection > 0f) {
-            Box(
-                modifier =
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .graphicsLayer {
-                            alpha = selection
-                            scaleX = 0.5f + selection / 2
-                            scaleY = scaleX
-                        }
-                        .size(20.dp)
-                        .background(outlineColor, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    // On the outline colour, not on the card.
-                    tint = contentColorFor(outlineColor),
-                )
-            }
-        }
-    }
-
-    val mediaIcons: @Composable () -> Unit = {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (containsVideo)
-                Icon(
-                    imageVector = Icons.Rounded.Videocam,
-                    tint = iconColor,
-                    contentDescription = stringResource(id = R.string.video),
-                    modifier = Modifier.size(18.dp),
-                )
-            if (containsAudio)
-                Icon(
-                    imageVector = Icons.Rounded.Audiotrack,
-                    tint = iconColor,
-                    contentDescription = stringResource(id = R.string.audio),
-                    modifier = Modifier.size(18.dp),
-                )
-            if (!containsVideo && !containsAudio) {
-                Icon(
-                    imageVector = Icons.Rounded.QuestionMark,
-                    tint = iconColor,
-                    contentDescription = stringResource(id = R.string.unknown),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-
-    if (listView) {
-        // New premium card layout: centered, full-width, 3-section vertical design
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
+@Composable
+private fun CheckMark(selection: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier =
+            modifier
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    alpha = selection
+                    scaleX = 0.6f + selection * 0.4f
+                    scaleY = scaleX
                 }
-                .clip(cardShape)
-                .combinedClickable(
-                    interactionSource = interactionSource,
-                    onClick = { onClick() },
-                    onLongClick = onLongClick,
-                    onLongClickLabel = stringResource(R.string.copy_link),
-                )
-                .border(
-                    width = if (selected) 2.dp else 1.dp,
-                    color = borderColor,
-                    shape = cardShape,
-                )
-                .background(cardColor)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // Top Section: Resolution / title — large, bold, perfectly centered
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = titleColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                // Middle Section: Format icon(s) + format text — horizontally centered
-                val middleText = listViewFormatExt.ifBlank { secondLineText }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    mediaIcons()
-                    if (middleText.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = middleText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = detailColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                // Bottom Section: file size (left) | bitrate + codec (right)
-                val bottomLeft = listViewFileSizeText.ifBlank { firstLineText }
-                val bottomRight = listViewBitrateCodecText
-                if (bottomLeft.isNotBlank() || bottomRight.isNotBlank()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = bottomLeft,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = detailColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (bottomRight.isNotBlank()) {
-                            Text(
-                                text = bottomRight,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = detailColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-            checkBadge()
-        }
-    } else {
-        // Original grid card layout
-        Box(
-            modifier =
-                modifier
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(cardShape)
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        onClick = { onClick() },
-                        onLongClick = onLongClick,
-                        onLongClickLabel = stringResource(R.string.copy_link),
-                    )
-                    .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = borderColor,
-                        shape = cardShape,
-                    )
-                    .background(cardColor)
-        ) {
-            Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.Start) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    minLines = 2,
-                    maxLines = 2,
-                    color = titleColor,
-                    overflow = TextOverflow.Clip,
-                )
-
-                Text(
-                    text = firstLineText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 10.dp).shrinkToFit(),
-                    color = titleColor,
-                    maxLines = 1,
-                )
-
-                Text(
-                    text = secondLineText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    // Leaves room for the icons in the corner.
-                    modifier =
-                        Modifier.padding(top = 4.dp, end = if (containsVideo) 34.dp else 14.dp)
-                            .shrinkToFit(),
-                    color = detailColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(
-                modifier = Modifier.padding(bottom = 10.dp, end = 10.dp).align(Alignment.BottomEnd),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (containsVideo)
-                    Icon(
-                        imageVector = Icons.Rounded.Videocam,
-                        tint = iconColor,
-                        contentDescription = stringResource(id = R.string.video),
-                        modifier = Modifier.size(18.dp),
-                    )
-                if (containsAudio)
-                    Icon(
-                        imageVector = Icons.Rounded.Audiotrack,
-                        tint = iconColor,
-                        contentDescription = stringResource(id = R.string.audio),
-                        modifier = Modifier.size(18.dp),
-                    )
-                if (!containsVideo && !containsAudio) {
-                    Icon(
-                        imageVector = Icons.Rounded.QuestionMark,
-                        tint = iconColor,
-                        contentDescription = stringResource(id = R.string.unknown),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            checkBadge()
-        }
-    }
-}
-
-@Composable
-@Preview(
-    name = "Dark",
-    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
-)
-@Preview(name = "Light")
-fun PreviewFormat() {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+                .size(18.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+        contentAlignment = Alignment.Center,
     ) {
-        var selected by remember { mutableStateOf(-1) }
-        Surface {
-            Column() {
-                //                FormatSubtitle(text = stringResource(R.string.video_only))
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(150.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FormatPreviewContent(selected) { selected = it }
-                }
-            }
-        }
-    }
-}
-
-fun LazyGridScope.FormatPreviewContent(selected: Int = 0, onClick: (Int) -> Unit = {}) {
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        FormatSubtitle(
-            text = "Suggested",
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).padding(horizontal = 12.dp),
+        Icon(
+            imageVector = Icons.Outlined.Check,
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+            tint = MaterialTheme.colorScheme.onPrimary,
         )
-    }
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        FormatItem(
-            selected = selected == 1,
-            containsAudio = true,
-            containsVideo = true,
-            firstLineText = "? MB + 16.00 MB, (? + 200) Kbps",
-            secondLineText = "MKV (Unknown + OPUS)",
-        ) {
-            onClick(1)
-        }
-    }
-
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        FormatSubtitle(
-            text = stringResource(R.string.audio),
-            color = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).padding(horizontal = 12.dp),
-        )
-    }
-    for (i in 0..1) {
-        item {
-            FormatItem(
-                selected = selected == i,
-                outlineColor = MaterialTheme.colorScheme.tertiary,
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                containsVideo = false,
-                containsAudio = true,
-                firstLineText = "",
-                secondLineText = "OPUS (OPUS)",
-            ) {
-                onClick(i)
-            }
-        }
-    }
-    item {
-        FormatItem(
-            selected = selected == 2,
-            outlineColor = MaterialTheme.colorScheme.tertiary,
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            containsVideo = false,
-            containsAudio = true,
-            firstLineText = "",
-            secondLineText = "Unknown (Unknown)",
-        ) {
-            onClick(2)
-        }
-    }
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        FormatSubtitle(
-            text = stringResource(R.string.video_only),
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).padding(horizontal = 12.dp),
-        )
-    }
-    for (i in 0..2) {
-        item {
-            FormatItem(
-                selected = selected == i,
-                containsVideo = true,
-                containsAudio = false,
-                firstLineText = "69.00MB 745.7Kbps",
-                secondLineText = "MP4 (AVC1)",
-            ) {
-                onClick(i)
-            }
-        }
-    }
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        FormatSubtitle(
-            text = stringResource(R.string.video),
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).padding(horizontal = 12.dp),
-        )
-    }
-    for (i in 0..3) {
-        item {
-            FormatItem(
-                selected = selected == i,
-                outlineColor = MaterialTheme.colorScheme.secondary,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                containsVideo = true,
-                containsAudio = true,
-                firstLineText = "",
-                secondLineText = "",
-            ) {
-                onClick(i)
-            }
-        }
     }
 }
 
 @Composable
-fun FormatSubtitle(
-    modifier: Modifier = Modifier,
-    text: String,
-    color: Color = MaterialTheme.colorScheme.primary,
-    count: Int? = null,
+private fun FormatCard(
+    title: String,
+    titleLines: Int,
+    size: String,
+    details: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onLongClick: (() -> Unit)?,
+    onClick: () -> Unit,
 ) {
-    Column(modifier = modifier) {
+    val selection by animateFloatAsState(if (selected) 1f else 0f, tween(150), label = "format")
+    Column(
+        modifier =
+            modifier.choice(selection, selected, onLongClick, onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(4.dp).background(color = color, shape = CircleShape)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = text,
-                color = color,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                minLines = titleLines,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (count != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    color = color.copy(alpha = 0.12f),
-                    shape = CircleShape,
-                ) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = color,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
+            CheckMark(selection, Modifier.padding(start = 6.dp))
         }
+        Text(
+            text = size,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = details,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-@Preview
 @Composable
-fun FormatItemPreview() {
-    FormatItem(formatInfo = Format(), duration = 20.0)
+private fun FormatRow(
+    title: String,
+    details: String,
+    size: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onLongClick: (() -> Unit)?,
+    onClick: () -> Unit,
+) {
+    val selection by animateFloatAsState(if (selected) 1f else 0f, tween(150), label = "format")
+    Row(
+        modifier =
+            modifier
+                .choice(selection, selected, onLongClick, onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = details,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = size,
+            modifier = Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+        )
+        CheckMark(selection)
+    }
 }

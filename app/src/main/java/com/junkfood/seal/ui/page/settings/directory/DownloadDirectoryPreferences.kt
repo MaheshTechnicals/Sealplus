@@ -9,78 +9,56 @@ import android.os.Build
 import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.filled.SdCardAlert
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderDelete
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.SdCard
+import androidx.compose.material.icons.outlined.SdCardAlert
 import androidx.compose.material.icons.outlined.SnippetFolder
 import androidx.compose.material.icons.outlined.Spellcheck
 import androidx.compose.material.icons.outlined.TabUnselected
 import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.booleanState
 import com.junkfood.seal.ui.common.stringState
-import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DestructiveButton
 import com.junkfood.seal.ui.component.DialogSingleChoiceItem
 import com.junkfood.seal.ui.component.DismissButton
-import com.junkfood.seal.ui.component.LinkButton
 import com.junkfood.seal.ui.component.OutlinedButtonChip
 import com.junkfood.seal.ui.component.PreferenceInfo
 import com.junkfood.seal.ui.component.PreferenceItem
@@ -88,6 +66,8 @@ import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.ui.component.SealPage
+import com.junkfood.seal.ui.page.settings.DialogDescription
 import com.junkfood.seal.util.COMMAND_DIRECTORY
 import com.junkfood.seal.util.CUSTOM_OUTPUT_TEMPLATE
 import com.junkfood.seal.util.DownloadUtil
@@ -146,21 +126,13 @@ enum class Directory {
     CUSTOM_COMMAND,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
 
     val uriHandler = LocalUriHandler.current
-    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior =
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-            rememberTopAppBarState(),
-            canScroll = { true },
-        )
     val context = LocalContext.current
     val downloader: DownloaderV2 = koinInject()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     var showSubdirectoryDialog by remember { mutableStateOf(false) }
 
@@ -253,185 +225,169 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
         else storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = {
-            SnackbarHost(modifier = Modifier.systemBarsPadding(), hostState = snackbarHostState)
-        },
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        modifier = Modifier,
-                        text = stringResource(id = R.string.download_directory),
-                    )
-                },
-                navigationIcon = { BackButton { onNavigateBack() } },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-    ) {
-        LazyColumn(modifier = Modifier, contentPadding = it) {
-            if (showDirectoryAlert)
-                item {
-                    PreferenceInfo(
-                        text =
-                            stringResource(R.string.permission_issue) +
-                                "\n" +
-                                stringResource(R.string.permission_issue_desc),
-                        icon = Icons.Filled.SdCardAlert,
-                    )
+    fun clearTemp() {
+        val hasActiveTask =
+            downloader.getTaskStateMap().values.any {
+                it.downloadState is Task.DownloadState.Running ||
+                    it.downloadState is Task.DownloadState.FetchingInfo
+            }
+        if (hasActiveTask) {
+            // Its unfinished files are in the folder that would be cleared.
+            context.makeToast(R.string.task_running)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            FileUtil.clearTempFiles(context.getConfigDirectory())
+            val count =
+                FileUtil.run {
+                    clearTempFiles(getExternalTempDir()) +
+                        clearTempFiles(context.getInternalTempDir())
                 }
-            item { PreferenceSubtitle(text = stringResource(R.string.general_settings)) }
-            item {
-                PreferenceItem(
-                    title = stringResource(id = R.string.video_directory),
-                    description = videoDirectoryText,
-                    enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
-                    icon = Icons.Outlined.VideoLibrary,
-                ) {
-                    openDirectoryChooser(directory = Directory.VIDEO)
-                }
-            }
-            item {
-                PreferenceItem(
-                    title = stringResource(id = R.string.audio_directory),
-                    description = audioDirectoryText,
-                    enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
-                    icon = Icons.Outlined.LibraryMusic,
-                ) {
-                    openDirectoryChooser(directory = Directory.AUDIO)
-                }
-            }
-            item {
-                PreferenceItem(
-                    title = stringResource(id = R.string.custom_command_directory),
-                    description =
-                        customCommandDirectory.ifEmpty {
-                            stringResource(id = R.string.set_directory_desc)
-                        },
-                    icon = Icons.Outlined.Folder,
-                ) {
-                    showCustomCommandDirectoryDialog = true
-                }
-            }
-            item {
-                PreferenceSwitchWithDivider(
-                    title = stringResource(id = R.string.sdcard_directory),
-                    description =
-                        sdcardUri.ifEmpty { stringResource(id = R.string.set_directory_desc) },
-                    isChecked = sdcardDownload,
-                    onChecked = {
-                        if (sdcardUri.isNotEmpty()) {
-                            sdcardDownload = !sdcardDownload
-                            PreferenceUtil.updateValue(SDCARD_DOWNLOAD, sdcardDownload)
-                        } else {
-                            openDirectoryChooser(Directory.SDCARD)
-                        }
-                    },
-                    icon = Icons.Outlined.SdCard,
-                    onClick = { openDirectoryChooser(Directory.SDCARD) },
-                )
-            }
-            item {
-                PreferenceItem(
-                    title = stringResource(id = R.string.subdirectory),
-                    description = stringResource(id = R.string.subdirectory_desc),
-                    icon = Icons.Outlined.SnippetFolder,
-                    enabled = !sdcardDownload,
-                ) {
-                    showSubdirectoryDialog = true
-                }
-            }
-            item { PreferenceSubtitle(text = stringResource(R.string.privacy)) }
-            item {
-                PreferenceSwitch(
-                    title = stringResource(id = R.string.private_directory),
-                    description = stringResource(R.string.private_directory_desc),
-                    icon = Icons.Outlined.TabUnselected,
-                    enabled = !sdcardDownload,
-                    isChecked = isPrivateDirectoryEnabled,
-                    onClick = {
-                        isPrivateDirectoryEnabled = !isPrivateDirectoryEnabled
-                        PreferenceUtil.updateValue(PRIVATE_DIRECTORY, isPrivateDirectoryEnabled)
-                    },
-                )
-            }
-            item { PreferenceSubtitle(text = stringResource(R.string.advanced_settings)) }
-            item {
-                PreferenceItem(
-                    title = stringResource(R.string.output_template),
-                    description = stringResource(id = R.string.output_template_desc),
-                    icon = Icons.Outlined.FolderSpecial,
-                    enabled = !sdcardDownload,
-                    onClick = { showOutputTemplateDialog = true },
-                )
-            }
-            item {
-                var restrictFilenames by RESTRICT_FILENAMES.booleanState
-                PreferenceSwitch(
-                    title = stringResource(id = R.string.restrict_filenames),
-                    icon = Icons.Outlined.Spellcheck,
-                    description = stringResource(id = R.string.restrict_filenames_desc),
-                    isChecked = restrictFilenames,
-                ) {
-                    restrictFilenames = !restrictFilenames
-                    RESTRICT_FILENAMES.updateBoolean(restrictFilenames)
-                }
-            }
-            item {
-                PreferenceItem(
-                    title = stringResource(R.string.clear_temp_files),
-                    description = stringResource(R.string.clear_temp_files_desc),
-                    icon = Icons.Outlined.FolderDelete,
-                    onClick = { showClearTempDialog = true },
-                )
+            withContext(Dispatchers.Main) {
+                context.makeToast(context.getString(R.string.clear_temp_files_count, count))
             }
         }
     }
 
+    SealPage(
+        title = stringResource(id = R.string.download_directory),
+        onNavigateBack = onNavigateBack,
+    ) {
+        if (showDirectoryAlert) {
+            item {
+                PreferenceInfo(
+                    text =
+                        stringResource(R.string.permission_issue) +
+                            "\n" +
+                            stringResource(R.string.permission_issue_desc),
+                    icon = Icons.Outlined.SdCardAlert,
+                )
+            }
+        }
+        item { PreferenceSubtitle(text = stringResource(R.string.general_settings)) }
+        item {
+            PreferenceItem(
+                title = stringResource(id = R.string.video_directory),
+                description = videoDirectoryText,
+                enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
+                icon = Icons.Outlined.VideoLibrary,
+            ) {
+                openDirectoryChooser(directory = Directory.VIDEO)
+            }
+        }
+        item {
+            PreferenceItem(
+                title = stringResource(id = R.string.audio_directory),
+                description = audioDirectoryText,
+                enabled = !isPrivateDirectoryEnabled && !sdcardDownload,
+                icon = Icons.Outlined.LibraryMusic,
+            ) {
+                openDirectoryChooser(directory = Directory.AUDIO)
+            }
+        }
+        item {
+            PreferenceItem(
+                title = stringResource(id = R.string.custom_command_directory),
+                description =
+                    customCommandDirectory.ifEmpty {
+                        stringResource(id = R.string.set_directory_desc)
+                    },
+                icon = Icons.Outlined.Folder,
+            ) {
+                showCustomCommandDirectoryDialog = true
+            }
+        }
+        item {
+            PreferenceSwitchWithDivider(
+                title = stringResource(id = R.string.sdcard_directory),
+                description =
+                    sdcardUri.ifEmpty { stringResource(id = R.string.set_directory_desc) },
+                isChecked = sdcardDownload,
+                onChecked = {
+                    if (sdcardUri.isNotEmpty()) {
+                        sdcardDownload = !sdcardDownload
+                        PreferenceUtil.updateValue(SDCARD_DOWNLOAD, sdcardDownload)
+                    } else {
+                        openDirectoryChooser(Directory.SDCARD)
+                    }
+                },
+                icon = Icons.Outlined.SdCard,
+                onClick = { openDirectoryChooser(Directory.SDCARD) },
+            )
+        }
+        item {
+            PreferenceItem(
+                title = stringResource(id = R.string.subdirectory),
+                description = stringResource(id = R.string.subdirectory_desc),
+                icon = Icons.Outlined.SnippetFolder,
+                enabled = !sdcardDownload,
+            ) {
+                showSubdirectoryDialog = true
+            }
+        }
+        item { PreferenceSubtitle(text = stringResource(R.string.privacy)) }
+        item {
+            PreferenceSwitch(
+                title = stringResource(id = R.string.private_directory),
+                description = stringResource(R.string.private_directory_desc),
+                icon = Icons.Outlined.TabUnselected,
+                enabled = !sdcardDownload,
+                isChecked = isPrivateDirectoryEnabled,
+                onClick = {
+                    isPrivateDirectoryEnabled = !isPrivateDirectoryEnabled
+                    PreferenceUtil.updateValue(PRIVATE_DIRECTORY, isPrivateDirectoryEnabled)
+                },
+            )
+        }
+        item { PreferenceSubtitle(text = stringResource(R.string.advanced_settings)) }
+        item {
+            PreferenceItem(
+                title = stringResource(R.string.output_template),
+                description = stringResource(id = R.string.output_template_desc),
+                icon = Icons.Outlined.FolderSpecial,
+                enabled = !sdcardDownload,
+                onClick = { showOutputTemplateDialog = true },
+            )
+        }
+        item {
+            var restrictFilenames by RESTRICT_FILENAMES.booleanState
+            PreferenceSwitch(
+                title = stringResource(id = R.string.restrict_filenames),
+                icon = Icons.Outlined.Spellcheck,
+                description = stringResource(id = R.string.restrict_filenames_desc),
+                isChecked = restrictFilenames,
+            ) {
+                restrictFilenames = !restrictFilenames
+                RESTRICT_FILENAMES.updateBoolean(restrictFilenames)
+            }
+        }
+        item {
+            PreferenceItem(
+                title = stringResource(R.string.clear_temp_files),
+                description = stringResource(R.string.clear_temp_files_desc),
+                icon = Icons.Outlined.FolderDelete,
+                onClick = { showClearTempDialog = true },
+            )
+        }
+    }
+
     if (showClearTempDialog) {
-        AlertDialog(
+        SealDialog(
             onDismissRequest = { showClearTempDialog = false },
-            icon = { Icon(Icons.Outlined.FolderDelete, null, tint = MaterialTheme.colorScheme.tertiary) },
             title = { Text(stringResource(id = R.string.clear_temp_files)) },
-            dismissButton = { DismissButton { showClearTempDialog = false } },
             text = {
                 Text(
                     stringResource(
                         R.string.clear_temp_files_info,
                         getExternalTempDir().absolutePath,
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
+                    )
                 )
             },
+            dismissButton = { DismissButton { showClearTempDialog = false } },
             confirmButton = {
-                ConfirmButton {
+                DestructiveButton(text = stringResource(R.string.clear)) {
                     showClearTempDialog = false
-                    val hasActiveTask =
-                        downloader.getTaskStateMap().values.any {
-                            it.downloadState is Task.DownloadState.Running ||
-                                it.downloadState is Task.DownloadState.FetchingInfo
-                        }
-                    if (hasActiveTask) {
-                        // Its unfinished files are in the folder that would be cleared.
-                        context.makeToast(R.string.task_running)
-                        return@ConfirmButton
-                    }
-                    scope.launch(Dispatchers.IO) {
-                        FileUtil.clearTempFiles(context.getConfigDirectory())
-                        val count =
-                            FileUtil.run {
-                                clearTempFiles(getExternalTempDir()) +
-                                    clearTempFiles(context.getInternalTempDir())
-                            }
-
-                        withContext(Dispatchers.Main) {
-                            snackbarHostState.showSnackbar(
-                                context.getString(R.string.clear_temp_files_count).format(count)
-                            )
-                        }
-                    }
+                    clearTemp()
                 }
             },
         )
@@ -458,38 +414,22 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
             customCommandDirectory = COMMAND_DIRECTORY.getString()
             showCustomCommandDirectoryDialog = false
         }
-        AlertDialog(
+        SealDialog(
             onDismissRequest = onDismiss,
-            icon = { Icon(imageVector = Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = {
-                Text(
-                    text = stringResource(id = R.string.custom_command_directory),
-                    textAlign = TextAlign.Center,
-                )
-            },
-            confirmButton = {
-                ConfirmButton {
-                    COMMAND_DIRECTORY.updateString(customCommandDirectory)
-                    showCustomCommandDirectoryDialog = false
-                }
-            },
+            title = { Text(text = stringResource(id = R.string.custom_command_directory)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        text = stringResource(R.string.custom_command_directory_desc),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    Text(text = stringResource(R.string.custom_command_directory_desc))
                     OutlinedTextField(
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         value = customCommandDirectory,
                         onValueChange = { customCommandDirectory = it },
                         leadingIcon = { Text(text = "-P", fontFamily = FontFamily.Monospace) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        shape = MaterialTheme.shapes.medium,
                     )
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButtonChip(
-                            modifier = Modifier.padding(end = 8.dp),
                             label = stringResource(id = R.string.folder_picker),
                             icon = Icons.Outlined.FolderOpen,
                         ) {
@@ -505,6 +445,12 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                 }
             },
             dismissButton = { DismissButton { onDismiss() } },
+            confirmButton = {
+                ConfirmButton {
+                    COMMAND_DIRECTORY.updateString(customCommandDirectory)
+                    showCustomCommandDirectoryDialog = false
+                }
+            },
         )
     }
     if (showSubdirectoryDialog) {
@@ -526,7 +472,7 @@ fun OutputTemplateDialog(
     selectedTemplate: String = DownloadUtil.OUTPUT_TEMPLATE_DEFAULT,
     customTemplate: String = DownloadUtil.OUTPUT_TEMPLATE_ID,
     onDismissRequest: () -> Unit = {},
-    onConfirm: (String, String) -> Unit = { s, s1 -> },
+    onConfirm: (String, String) -> Unit = { _, _ -> },
 ) {
     var editingTemplate by remember { mutableStateOf(customTemplate) }
 
@@ -541,6 +487,7 @@ fun OutputTemplateDialog(
     }
 
     var error by remember { mutableIntStateOf(0) }
+    val uriHandler = LocalUriHandler.current
 
     SealDialog(
         onDismissRequest = onDismissRequest,
@@ -567,83 +514,59 @@ fun OutputTemplateDialog(
         },
         dismissButton = { DismissButton { onDismissRequest() } },
         title = { Text(text = stringResource(id = R.string.output_template)) },
-        icon = { Icon(imageVector = Icons.Outlined.FolderSpecial, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        isList = true,
         text = {
-            Column {
-                Text(
-                    text = stringResource(id = R.string.output_template_desc),
-                    modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    CompositionLocalProvider(
-                        LocalTextStyle provides
-                            LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)
-                    ) {
-                        DialogSingleChoiceItem(
-                            text = DownloadUtil.OUTPUT_TEMPLATE_DEFAULT,
-                            selected = selectedItem == 1,
-                        ) {
-                            selectedItem = 1
-                        }
-                        DialogSingleChoiceItem(
-                            text = DownloadUtil.OUTPUT_TEMPLATE_ID,
-                            selected = selectedItem == 2,
-                        ) {
-                            selectedItem = 2
-                        }
-                        Row(
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
-                                    .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start,
-                        ) {
-                            RadioButton(
-                                modifier = Modifier.clearAndSetSemantics {},
-                                selected = selectedItem == 3,
-                                onClick = { selectedItem = 3 },
-                            )
-                            OutlinedTextField(
-                                value = editingTemplate,
-                                onValueChange = {
-                                    // Relaxed validation:
-                                    // 1. Template must reference %(title in some form
-                                    //    (e.g. %(title)s, %(title).200B, %(title).100B, etc.)
-                                    //    so the output file name is meaningful.
-                                    // 2. Template must contain %(ext)s somewhere so the
-                                    //    file gets a proper extension.
-                                    // We do NOT require the exact %(title).200B constant or
-                                    // force .%(ext)s to be at the very end — both are too
-                                    // strict and block perfectly valid yt-dlp templates like
-                                    // %(uploader)s - %(title)s.%(ext)s.
-                                    // The extension is optional here: it is appended on save.
-                                    // Every "%(" must be a complete field, or all downloads fail.
-                                    error = if (YtDlpText.isTemplateValid(it)) 0 else 1
-                                    editingTemplate = it
-                                },
-                                isError = error != 0,
-                                supportingText = {
-                                    Text(
-                                        when (error) {
-                                            1 -> "Must contain: %(title)s or %(title).200B"
-                                            else -> "Example: %(uploader)s - %(title)s (extension is added automatically)"
-                                        },
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                },
-                                label = { Text(text = stringResource(id = R.string.custom)) },
-                            )
-                        }
-                    }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DialogDescription(text = stringResource(id = R.string.output_template_desc))
+                DialogSingleChoiceItem(
+                    text = DownloadUtil.OUTPUT_TEMPLATE_DEFAULT,
+                    selected = selectedItem == 1,
+                ) {
+                    selectedItem = 1
                 }
-
-                LinkButton(
-                    link = ytdlpOutputTemplateReference,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                DialogSingleChoiceItem(
+                    text = DownloadUtil.OUTPUT_TEMPLATE_ID,
+                    selected = selectedItem == 2,
+                ) {
+                    selectedItem = 2
+                }
+                DialogSingleChoiceItem(
+                    text = stringResource(id = R.string.custom),
+                    selected = selectedItem == 3,
+                ) {
+                    selectedItem = 3
+                }
+                OutlinedTextField(
+                    modifier =
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                    value = editingTemplate,
+                    onValueChange = {
+                        // Every "%(" must be a complete field, or all downloads fail. The
+                        // extension may be missing: it is added when the template is saved.
+                        error = if (YtDlpText.isTemplateValid(it)) 0 else 1
+                        editingTemplate = it
+                    },
+                    textStyle =
+                        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    isError = error != 0,
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                if (error != 0) R.string.output_template_error
+                                else R.string.output_template_example
+                            )
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    shape = MaterialTheme.shapes.medium,
                 )
+                OutlinedButtonChip(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    label = stringResource(R.string.yt_dlp_docs),
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                ) {
+                    uriHandler.openUri(ytdlpOutputTemplateReference)
+                }
             }
         },
     )

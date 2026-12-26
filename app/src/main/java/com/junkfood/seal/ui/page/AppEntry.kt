@@ -3,22 +3,16 @@ package com.junkfood.seal.ui.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
@@ -28,22 +22,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
-import com.junkfood.seal.App
-import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CookieProfile
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.common.Route
 import com.junkfood.seal.ui.common.animatedComposable
-import com.junkfood.seal.ui.common.animatedComposableVariant
 import com.junkfood.seal.ui.common.arg
 import com.junkfood.seal.ui.common.id
 import com.junkfood.seal.ui.common.slideInVerticallyComposable
+import com.junkfood.seal.ui.page.browser.BrowserPage
 import com.junkfood.seal.ui.page.command.TaskListPage
 import com.junkfood.seal.ui.page.command.TaskLogPage
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
-import com.junkfood.seal.ui.page.browser.BrowserPage
-import com.junkfood.seal.ui.page.home.NewHomePage
+import com.junkfood.seal.ui.page.hidden.HiddenContentPage
+import com.junkfood.seal.ui.page.home.HomePage
 import com.junkfood.seal.ui.page.onboarding.OnboardingScreen
 import com.junkfood.seal.ui.page.settings.SettingsPage
 import com.junkfood.seal.ui.page.settings.about.AboutPage
@@ -63,29 +55,24 @@ import com.junkfood.seal.ui.page.settings.format.SubtitlePreference
 import com.junkfood.seal.ui.page.settings.general.GeneralDownloadPreferences
 import com.junkfood.seal.ui.page.settings.interaction.InteractionPreferencePage
 import com.junkfood.seal.ui.page.settings.network.CookieProfilePage
-import com.junkfood.seal.ui.page.settings.network.CountryAccessPage
 import com.junkfood.seal.ui.page.settings.network.CookiesViewModel
+import com.junkfood.seal.ui.page.settings.network.CountryAccessPage
 import com.junkfood.seal.ui.page.settings.network.NetworkPreferences
 import com.junkfood.seal.ui.page.settings.sealplus.SealPlusExtrasPage
 import com.junkfood.seal.ui.page.settings.security.SecuritySettingsPage
 import com.junkfood.seal.ui.page.settings.troubleshooting.TroubleShootingPage
-import com.junkfood.seal.ui.page.videolist.VideoListPage
-import com.junkfood.seal.ui.page.hidden.HiddenContentPage
 import com.junkfood.seal.ui.page.tools.BatchUrlImportPage
-import com.junkfood.seal.ui.page.tools.MoreToolsPage
-import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.ui.page.tools.CommentDetailPage
 import com.junkfood.seal.ui.page.tools.CommentDownloadPage
+import com.junkfood.seal.ui.page.tools.MoreToolsPage
 import com.junkfood.seal.ui.page.tools.ThumbnailDownloadPage
 import com.junkfood.seal.ui.page.tools.VideoInfoDetailPage
 import com.junkfood.seal.ui.page.tools.VideoInfoDownloadPage
-import kotlinx.coroutines.launch
+import com.junkfood.seal.ui.page.videolist.VideoListPage
+import com.junkfood.seal.util.DownloadType
 import org.koin.androidx.compose.koinViewModel
 
 private const val TAG = "HomeEntry"
-
-private val TopDestinations =
-    listOf(Route.HOME, Route.TASK_LIST, Route.SETTINGS_PAGE, Route.DOWNLOADS, Route.MORE_TOOLS)
 
 @Composable
 fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
@@ -96,11 +83,6 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
     val windowWidth = LocalWindowWidthState.current
     val sheetState by dialogViewModel.sheetStateFlow.collectAsStateWithLifecycle()
     val cookiesViewModel: CookiesViewModel = koinViewModel()
-
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val versionReport = App.packageInfo.versionName.toString()
-    val appName = stringResource(R.string.app_name)
-    val scope = rememberCoroutineScope()
 
     val onNavigateBack: () -> Unit = {
         with(navController) {
@@ -131,39 +113,47 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
     }
 
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-    var currentTopDestination by rememberSaveable { mutableStateOf(currentRoute) }
 
-    LaunchedEffect(currentRoute) {
-        if (currentRoute in TopDestinations) {
-            currentTopDestination = currentRoute
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        NavigationDrawer(
-            windowWidth = windowWidth,
-            drawerState = drawerState,
-            currentRoute = currentRoute,
-            currentTopDestination = currentTopDestination,
-            showQuickSettings = true,
-            gesturesEnabled = currentRoute == Route.HOME,
-            onDismissRequest = { drawerState.close() },
-            onNavigateToRoute = {
-                if (currentRoute != it) {
-                    navController.navigate(it) {
+    // The same function each time: with a new one, the list of all pages below would be built again
+    // for each change of the page.
+    val navigateTo: (TopDestination) -> Unit =
+        remember(navController, view) {
+            { destination ->
+                view.slightHapticFeedback()
+                if (destination.route != navController.currentDestination?.route) {
+                    // The settings have pages of their own, and what is saved belongs to all of them.
+                    val route =
+                        if (destination == TopDestination.Settings) Route.SETTINGS
+                        else destination.route
+                    navController.navigate(route) {
+                        // Each page keeps its place while the user looks at another one.
+                        popUpTo(route = Route.HOME) { saveState = true }
                         launchSingleTop = true
-                        popUpTo(route = Route.HOME)
+                        restoreState = true
                     }
                 }
-            },
-        ) {
+            }
+        }
+
+    // The formats of a video and the like cover the whole screen, although Home is below them.
+    val selection by dialogViewModel.selectionStateFlow.collectAsStateWithLifecycle()
+
+    AppNavigation(
+        current =
+            if (selection == DownloadDialogViewModel.SelectionState.Idle)
+                TopDestination.of(currentRoute)
+            else null,
+        windowWidth = windowWidth,
+        onNavigate = navigateTo,
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             NavHost(
                 modifier = Modifier.align(Alignment.Center),
                 navController = navController,
                 startDestination = Route.HOME,
             ) {
                 animatedComposable(Route.HOME) {
-                    NewHomePage(
+                    HomePage(
                         dialogViewModel = dialogViewModel,
                         onNavigateToCookieGeneratorPage = { url ->
                             cookiesViewModel.setEditingProfile(
@@ -173,16 +163,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                                 launchSingleTop = true
                             }
                         },
-                        onMenuOpen = {
-                            view.slightHapticFeedback()
-                            scope.launch { drawerState.open() }
-                        },
-                        onNavigateToDownloads = {
-                            view.slightHapticFeedback()
-                            navController.navigate(Route.DOWNLOADS) {
-                                launchSingleTop = true
-                            }
-                        },
+                        onNavigateToDownloads = { navigateTo(TopDestination.Downloads) },
                         onNavigateToSupport = {
                             view.slightHapticFeedback()
                             navController.navigate(Route.DONATE) {
@@ -215,10 +196,17 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                                 launchSingleTop = true
                             }
                         },
+                        onDownloadSubtitles = {
+                            dialogViewModel.postAction(
+                                DownloadDialogViewModel.Action.ShowSheet(type = DownloadType.Subtitles)
+                            )
+                        },
                     )
                 }
-                animatedComposable(Route.DOWNLOADS) { VideoListPage { onNavigateBack() } }
-                animatedComposableVariant(Route.TASK_LIST) {
+                animatedComposable(Route.DOWNLOADS) {
+                    VideoListPage(onNavigateToHiddenContent = { navController.navigate(Route.HIDDEN_CONTENT) })
+                }
+                animatedComposable(Route.TASK_LIST) {
                     TaskListPage(
                         onNavigateBack = onNavigateBack,
                         onNavigateToDetail = { navController.navigate(Route.TASK_LOG id it) },
@@ -226,7 +214,12 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                 }
                 animatedComposable(Route.MORE_TOOLS) {
                     MoreToolsPage(
-                        onNavigateBack = onNavigateBack,
+                        onNavigateToBrowser = {
+                            navController.navigate(Route.BROWSER) { launchSingleTop = true }
+                        },
+                        onNavigateToCustomCommands = {
+                            navController.navigate(Route.TASK_LIST) { launchSingleTop = true }
+                        },
                         onDownloadSubtitles = {
                             // The sheet belongs to Home.
                             navController.popBackStack(route = Route.HOME, inclusive = false)
@@ -315,6 +308,10 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                 animatedComposable(Route.BROWSER) {
                     BrowserPage(
                         onNavigateBack = onNavigateBack,
+                        // The running downloads are there.
+                        onShowDownloads = {
+                            navController.popBackStack(route = Route.HOME, inclusive = false)
+                        },
                         // Home shows the dialog. This page goes there for a shared link.
                         onDownloadPage = dialogViewModel::setSharedUrl,
                     )
@@ -347,7 +344,7 @@ fun NavGraphBuilder.settingsGraph(
             DownloadDirectoryPreferences(onNavigateBack)
         }
         animatedComposable(Route.SETTINGS_PAGE) {
-            SettingsPage(onNavigateBack = onNavigateBack, onNavigateTo = onNavigateTo)
+            SettingsPage(onNavigateTo = onNavigateTo)
         }
         animatedComposable(Route.GENERAL_DOWNLOAD_PREFERENCES) {
             GeneralDownloadPreferences(onNavigateBack = { onNavigateBack() }) {

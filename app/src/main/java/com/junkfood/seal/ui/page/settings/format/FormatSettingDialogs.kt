@@ -2,50 +2,25 @@ package com.junkfood.seal.ui.page.settings.format
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.automirrored.outlined.Sort
-import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.HighQuality
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsSuggest
-import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.VideoSettings
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedAssistChip
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,7 +35,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.common.booleanState
 import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.common.motion.materialSharedAxisX
 import com.junkfood.seal.ui.common.stringState
@@ -71,22 +45,17 @@ import com.junkfood.seal.ui.component.DialogSubtitle
 import com.junkfood.seal.ui.component.DialogSwitchItem
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.OutlinedButtonChip
-import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.SealDialog
-import com.junkfood.seal.ui.component.SealTextField
-import com.junkfood.seal.ui.page.downloadv2.configure.PreferencesMock
+import com.junkfood.seal.ui.page.settings.DialogDescription
+import com.junkfood.seal.ui.page.settings.SelectField
 import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
-import com.junkfood.seal.util.AUDIO_CONVERT
-import com.junkfood.seal.util.AUDIO_FORMAT
-import com.junkfood.seal.util.AUDIO_QUALITY
-import com.junkfood.seal.util.CONVERT_M4A
-import com.junkfood.seal.util.CONVERT_MP3
 import com.junkfood.seal.util.CONVERT_ASS
 import com.junkfood.seal.util.CONVERT_LRC
+import com.junkfood.seal.util.CONVERT_M4A
+import com.junkfood.seal.util.CONVERT_MP3
 import com.junkfood.seal.util.CONVERT_SRT
 import com.junkfood.seal.util.CONVERT_SUBTITLE
 import com.junkfood.seal.util.CONVERT_VTT
-import com.junkfood.seal.util.DEFAULT
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FORMAT_COMPATIBILITY
 import com.junkfood.seal.util.FORMAT_QUALITY
@@ -95,8 +64,6 @@ import com.junkfood.seal.util.NOT_CONVERT
 import com.junkfood.seal.util.NOT_SPECIFIED
 import com.junkfood.seal.util.OPUS
 import com.junkfood.seal.util.PreferenceStrings
-import com.junkfood.seal.util.PreferenceUtil
-import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.RES_HIGHEST
@@ -106,76 +73,39 @@ import com.junkfood.seal.util.ULTRA_LOW
 import com.junkfood.seal.util.YtDlpText
 import com.junkfood.seal.util.getStringDefault
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun VideoResolutionSelectField(
-    modifier: Modifier = Modifier,
-    videoResolution: Int,
-    onSelect: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val videoResolutionText = PreferenceStrings.getVideoResolutionDesc(videoResolution)
+private const val subtitleOptions = "https://github.com/yt-dlp/yt-dlp#subtitle-options"
+private const val sortingFormats = "https://github.com/yt-dlp/yt-dlp#sorting-formats"
 
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        SealTextField(
-            modifier = modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            value = videoResolutionText,
-            onValueChange = {},
-            readOnly = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.textFieldColors(),
-            //            label = { Text(stringResource(id = R.string.video_resolution)) }
-        )
-        ExposedDropdownMenu(
-            modifier = Modifier,
-            scrollState = rememberScrollState(),
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            for (i in RES_HIGHEST..RES_LOWEST) DropdownMenuItem(
-                text = { Text(PreferenceStrings.getVideoResolutionDesc(i)) },
-                onClick = {
-                    onSelect(i)
-                    expanded = false
-                },
-            )
-        }
-    }
+/** Asks before a feature is turned on that does not work with every video. */
+@Composable
+internal fun ExperimentalFeatureDialog(
+    text: String,
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    SealDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(stringResource(id = R.string.enable_experimental_feature)) },
+        text = { Text(text) },
+        dismissButton = { DismissButton { onDismissRequest() } },
+        confirmButton = {
+            ConfirmButton {
+                onConfirm()
+                onDismissRequest()
+            }
+        },
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoFormatPreferenceSelectField(
-    modifier: Modifier = Modifier,
-    videoFormatPreference: Int,
-    onSelect: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val videoFormatText = PreferenceStrings.getVideoFormatLabel(videoFormatPreference)
-
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        OutlinedTextField(
-            modifier = modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            value = videoFormatText,
-            onValueChange = {},
-            readOnly = true,
-            leadingIcon = { Icon(Icons.Outlined.VideoFile, null, tint = MaterialTheme.colorScheme.primary) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.textFieldColors(),
-            label = { Text(stringResource(id = R.string.video_format_preference)) },
-        )
-        ExposedDropdownMenu(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
+private fun VideoFormatChoice(selected: Int, onSelect: (Int) -> Unit) {
+    for (format in listOf(FORMAT_COMPATIBILITY, FORMAT_QUALITY)) {
+        DialogSingleChoiceItemVariant(
+            title = PreferenceStrings.getVideoFormatLabel(format),
+            desc = PreferenceStrings.getVideoFormatDescComp(format),
+            selected = selected == format,
         ) {
-            for (i in listOf(FORMAT_COMPATIBILITY, FORMAT_QUALITY)) DropdownMenuItem(
-                text = { Text(PreferenceStrings.getVideoFormatLabel(i)) },
-                onClick = {
-                    onSelect(i)
-                    expanded = false
-                },
-            )
+            onSelect(format)
         }
     }
 }
@@ -191,46 +121,29 @@ fun VideoQuickSettingsDialog(
 ) {
     SealDialog(
         onDismissRequest = onDismissRequest,
-        icon = { Icon(Icons.Outlined.VideoFile, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(text = stringResource(id = R.string.edit_preset)) },
         dismissButton = {
-            OutlinedButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismissRequest)
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    onSave()
-                    onDismissRequest()
-                }
-            ) {
-                Text(text = stringResource(R.string.save))
+            ConfirmButton(text = stringResource(R.string.save)) {
+                onSave()
+                onDismissRequest()
             }
         },
+        isList = true,
         text = {
-            Column {
-                LazyColumn() {
-                    item { DialogSubtitle(text = stringResource(R.string.video_format_preference)) }
-                    for (i in listOf(FORMAT_COMPATIBILITY, FORMAT_QUALITY)) {
-                        item {
-                            DialogSingleChoiceItemVariant(
-                                modifier = Modifier,
-                                title = PreferenceStrings.getVideoFormatLabel(i),
-                                desc = PreferenceStrings.getVideoFormatDescComp(i),
-                                selected = videoFormatPreference == i,
-                            ) {
-                                onFormatSelect(i)
-                            }
-                        }
-                    }
-                    item { DialogSubtitle(text = stringResource(R.string.video_resolution)) }
-                    item {
-                        VideoResolutionSelectField(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            videoResolution = videoResolution,
-                            onSelect = onResolutionSelect,
-                        )
-                    }
-                }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DialogSubtitle(text = stringResource(R.string.video_format_preference))
+                VideoFormatChoice(selected = videoFormatPreference, onSelect = onFormatSelect)
+                SelectField(
+                    label = stringResource(R.string.video_resolution),
+                    value = PreferenceStrings.getVideoResolutionDesc(videoResolution),
+                    options = (RES_HIGHEST..RES_LOWEST).toList(),
+                    optionText = { PreferenceStrings.getVideoResolutionDesc(it) },
+                    onSelect = onResolutionSelect,
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp),
+                )
             }
         },
     )
@@ -244,135 +157,20 @@ private fun VideoPreview() {
         videoFormatPreference = FORMAT_QUALITY,
         onResolutionSelect = {},
         onFormatSelect = {},
-    ) {}
-}
-
-@Preview
-@Composable
-private fun AudioPreview() {
-    var b by remember { mutableStateOf(false) }
-    var b1 by remember { mutableStateOf(false) }
-
-    var i1 by remember { mutableIntStateOf(1) }
-    var i2 by remember { mutableIntStateOf(0) }
-    var i3 by remember { mutableIntStateOf(NOT_SPECIFIED) }
-
-    AudioQuickSettingsDialog(
-        preferences = PreferencesMock,
-        convertAudio = b,
-        useCustomAudioPreset = b1,
-        onCustomPresetToggle = { b1 = it },
-        preferredFormat = i1,
-        conversionFormat = i2,
-        onConvertToggled = { b = it },
-        onPreferredSelect = { i1 = it },
-        onConversionSelect = { i2 = it },
-        audioQuality = i3,
-        onQualitySelect = { i3 = it },
-        onSave = {},
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AudioFormatSelectField(
-    modifier: Modifier = Modifier,
-    convertAudio: Boolean,
-    preferredFormat: Int,
-    conversionFormat: Int,
-    onConvertToggled: (Boolean) -> Unit,
-    onPreferredSelect: (Int) -> Unit,
-    onConversionSelect: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val preferredFormatText = PreferenceStrings.getAudioFormatDesc(preferredFormat)
-    val conversionFormatText = PreferenceStrings.getAudioConvertDesc(conversionFormat)
-    val userSelectionText = if (convertAudio) conversionFormatText else preferredFormatText
-
-    PreferenceSubtitle(text = stringResource(R.string.audio_format))
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        SealTextField(
-            modifier = modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            value = userSelectionText,
-            onValueChange = {},
-            readOnly = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.textFieldColors(),
-        )
-        ExposedDropdownMenu(
-            modifier = Modifier,
-            scrollState = rememberScrollState(),
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            for (i in OPUS..M4A) {
-                DropdownMenuItem(
-                    text = { Text(PreferenceStrings.getAudioFormatDesc(i)) },
-                    onClick = {
-                        onPreferredSelect(i)
-                        onConvertToggled(false)
-                        expanded = false
-                    },
-                )
-            }
-            for (i in CONVERT_MP3..CONVERT_M4A) {
-                DropdownMenuItem(
-                    text = { Text(PreferenceStrings.getAudioConvertDesc(i)) },
-                    onClick = {
-                        onConversionSelect(i)
-                        onConvertToggled(true)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
+/** An audio format to look for, or one that the file is converted to. */
+private data class AudioFormatOption(val format: Int, val isConversion: Boolean) {
+    @Composable
+    fun text(): String =
+        if (isConversion) PreferenceStrings.getAudioConvertDesc(format)
+        else PreferenceStrings.getAudioFormatDesc(format)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AudioQualitySelectField(
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    audioQuality: Int,
-    onSelect: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    PreferenceSubtitle(text = stringResource(R.string.audio_quality))
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        SealTextField(
-            enabled = enabled,
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled),
-            value =
-                if (!enabled) stringResource(R.string.unavailable)
-                else PreferenceStrings.getAudioQualityDesc(audioQuality),
-            onValueChange = {},
-            readOnly = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.textFieldColors(),
-        )
-        ExposedDropdownMenu(
-            modifier = Modifier,
-            scrollState = rememberScrollState(),
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            for (i in NOT_SPECIFIED..ULTRA_LOW) {
-                DropdownMenuItem(
-                    text = { Text(PreferenceStrings.getAudioQualityDesc(i)) },
-                    onClick = {
-                        onSelect(i)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
+private val AudioFormatOptions =
+    (OPUS..M4A).map { AudioFormatOption(it, isConversion = false) } +
+        (CONVERT_MP3..CONVERT_M4A).map { AudioFormatOption(it, isConversion = true) }
 
 @Composable
 fun AudioQuickSettingsDialog(
@@ -395,87 +193,101 @@ fun AudioQuickSettingsDialog(
     SealDialog(
         modifier = modifier,
         onDismissRequest = onDismissRequest,
-        icon = { Icon(Icons.Outlined.AudioFile, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.edit_preset)) },
+        isList = true,
         text = {
             AnimatedContent(
-                editingPreset,
+                targetState = editingPreset,
                 transitionSpec = {
                     materialSharedAxisX(initialOffsetX = { it / 5 }, targetOffsetX = { -it / 5 })
                         .using(SizeTransform())
                 },
-                label = "",
-            ) {
-                if (!it) {
+                label = "preset",
+            ) { isEditing ->
+                if (!isEditing) {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         DialogSubtitle(text = stringResource(R.string.presets))
                         DialogSingleChoiceItemVariant(
                             title = stringResource(R.string.best_quality),
-                            selected = !useCustomAudioPreset,
                             desc = stringResource(R.string.best_quality_desc),
+                            selected = !useCustomAudioPreset,
                             onClick = { onCustomPresetToggle(false) },
                         )
-
                         DialogSingleChoiceItemVariant(
                             title = stringResource(R.string.custom),
-                            selected = useCustomAudioPreset,
-                            onClick = { onCustomPresetToggle(true) },
                             desc =
                                 PreferenceStrings.getAudioPresetText(
                                     preferences.copy(useCustomAudioPreset = true)
                                 ),
-                            action = {
+                            selected = useCustomAudioPreset,
+                            action =
                                 if (useCustomAudioPreset) {
-                                    Spacer(Modifier.width(8.dp))
-                                    VerticalDivider(Modifier.height(32.dp))
-                                    IconButton(onClick = { editingPreset = true }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Settings,
-                                            contentDescription = stringResource(R.string.edit),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            },
+                                    { EditPresetButton(onClick = { editingPreset = true }) }
+                                } else null,
+                            onClick = { onCustomPresetToggle(true) },
                         )
                     }
                 } else {
                     Column(
                         modifier =
                             Modifier.verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        AudioFormatSelectField(
-                            convertAudio = convertAudio,
-                            preferredFormat = preferredFormat,
-                            conversionFormat = conversionFormat,
-                            onConvertToggled = onConvertToggled,
-                            onPreferredSelect = onPreferredSelect,
-                            onConversionSelect = onConversionSelect,
+                        SelectField(
+                            label = stringResource(R.string.audio_format),
+                            value =
+                                AudioFormatOption(
+                                        format =
+                                            if (convertAudio) conversionFormat
+                                            else preferredFormat,
+                                        isConversion = convertAudio,
+                                    )
+                                    .text(),
+                            options = AudioFormatOptions,
+                            optionText = { it.text() },
+                            onSelect = {
+                                if (it.isConversion) onConversionSelect(it.format)
+                                else onPreferredSelect(it.format)
+                                onConvertToggled(it.isConversion)
+                            },
                         )
-                        AudioQualitySelectField(
-                            audioQuality = audioQuality,
-                            enabled = !convertAudio,
+                        SelectField(
+                            label = stringResource(R.string.audio_quality),
+                            value =
+                                if (convertAudio) stringResource(R.string.unavailable)
+                                else PreferenceStrings.getAudioQualityDesc(audioQuality),
+                            options = (NOT_SPECIFIED..ULTRA_LOW).toList(),
+                            optionText = { PreferenceStrings.getAudioQualityDesc(it) },
                             onSelect = onQualitySelect,
+                            enabled = !convertAudio,
                         )
                     }
                 }
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismissRequest)
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    onSave()
-                    onDismissRequest()
-                }
-            ) {
-                Text(stringResource(R.string.save))
+            ConfirmButton(text = stringResource(R.string.save)) {
+                onSave()
+                onDismissRequest()
             }
         },
     )
+}
+
+@Composable
+private fun EditPresetButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = stringResource(R.string.edit),
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -484,83 +296,29 @@ fun AudioConversionDialog(
     audioFormat: Int,
     onConfirm: (Int) -> Unit = {},
 ) {
-    var audioFormat by remember { mutableIntStateOf(audioFormat) }
+    var selected by remember { mutableIntStateOf(audioFormat) }
     SealDialog(
         onDismissRequest = onDismissRequest,
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.dismiss)) }
-        },
-        icon = { Icon(Icons.Outlined.Sync, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.convert_audio_format)) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    AUDIO_CONVERSION_FORMAT.updateInt(audioFormat)
-                    onConfirm(audioFormat)
-                    onDismissRequest()
-                }
-            ) {
-                Text(text = stringResource(R.string.confirm))
-            }
-        },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(bottom = 12.dp).padding(horizontal = 24.dp),
-                    text = stringResource(R.string.convert_audio_format_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                for (i in CONVERT_MP3..CONVERT_M4A) DialogSingleChoiceItem(
-                    modifier = Modifier,
-                    text = PreferenceStrings.getAudioConvertDesc(i),
-                    selected = audioFormat == i,
-                ) {
-                    audioFormat = i
-                }
-            }
-        },
-    )
-}
-
-@Composable
-fun AudioConversionQuickSettingsDialog(onDismissRequest: () -> Unit, onConfirm: () -> Unit = {}) {
-    var audioFormat by remember { mutableIntStateOf(PreferenceUtil.getAudioConvertFormat()) }
-    var convertAudio by AUDIO_CONVERT.booleanState
-    SealDialog(
-        onDismissRequest = onDismissRequest,
         dismissButton = { DismissButton { onDismissRequest() } },
-        icon = { Icon(Icons.Outlined.Sync, null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.convert_audio_format)) },
         confirmButton = {
             ConfirmButton {
-                AUDIO_CONVERT.updateBoolean(convertAudio)
-                AUDIO_CONVERSION_FORMAT.updateInt(audioFormat)
-                onConfirm()
+                AUDIO_CONVERSION_FORMAT.updateInt(selected)
+                onConfirm(selected)
                 onDismissRequest()
             }
         },
+        isList = true,
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(bottom = 12.dp).padding(horizontal = 24.dp),
-                    text = stringResource(R.string.convert_audio_format_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                DialogSingleChoiceItem(
-                    text = stringResource(id = R.string.not_convert),
-                    selected = !convertAudio,
-                ) {
-                    convertAudio = false
-                }
-                for (i in CONVERT_MP3..CONVERT_M4A) DialogSingleChoiceItem(
-                    modifier = Modifier,
-                    text = PreferenceStrings.getAudioConvertDesc(i),
-                    selected = audioFormat == i && convertAudio,
-                ) {
-                    audioFormat = i
-                    convertAudio = true
+                DialogDescription(text = stringResource(R.string.convert_audio_format_desc))
+                for (format in CONVERT_MP3..CONVERT_M4A) {
+                    DialogSingleChoiceItem(
+                        text = PreferenceStrings.getAudioConvertDesc(format),
+                        selected = selected == format,
+                    ) {
+                        selected = format
+                    }
                 }
             }
         },
@@ -577,107 +335,18 @@ fun VideoFormatDialog(
     var preference by remember { mutableIntStateOf(videoFormatPreference) }
     SealDialog(
         onDismissRequest = onDismissRequest,
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.dismiss)) }
-        },
-        icon = { Icon(Icons.Outlined.VideoFile, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.video_format_preference)) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(preference)
-                    onDismissRequest()
-                }
-            ) {
-                Text(text = stringResource(R.string.confirm))
-            }
-        },
-        text = {
-            Column {
-                androidx.compose.material3.HorizontalDivider()
-                LazyColumn(modifier = Modifier, contentPadding = PaddingValues(vertical = 8.dp)) {
-                    for (i in listOf(FORMAT_COMPATIBILITY, FORMAT_QUALITY)) item {
-                        DialogSingleChoiceItemVariant(
-                            modifier = Modifier,
-                            title = PreferenceStrings.getVideoFormatLabel(i),
-                            desc = PreferenceStrings.getVideoFormatDescComp(i),
-                            selected = preference == i,
-                        ) {
-                            preference = i
-                        }
-                    }
-                }
-                androidx.compose.material3.HorizontalDivider()
-            }
-        },
-    )
-}
-
-@Composable
-fun AudioFormatDialog(onDismissRequest: () -> Unit) {
-    var audioFormat by AUDIO_FORMAT.intState
-    SealDialog(
-        onDismissRequest = onDismissRequest,
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.dismiss)) }
-        },
-        icon = { Icon(Icons.Outlined.AudioFile, null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.audio_format_preference)) },
-        confirmButton = {
-            ConfirmButton {
-                AUDIO_FORMAT.updateInt(audioFormat)
-                onDismissRequest()
-            }
-        },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(bottom = 12.dp).padding(horizontal = 24.dp),
-                    text = stringResource(R.string.preferred_format_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                for (i in DEFAULT..M4A) DialogSingleChoiceItem(
-                    modifier = Modifier,
-                    text = PreferenceStrings.getAudioFormatDesc(i),
-                    selected = audioFormat == i,
-                ) {
-                    audioFormat = i
-                }
-            }
-        },
-    )
-}
-
-@Composable
-fun AudioQualityDialog(onDismissRequest: () -> Unit) {
-    var audioQuality by AUDIO_QUALITY.intState
-    SealDialog(
-        onDismissRequest = onDismissRequest,
         dismissButton = { DismissButton { onDismissRequest() } },
-        icon = { Icon(Icons.Outlined.HighQuality, null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.audio_quality)) },
         confirmButton = {
             ConfirmButton {
-                AUDIO_QUALITY.updateInt(audioQuality)
+                onConfirm(preference)
                 onDismissRequest()
             }
         },
+        isList = true,
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(bottom = 12.dp).padding(horizontal = 24.dp),
-                    text = stringResource(R.string.audio_quality_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                for (i in NOT_SPECIFIED..ULTRA_LOW) DialogSingleChoiceItem(
-                    modifier = Modifier,
-                    text = PreferenceStrings.getAudioQualityDesc(i),
-                    selected = audioQuality == i,
-                ) {
-                    audioQuality = i
-                }
+                VideoFormatChoice(selected = preference, onSelect = { preference = it })
             }
         },
     )
@@ -697,27 +366,23 @@ fun FormatSortingDialog(
     var importCount by remember { mutableIntStateOf(0) }
     var sortingFields by remember(fields, importCount) { mutableStateOf(fields) }
     val isValid = YtDlpText.isSortingValid(sortingFields)
+    val uriHandler = LocalUriHandler.current
     SealDialog(
         onDismissRequest = onDismissRequest,
-        dismissButton = { DismissButton { onDismissRequest() } },
-        icon = { Icon(Icons.AutoMirrored.Outlined.Sort, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.format_sorting)) },
+        dismissButton = { DismissButton { onDismissRequest() } },
         confirmButton = {
             ConfirmButton(text = stringResource(id = R.string.save), enabled = isValid) {
                 onConfirm(YtDlpText.sortingFields(sortingFields))
                 onDismissRequest()
             }
         },
+        isList = true,
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 12.dp),
-                    text = stringResource(R.string.format_sorting_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                DialogDescription(text = stringResource(R.string.format_sorting_desc))
                 OutlinedTextField(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                     value = sortingFields,
                     onValueChange = { sortingFields = it },
                     isError = !isValid,
@@ -725,16 +390,13 @@ fun FormatSortingDialog(
                         if (isValid) null else ({ Text(stringResource(R.string.invalid_input)) }),
                     leadingIcon = { Text(text = "-S", fontFamily = FontFamily.Monospace) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    shape = MaterialTheme.shapes.medium,
                 )
-                val uriHandler = LocalUriHandler.current
-                Row(
-                    modifier =
-                        Modifier.padding(horizontal = 16.dp)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp)
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButtonChip(
-                        modifier = Modifier.padding(end = 8.dp),
                         label = stringResource(id = R.string.import_from_preferences),
                         icon = Icons.Outlined.SettingsSuggest,
                     ) {
@@ -749,11 +411,8 @@ fun FormatSortingDialog(
                     }
                 }
                 if (showSwitch) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    androidx.compose.material3.HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
                     DialogSwitchItem(
+                        modifier = Modifier.padding(top = 8.dp),
                         text = stringResource(id = R.string.use_format_sorting),
                         value = toggleableValue,
                         onValueChange = onSwitchChecked,
@@ -786,49 +445,30 @@ fun VideoQualityDialog(
 
     SealDialog(
         onDismissRequest = onDismissRequest,
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.dismiss)) }
-        },
-        icon = { Icon(Icons.Outlined.HighQuality, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.video_quality)) },
+        dismissButton = { DismissButton { onDismissRequest() } },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(videoResolution)
-                    onDismissRequest()
-                }
-            ) {
-                Text(text = stringResource(R.string.confirm))
+            ConfirmButton {
+                onConfirm(videoResolution)
+                onDismissRequest()
             }
         },
+        isList = true,
         text = {
-            Column() {
-                Text(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(bottom = 12.dp).padding(horizontal = 24.dp),
-                    text = stringResource(R.string.video_quality_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                LazyColumn() {
-                    //                    item { videoResolutionSelectField() }
-                    for (i in 0..7) {
-                        item {
-                            DialogSingleChoiceItem(
-                                text = PreferenceStrings.getVideoResolutionDesc(i),
-                                selected = videoResolution == i,
-                            ) {
-                                videoResolution = i
-                            }
-                        }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DialogDescription(text = stringResource(R.string.video_quality_desc))
+                for (resolution in RES_HIGHEST..RES_LOWEST) {
+                    DialogSingleChoiceItem(
+                        text = PreferenceStrings.getVideoResolutionDesc(resolution),
+                        selected = videoResolution == resolution,
+                    ) {
+                        videoResolution = resolution
                     }
                 }
             }
         },
     )
 }
-
-private const val subtitleOptions = "https://github.com/yt-dlp/yt-dlp#subtitle-options"
-private const val sortingFormats = "https://github.com/yt-dlp/yt-dlp#sorting-formats"
 
 @Composable
 fun SubtitleLanguageDialog(onDismissRequest: () -> Unit) {
@@ -852,36 +492,22 @@ private fun SubtitleLanguageDialogImpl(
     SealDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(id = R.string.subtitle_language)) },
-        icon = { Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.primary) },
         text = {
-            Column() {
-                Text(
-                    text = stringResource(id = R.string.subtitle_language_desc),
-                    modifier = Modifier.padding(horizontal = 24.dp),
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(text = stringResource(id = R.string.subtitle_language_desc))
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    value = languages,
+                    onValueChange = { languages = it },
+                    textStyle =
+                        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    isError = !YtDlpText.isSubtitleLanguageValid(languages),
+                    label = { Text(stringResource(id = R.string.subtitle_language)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    shape = MaterialTheme.shapes.medium,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                ProvideTextStyle(
-                    value = LocalTextStyle.current.merge(fontFamily = FontFamily.Monospace)
-                ) {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        value = languages,
-                        onValueChange = { languages = it },
-                        isError = !YtDlpText.isSubtitleLanguageValid(languages),
-                        label = { Text(stringResource(id = R.string.subtitle_language)) },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier =
-                        Modifier.padding(horizontal = 16.dp)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp)
-                ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButtonChip(
-                        modifier = Modifier.padding(end = 8.dp),
                         label = stringResource(id = R.string.reset),
                         icon = Icons.Outlined.Sync,
                     ) {
@@ -896,13 +522,13 @@ private fun SubtitleLanguageDialogImpl(
                 }
             }
         },
+        dismissButton = { DismissButton { onDismissRequest() } },
         confirmButton = {
             ConfirmButton(enabled = YtDlpText.isSubtitleLanguageValid(languages)) {
                 onConfirm(languages)
                 onDismissRequest()
             }
         },
-        dismissButton = { DismissButton() { onDismissRequest() } },
     )
 }
 
@@ -914,52 +540,52 @@ fun SubtitleQuickSettingsDialog(onDismissRequest: () -> Unit, onSave: () -> Unit
     var fileType by CONVERT_SUBTITLE.intState
     SealDialog(
         onDismissRequest = onDismissRequest,
-        icon = { Icon(Icons.Outlined.Subtitles, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(text = stringResource(id = R.string.edit_preset)) },
         dismissButton = {
-            OutlinedButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismissRequest)
         },
         confirmButton = {
-            Button(
+            ConfirmButton(
+                text = stringResource(R.string.save),
                 enabled = YtDlpText.isSubtitleLanguageValid(languages) && languages.isNotBlank(),
-                onClick = {
-                    SUBTITLE_LANGUAGE.updateString(languages.trim())
-                    CONVERT_SUBTITLE.updateInt(fileType)
-                    onSave()
-                    onDismissRequest()
-                },
             ) {
-                Text(text = stringResource(R.string.save))
+                SUBTITLE_LANGUAGE.updateString(languages.trim())
+                CONVERT_SUBTITLE.updateInt(fileType)
+                onSave()
+                onDismissRequest()
             }
         },
+        isList = true,
         text = {
-            LazyColumn {
-                item {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        value = languages,
-                        onValueChange = { languages = it },
-                        isError = !YtDlpText.isSubtitleLanguageValid(languages),
-                        label = { Text(stringResource(id = R.string.subtitle_language)) },
-                        supportingText = { Text(stringResource(R.string.subtitle_language_desc)) },
-                        trailingIcon = {
-                            IconButton(onClick = { languages = SUBTITLE_LANGUAGE.getStringDefault() }) {
-                                Icon(Icons.Outlined.Sync, stringResource(R.string.reset))
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        singleLine = true,
-                    )
-                }
-                item { DialogSubtitle(text = stringResource(R.string.subtitles_file_type)) }
-                for (type in listOf(NOT_CONVERT, CONVERT_SRT, CONVERT_VTT, CONVERT_ASS, CONVERT_LRC)) {
-                    item {
-                        DialogSingleChoiceItem(
-                            text = PreferenceStrings.getSubtitleFileType(type),
-                            selected = fileType == type,
-                        ) {
-                            fileType = type
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    value = languages,
+                    onValueChange = { languages = it },
+                    isError = !YtDlpText.isSubtitleLanguageValid(languages),
+                    label = { Text(stringResource(id = R.string.subtitle_language)) },
+                    supportingText = { Text(stringResource(R.string.subtitle_language_desc)) },
+                    trailingIcon = {
+                        IconButton(onClick = { languages = SUBTITLE_LANGUAGE.getStringDefault() }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Sync,
+                                contentDescription = stringResource(R.string.reset),
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                )
+                DialogSubtitle(text = stringResource(R.string.subtitles_file_type))
+                for (type in
+                    listOf(NOT_CONVERT, CONVERT_SRT, CONVERT_VTT, CONVERT_ASS, CONVERT_LRC)) {
+                    DialogSingleChoiceItem(
+                        text = PreferenceStrings.getSubtitleFileType(type),
+                        selected = fileType == type,
+                    ) {
+                        fileType = type
                     }
                 }
             }
@@ -972,79 +598,27 @@ fun SubtitleConversionDialog(onDismissRequest: () -> Unit) {
     var currentFormat by CONVERT_SUBTITLE.intState
     SealDialog(
         onDismissRequest = onDismissRequest,
+        title = { Text(text = stringResource(id = R.string.convert_subtitle)) },
+        dismissButton = { DismissButton { onDismissRequest() } },
         confirmButton = {
             ConfirmButton {
                 CONVERT_SUBTITLE.updateInt(currentFormat)
                 onDismissRequest()
             }
         },
-        dismissButton = { DismissButton { onDismissRequest() } },
-        title = { Text(text = stringResource(id = R.string.convert_subtitle)) },
-        icon = { Icon(imageVector = Icons.Outlined.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        isList = true,
         text = {
-            LazyColumn {
-                item {
-                    Text(
-                        text = stringResource(id = R.string.convert_subtitle_desc),
-                        modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DialogDescription(text = stringResource(id = R.string.convert_subtitle_desc))
                 for (format in NOT_CONVERT..CONVERT_VTT) {
-                    item {
-                        DialogSingleChoiceItem(
-                            text = PreferenceStrings.getSubtitleConversionFormat(format),
-                            selected = currentFormat == format,
-                        ) {
-                            currentFormat = format
-                        }
+                    DialogSingleChoiceItem(
+                        text = PreferenceStrings.getSubtitleConversionFormat(format),
+                        selected = currentFormat == format,
+                    ) {
+                        currentFormat = format
                     }
                 }
             }
-        },
-    )
-}
-
-@Composable
-@Preview
-fun VideoQualityPreferenceChip(
-    modifier: Modifier = Modifier,
-    videoQualityPreference: Int = FORMAT_COMPATIBILITY,
-    enabled: Boolean = true,
-    onClick: () -> Unit = {},
-) {
-    ElevatedAssistChip(
-        modifier = modifier,
-        onClick = onClick,
-        label = { Text(text = PreferenceStrings.getVideoFormatLabel(videoQualityPreference)) },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Outlined.VideoSettings,
-                contentDescription = null,
-                modifier = Modifier.size(AssistChipDefaults.IconSize),
-            )
-        },
-    )
-}
-
-@Composable
-@Preview
-fun VideoResolutionChip(
-    modifier: Modifier = Modifier,
-    videoResolution: Int = 0,
-    enabled: Boolean = true,
-    onClick: () -> Unit = {},
-) {
-    ElevatedAssistChip(
-        modifier = modifier,
-        onClick = onClick,
-        label = { Text(text = PreferenceStrings.getVideoResolutionDesc(videoResolution)) },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Outlined.VideoSettings,
-                contentDescription = null,
-                modifier = Modifier.size(AssistChipDefaults.IconSize),
-            )
         },
     )
 }

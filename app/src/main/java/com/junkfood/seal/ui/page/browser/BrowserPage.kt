@@ -2,28 +2,14 @@
 
 package com.junkfood.seal.ui.page.browser
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.net.Uri
-import android.view.View
 import android.webkit.CookieManager
-import android.view.ViewGroup
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -34,14 +20,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Tab
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,20 +42,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.common.LocalWindowWidthState
-import com.junkfood.seal.ui.component.ConfirmButton
-import com.junkfood.seal.ui.component.DismissButton
-import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
@@ -116,6 +92,7 @@ private sealed interface Overlay {
 @Composable
 fun BrowserPage(
     onNavigateBack: () -> Unit,
+    onShowDownloads: () -> Unit = onNavigateBack,
     onDownloadPage: (String) -> Unit,
     signInUrl: String? = null,
 ) {
@@ -257,11 +234,11 @@ fun BrowserPage(
                     // With a button it would stay forever.
                     duration = SnackbarDuration.Short,
                 )
-            if (result == SnackbarResult.ActionPerformed) onNavigateBack()
+            if (result == SnackbarResult.ActionPerformed) onShowDownloads()
         }
     }
 
-    val (onThisPage, onOtherPages) = 
+    val (onThisPage, onOtherPages) =
         detected.partition {
             // A tapped "#chapter" is still the same page.
             it.pageUrl.substringBefore('#') == tab.pageUrl.substringBefore('#')
@@ -299,6 +276,7 @@ fun BrowserPage(
                 enabled = true,
                 // Small previews are not counted.
                 badge = onThisPage.count { isMainMedia(it) },
+                leadsToDownload = true,
                 onClick = { overlay = Overlay.Downloads },
             ),
         )
@@ -333,12 +311,7 @@ fun BrowserPage(
                 )
                 if (signInTab != null) SignInBar(onDone = onNavigateBack)
                 if (isFinding) FindBar(tab = tab, onClose = ::stopFinding)
-                if (tab.progress < 100) {
-                    LinearProgressIndicator(
-                        progress = { tab.progress / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                PageProgress(tab.progress)
             }
         },
         bottomBar = { if (compact) BrowserNavigationBar(navActions) },

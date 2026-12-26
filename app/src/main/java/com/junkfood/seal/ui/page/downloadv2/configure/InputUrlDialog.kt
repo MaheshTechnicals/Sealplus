@@ -3,6 +3,7 @@ package com.junkfood.seal.ui.page.downloadv2.configure
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,14 +25,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddLink
-import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ContentPasteGo
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,17 +63,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ClearButton
-import com.junkfood.seal.ui.component.FilledButtonWithIcon
-import com.junkfood.seal.ui.component.OutlinedButtonWithIcon
-import com.junkfood.seal.ui.component.OutlinedDismissButton
+import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.DownloadButton
+import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Action
-import com.junkfood.seal.ui.theme.ErrorTonalPalettes
 import com.junkfood.seal.util.findURLsFromString
 
 @Composable
@@ -115,20 +110,6 @@ fun InputUrlPage(
     }
 }
 
-@Preview
-@Composable
-private fun InputUrlPreview() {
-    val urlList = remember {
-        mutableStateListOf<String>().apply { repeat(20) { add("https://www.example$it.com/") } }
-    }
-    InputUrlPageImpl(
-        urlListFromClipboard = listOf("https://www.example.com"),
-        savedLinks = urlList,
-        onSaveLink = { urlList.add(it) },
-        onRemoveSavedLink = { urlList.remove(it) },
-    ) {}
-}
-
 @Composable
 private fun InputUrlPageImpl(
     modifier: Modifier = Modifier,
@@ -146,14 +127,14 @@ private fun InputUrlPageImpl(
     val focusManager = LocalFocusManager.current
 
     Column(modifier = modifier) {
-        Header(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        SheetHeader(
             title = stringResource(title),
+            modifier = Modifier.padding(horizontal = PageMargin),
         )
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).padding(horizontal = 32.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).padding(horizontal = PageMargin),
             label = { Text(stringResource(R.string.video_url)) },
             maxLines = 3,
             trailingIcon = {
@@ -166,7 +147,7 @@ private fun InputUrlPageImpl(
         LazyRow(
             modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 32.dp),
+            contentPadding = PaddingValues(horizontal = PageMargin),
         ) {
             if (urlListFromClipboard.isNotEmpty()) {
                 item(key = "paste url") {
@@ -249,23 +230,27 @@ private fun InputUrlPageImpl(
         }
 
         Row(
-            modifier =
-                Modifier.align(Alignment.End).padding(top = 24.dp).padding(horizontal = 32.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp).padding(horizontal = PageMargin),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButtonWithIcon(
-                modifier = Modifier.padding(horizontal = 12.dp),
+            OutlinedButton(
                 onClick = { onActionPost(Action.HideSheet) },
-                icon = Icons.Outlined.Cancel,
-                text = stringResource(R.string.cancel),
-            )
-            FilledButtonWithIcon(
-                icon = Icons.AutoMirrored.Outlined.ArrowForward,
-                text = stringResource(R.string.proceed),
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                // The next page has its buttons where the keyboard is.
-                focusManager.clearFocus()
-                onActionPost(Action.ProceedWithURLs(listOf(url)))
+                Text(stringResource(R.string.cancel), maxLines = 1)
             }
+            DownloadButton(
+                text = stringResource(R.string.proceed),
+                onClick = {
+                    // The next page has its buttons where the keyboard is.
+                    focusManager.clearFocus()
+                    onActionPost(Action.ProceedWithURLs(listOf(url)))
+                },
+                modifier = Modifier.weight(2f),
+                icon = null,
+            )
         }
     }
     if (showPasteDialog) {
@@ -302,10 +287,9 @@ private fun URLSelectionDialog(
         modifier = modifier,
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.select_multiple_link, urlListFromClipboard.size)) },
-        icon = { Icon(Icons.Outlined.AddLink, null) },
+        isList = true,
         confirmButton = {
-            FilledButtonWithIcon(
-                icon = Icons.AutoMirrored.Outlined.ArrowForward,
+            ConfirmButton(
                 text = stringResource(R.string.proceed),
                 enabled = indexList.isNotEmpty(),
             ) {
@@ -314,11 +298,10 @@ private fun URLSelectionDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismissRequest)
         },
         text = {
             Box(modifier = Modifier.fillMaxSize()) {
-                HorizontalDivider(modifier = Modifier.align(Alignment.TopCenter))
                 LazyColumn(modifier = Modifier.padding(bottom = 48.dp).heightIn(max = 600.dp)) {
                     itemsIndexed(urlListFromClipboard) { index, url ->
                         DialogCheckBoxItemVariant(text = url, checked = indexList.contains(index)) {
@@ -346,7 +329,7 @@ private fun URLSelectionDialog(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(48.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp),
                     ) {
                         TriStateCheckbox(
                             state = checkBoxState,
@@ -390,7 +373,7 @@ private fun DialogCheckBoxItemVariant(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                 )
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Checkbox(
@@ -428,7 +411,7 @@ private fun DialogSingleChoiceItemVariant(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                 )
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -447,17 +430,6 @@ private fun DialogSingleChoiceItemVariant(
     }
 }
 
-@Composable fun SavedURLsDialog(modifier: Modifier = Modifier) {}
-
-@Preview
-@Composable
-private fun SavedUrlPreview() {
-    val urls = remember {
-        mutableStateListOf<String>().apply { repeat(10) { add("https://www.example$it.com/") } }
-    }
-    SavedUrlDialogImpl(urls = urls, onActionPost = {}, onRemoveLink = { urls.remove(it) }) {}
-}
-
 @Composable
 private fun SavedUrlDialogImpl(
     modifier: Modifier = Modifier,
@@ -474,13 +446,12 @@ private fun SavedUrlDialogImpl(
 
     SealDialog(
         modifier = modifier,
-        icon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+        isList = true,
         title = { Text(stringResource(R.string.saved_urls)) },
         onDismissRequest = onDismissRequest,
-        dismissButton = { OutlinedDismissButton(onClick = onDismissRequest) },
+        dismissButton = { DismissButton(onClick = onDismissRequest) },
         confirmButton = {
-            FilledButtonWithIcon(
-                icon = Icons.AutoMirrored.Outlined.ArrowForward,
+            ConfirmButton(
                 text = stringResource(R.string.proceed),
                 enabled = selectedUrl != null,
             ) {
@@ -489,9 +460,6 @@ private fun SavedUrlDialogImpl(
         },
         text = {
             Box(modifier = Modifier.animateContentSize()) {
-                HorizontalDivider(Modifier.align(Alignment.TopCenter).zIndex(1f))
-                HorizontalDivider(Modifier.align(Alignment.BottomCenter).zIndex(1f))
-
                 LazyColumn(modifier = Modifier.heightIn(max = 600.dp)) {
                     items(items = urls, key = { it }) {
                         val dismissState = rememberSwipeToDismissBoxState()
@@ -508,7 +476,7 @@ private fun SavedUrlDialogImpl(
                             animateColorAsState(
                                 when (dismissState.targetValue) {
                                     SwipeToDismissBoxValue.EndToStart ->
-                                        ErrorTonalPalettes.accent1(80.0)
+                                        MaterialTheme.colorScheme.errorContainer
                                     else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                 }
                             )
@@ -517,7 +485,7 @@ private fun SavedUrlDialogImpl(
                                 when (dismissState.targetValue) {
                                     SwipeToDismissBoxValue.Settled ->
                                         MaterialTheme.colorScheme.onSurface
-                                    else -> ErrorTonalPalettes.accent1(10.0)
+                                    else -> MaterialTheme.colorScheme.onErrorContainer
                                 }
                             )
                         SwipeToDismissBox(

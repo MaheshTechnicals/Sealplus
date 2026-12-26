@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.core.view.WindowCompat
 import com.google.android.material.color.MaterialColors
 import com.junkfood.seal.ui.common.LocalFixedColorRoles
-import com.junkfood.seal.ui.common.LocalGradientDarkMode
+import com.junkfood.seal.ui.common.LocalSealColorSwitch
 import com.kyant.monet.LocalTonalPalettes
 import com.kyant.monet.dynamicColorScheme
 
@@ -40,7 +40,7 @@ fun Color.harmonizeWithPrimary(): Color =
 fun SealTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     isHighContrastModeEnabled: Boolean = false,
-    isGradientDarkEnabled: Boolean = LocalGradientDarkMode.current,
+    isSealColorEnabled: Boolean = LocalSealColorSwitch.current,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
@@ -58,49 +58,29 @@ fun SealTheme(
         }
     }
 
+    val chosenColors = dynamicColorScheme(!darkTheme)
     val colorScheme =
-        dynamicColorScheme(!darkTheme).run {
-            when {
-                // Gradient Dark mode overrides all other themes
-                isGradientDarkEnabled && darkTheme -> copy(
-                    primary = GradientDarkColors.GradientPrimaryEnd,
-                    onPrimary = GradientDarkColors.OnPrimary,
-                    primaryContainer = GradientDarkColors.GradientPrimaryStart,
-                    onPrimaryContainer = GradientDarkColors.OnPrimary,
-                    secondary = GradientDarkColors.GradientSecondaryEnd,
-                    onSecondary = GradientDarkColors.OnPrimary,
-                    secondaryContainer = GradientDarkColors.GradientSecondaryStart,
-                    onSecondaryContainer = GradientDarkColors.OnPrimary,
-                    tertiary = GradientDarkColors.GradientAccentEnd,
-                    onTertiary = GradientDarkColors.OnPrimary,
-                    tertiaryContainer = GradientDarkColors.GradientAccentStart,
-                    onTertiaryContainer = GradientDarkColors.OnPrimary,
-                    background = GradientDarkColors.Background,
-                    onBackground = GradientDarkColors.OnBackground,
-                    surface = GradientDarkColors.Surface,
-                    onSurface = GradientDarkColors.OnSurface,
-                    surfaceVariant = GradientDarkColors.SurfaceVariant,
-                    onSurfaceVariant = GradientDarkColors.OnSurface,
-                    surfaceContainer = GradientDarkColors.SurfaceContainer,
-                    surfaceContainerLow = GradientDarkColors.SurfaceContainerLow,
-                    surfaceContainerHigh = GradientDarkColors.SurfaceContainerHigh,
-                    surfaceContainerLowest = GradientDarkColors.Background,
-                    surfaceContainerHighest = GradientDarkColors.SurfaceContainerHigh,
-                    outline = GradientDarkColors.GlassWhiteBorder,
-                    outlineVariant = GradientDarkColors.GlassSurface,
-                )
-                isHighContrastModeEnabled && darkTheme -> copy(
-                    surface = Color.Black,
-                    background = Color.Black,
-                    surfaceContainerLowest = Color.Black,
-                    surfaceContainerLow = surfaceContainerLowest,
-                    surfaceContainer = surfaceContainerLow,
-                    surfaceContainerHigh = surfaceContainerLow,
-                    surfaceContainerHighest = surfaceContainer,
-                )
-                else -> this
+        when {
+                !isSealColorEnabled -> chosenColors
+                darkTheme -> SealDarkColors
+                else -> SealLightColors
             }
-        }
+            .run {
+                if (!isHighContrastModeEnabled || !darkTheme) this
+                else
+                    copy(
+                        surface = Color.Black,
+                        background = Color.Black,
+                        surfaceContainerLowest = Color.Black,
+                        surfaceContainerLow = surfaceContainerLowest,
+                        surfaceContainer = surfaceContainerLow,
+                        surfaceContainerHigh = surfaceContainer,
+                        surfaceContainerHighest = surfaceContainerHigh,
+                    )
+            }
+    val sealColors =
+        if (isSealColorEnabled) SealColors.brand(darkTheme)
+        else SealColors.of(colorScheme.primary, colorScheme.onPrimary, darkTheme)
 
     val textStyle =
         LocalTextStyle.current.copy(
@@ -111,7 +91,10 @@ fun SealTheme(
     val tonalPalettes = LocalTonalPalettes.current
 
     CompositionLocalProvider(
-        LocalFixedColorRoles provides FixedColorRoles.fromTonalPalettes(tonalPalettes),
+        LocalFixedColorRoles provides
+            if (isSealColorEnabled) FixedColorRoles.fromColorSchemes(SealLightColors, SealDarkColors)
+            else FixedColorRoles.fromTonalPalettes(tonalPalettes),
+        LocalSealColors provides sealColors,
         LocalTextStyle provides textStyle,
     ) {
         MaterialTheme(

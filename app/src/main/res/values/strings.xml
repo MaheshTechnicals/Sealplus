@@ -28,6 +28,7 @@
     <string name="ytdlp_update_action">Update yt-dlp</string>
     <string name="delete_info">Remove?</string>
     <string name="delete_task_msg">Remove \"%1$s\" from the list? What is downloaded so far is deleted.</string>
+    <string name="delete_hidden_msg">\"%1$s\" and its file are deleted for good.</string>
     <string name="delete_info_msg">Remove \"%1$s\" from your download history for good?
     </string>
     <string name="confirm">Confirm</string>
@@ -50,6 +51,9 @@
     <string name="checked">Checked</string>
     <string name="credits">Credits</string>
     <string name="credits_desc">Credits and libre software</string>
+    <string name="credit_app_icon">App icon by Icons8</string>
+    <string name="view_onboarding">View Onboarding</string>
+    <string name="view_onboarding_desc">See the introduction screens again</string>
     <string name="custom_command">Custom command</string>
     <string name="custom_command_desc">Run yt-dlp command with custom template</string>
     <string name="custom_command_template">Command template</string>
@@ -245,6 +249,16 @@
     <string name="private_mode_desc">Disable download history</string>
     <string name="dynamic_color">Dynamic color</string>
     <string name="dynamic_color_desc">Apply colors from wallpapers to the app theme</string>
+    <string name="colors">Colors</string>
+    <string name="colors_seal">Seal Plus (default)</string>
+    <string name="colors_wallpaper">From the wallpaper</string>
+    <string name="colors_own">My own color</string>
+    <string name="color_number">Color %1$d</string>
+    <string name="color_monochrome">Black and white</string>
+    <string name="palette_tonal_spot">Soft</string>
+    <string name="palette_spritz">Pale</string>
+    <string name="palette_fruit_salad">Mixed</string>
+    <string name="palette_vibrant">Vivid</string>
     <string name="download_with_cellular">Download using cellular</string>
     <string name="download_with_cellular_desc">Allow downloading media when connected to metered networks</string>
     <string name="download_disabled_with_cellular">Downloading with cellular network is disabled according to your settings</string>
@@ -291,9 +305,6 @@
     <string name="clear_manual_cookies">Clear manual cookies</string>
     <string name="import_cookies_from_file">Import</string>
     <string name="cookie_account_ban_warning">Warning: Using cookies from your personal Facebook or Instagram account may get that account banned. It is strongly recommended to use a throwaway/secondary account.</string>
-    <string name="cookie_format_netscape">Netscape</string>
-    <string name="cookie_format_json">JSON</string>
-    <string name="cookie_format_header">name=value</string>
     <string name="use_cookies">Use Cookies</string>
     <string name="remove_cookie_profile_desc">Remove this entry for \"%1$s\"? Please note that the cookies stored for this site will not be cleared.</string>
     <string name="custom_command_enabled_hint">Some options are unavailable when using custom command</string>
@@ -332,6 +343,9 @@
     <string name="filesize_kb">%.1f KB</string>
     <string name="share">Share</string>
     <string name="stable_channel">Stable</string>
+    <string name="ytdlp_stable_desc">Recommended. The tested release of yt-dlp.</string>
+    <string name="ytdlp_nightly">Nightly</string>
+    <string name="ytdlp_nightly_desc">The newest fixes. May be less stable.</string>
     <string name="pre_release_channel">Preview</string>
     <string name="update_channel_desc">Install pre-release builds to preview new features and changes.\n\nThere will be some instability in these versions, so please don\'t hesitate to give us feedback if you experience any problems to help us improve the app for the future.</string>
     <string name="update_channel">Update channel</string>
@@ -416,6 +430,8 @@
     <string name="output_template">Output template</string>
     <string name="presets">Presets</string>
     <string name="output_template_desc">Specify the template for output file names</string>
+    <string name="output_template_example" formatted="false">Example: %(uploader)s - %(title)s (the extension is added automatically)</string>
+    <string name="output_template_error" formatted="false">Must contain %(title)s or %(title).200B</string>
     <string name="download_archive">Download archive</string>
     <string name="download_archive_desc">Record downloaded video IDs in an archive to avoid duplicate downloads</string>
     <string name="clear_download_archive">Clear download archive?</string>
@@ -495,6 +511,8 @@
     <string name="remember_for_next_download">Remember for next download</string>
     <string name="look_and_feel"><![CDATA[Look & feel]]></string>
     <string name="interface_and_interaction"><![CDATA[Interface & interaction]]></string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_help">Help</string>
 
 
     <string name="use_previous_selection">Use previous selection</string>
@@ -564,7 +582,7 @@
     
     <!-- Sealplus Extras -->
     <string name="sealplus_extras">Sealplus Extras</string>
-    <string name="sealplus_extras_desc">Premium features and advanced settings</string>
+    <string name="sealplus_extras_desc">Parallel downloads, proxies, app lock, notifications</string>
     <string name="format_selection_layout">Format Selection Layout</string>
     <string name="format_list_view_title">Enable list view</string>
     <string name="format_list_view_desc">Switch from grid cards to a compact list layout in the format selection page</string>
@@ -697,7 +715,16 @@
     <!-- New Home Page strings -->
     <string name="home">Home</string>
     <string name="recent_downloads">Recent downloads</string>
-    <string name="enter_url_to_download">Enter URL to download</string>
+    <string name="enter_url_to_download">Paste a link</string>
+    <string name="home_empty">Nothing here yet</string>
+    <string name="home_empty_hint">Paste a link above, or share one from another app.</string>
+    <string name="show_all">Show all</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="tools">Tools</string>
+    <string name="tool_batch">Batch import</string>
+    <string name="tool_video_info">Video info</string>
+    <string name="tool_comments">Comments</string>
     <string name="view_all_downloads">View all downloads</string>
     <string name="queue_status">Queue</string>
     
@@ -726,6 +753,55 @@
     <string name="sponsor_feature_performance">Performance improvements</string>
     <string name="sponsor_feature_features">New features &amp; bug fixes</string>
 
+    <!-- Donation pages -->
+    <string name="support_developer">Support Developer</string>
+    <string name="support_development">Support the Development</string>
+    <string name="support_development_desc">Your support helps keep Seal Plus free and actively maintained</string>
+    <string name="support_options">Support Options</string>
+    <string name="upi_payment">UPI Payment</string>
+    <string name="paypal" translatable="false">PayPal</string>
+    <string name="paypal_desc">Support via PayPal</string>
+    <string name="github_sponsors" translatable="false">GitHub Sponsors</string>
+    <string name="github_sponsors_desc">Support via GitHub Sponsors</string>
+    <string name="crypto_currency">Crypto Currency</string>
+    <string name="crypto_currency_desc">Support via USDT (BEP20)</string>
+    <string name="our_sponsors">Our Sponsors</string>
+    <string name="our_sponsors_desc">View our amazing supporters</string>
+    <string name="about_developer">About the Developer</string>
+    <string name="developer">Developer</string>
+    <string name="developer_name" translatable="false">Mahesh Varma</string>
+    <string name="github" translatable="false">GitHub</string>
+    <string name="donations_thanks">All donations help maintain and improve Seal Plus. Thank you for your support! 💙</string>
+    <string name="pay_with">Pay with</string>
+    <string name="no_upi_app">No UPI apps found. UPI ID copied to clipboard</string>
+    <string name="upi_app_failed">Error opening UPI app. UPI ID copied to clipboard</string>
+    <string name="crypto_donation">Crypto Donation</string>
+    <string name="crypto_donation_title">Crypto Currency Donation</string>
+    <string name="crypto_donation_desc">Support Seal Plus development with USDT (BEP20) tokens</string>
+    <string name="crypto_network_warning">Please ensure you send tokens only on the supported network specified below. Sending via the wrong network will result in permanent loss of funds.</string>
+    <string name="supported_network">Supported Network</string>
+    <string name="bep20_network" translatable="false">BNB Smart Chain (BEP20)</string>
+    <string name="crypto_token">Token: USDT</string>
+    <string name="wallet_address">Wallet Address</string>
+    <string name="copy_address">Copy Address</string>
+    <string name="bep20_address_copied">BEP20 Address copied!</string>
+    <string name="pay_via_trust_wallet">Pay via Trust Wallet</string>
+    <string name="trust_wallet_failed">Could not open Trust Wallet link</string>
+    <string name="scan_qr_code">Scan QR Code</string>
+    <string name="scan_qr_code_desc">Scan with Trust Wallet or any crypto wallet app to auto-fill USDT (BEP20) donation details</string>
+    <string name="crypto_qr_code">Crypto Donation QR Code</string>
+    <string name="important_notes">Important Notes</string>
+    <string name="crypto_notes">• Only send USDT tokens on BNB Smart Chain (BEP20)\n• Do not send tokens via ERC20, TRC20, or other networks\n• Minimum recommended amount: $5 USD\n• All donations are non-refundable</string>
+    <string name="loading_sponsors">Loading sponsors…</string>
+    <string name="sponsors_failed">Failed to load sponsors</string>
+    <string name="our_amazing_sponsors">Our Amazing Sponsors</string>
+    <plurals name="supporter_count">
+        <item quantity="one">%d supporter making this possible</item>
+        <item quantity="other">%d supporters making this possible</item>
+    </plurals>
+    <string name="no_sponsors_yet">No sponsors yet</string>
+    <string name="be_first_to_support">Be the first to support!</string>
+
     <!-- Permission strings -->
     <string name="notification_permission_required">Notification Permission Required</string>
     <string name="notification_permission_desc">Seal Plus needs notification permission to show download progress and completion status. Please grant this permission for the best experience.</string>
@@ -741,32 +817,18 @@
     <string name="hidden_content_requires_app_lock">Enable App Lock first to use Hidden Content. Go to Settings > SealPlus Extras > App Lock</string>
 
     <!-- More Tools strings -->
-    <string name="more_tools">More Tools</string>
-    <string name="more_tools_desc">Powerful tools to enhance your download experience and streamline media management</string>
-    <string name="open">Open</string>
-    <string name="batch_url_import">Batch URL Import</string>
-    <string name="batch_url_import_desc">Import and download multiple videos simultaneously. Supports various formats and quality options for efficient batch processing.</string>
-    <string name="batch_url_import_short_desc">Download multiple links at once</string>
-    <string name="video_info_download">Video Info Download</string>
-    <string name="video_info_download_desc">Retrieve comprehensive video metadata including title, description, statistics, and format details in structured JSON format.</string>
-    <string name="video_info_download_short_desc">Fetch title, tags &amp; description</string>
-    <string name="video_info_download_subtitle">Fetch and save video metadata</string>
-    <string name="comment_download">Comment Download</string>
-    <string name="comment_download_desc">Fetch the comments of a YouTube video, including replies, dates, and authors, and export them as TXT, CSV, or JSON.</string>
-    <string name="comment_download_short_desc">Download all video comments</string>
-    <string name="thumbnail_download">Thumbnail Download</string>
+    <string name="batch_url_import">Batch import</string>
+    <string name="batch_url_import_short_desc">Download many links at once</string>
+    <string name="video_info_download_short_desc">Title, description and tags of a YouTube video</string>
+    <string name="comment_download_short_desc">Read and export the comments of a YouTube video</string>
 
     <!-- Video Info Download tool strings -->
-    <string name="video_info_url_hint">Paste a YouTube video URL to fetch its metadata</string>
-    <string name="fetch_info">Fetch Info</string>
-    <string name="video_info_saved">Saved to your info cards</string>
+    <string name="youtube_link_hint">Paste a YouTube link</string>
+    <string name="fetch_info">Fetch info</string>
     <string name="invalid_youtube_url">Please enter a valid YouTube video URL</string>
-    <string name="youtube_url_required">This tool only supports YouTube video links</string>
-    <string name="save_info">Save Info</string>
-    <string name="saved_video_info">Saved Video Info</string>
+    <string name="saved_video_info">Saved video info</string>
     <string name="no_saved_video_info">No saved video info yet</string>
-    <string name="no_saved_video_info_desc">Fetch a video\'s info above and save it to see it here</string>
-    <string name="video_info_detail">Video Info Detail</string>
+    <string name="no_saved_video_info_desc">The info of every video that you fetch is kept here</string>
     <string name="copy_title">Copy title</string>
     <string name="copy_description">Copy description</string>
     <string name="copy_tags">Copy tags</string>
@@ -779,73 +841,76 @@
     <string name="export_as_json">Export as JSON</string>
     <string name="exported_successfully">Exported successfully</string>
     <string name="export_failed">Export failed</string>
-    <string name="delete_saved_info">Delete this card?</string>
-    <string name="delete_saved_info_msg">This will remove the saved video info. This action can\'t be undone.</string>
-    <string name="delete_selected_info">Delete selected cards?</string>
-    <string name="delete_selected_info_msg">Remove %1$d saved video info card(s)? This action can\'t be undone.</string>
-    <string name="exit_selection">Exit selection</string>
+    <string name="delete_saved_info">Delete saved info?</string>
+    <plurals name="delete_saved_info_msg">
+        <item quantity="one">The saved info of %d video will be deleted. This can\'t be undone.</item>
+        <item quantity="other">The saved info of %d videos will be deleted. This can\'t be undone.</item>
+    </plurals>
     <string name="delete_selected">Delete selected</string>
-    <string name="views">Views</string>
-    <string name="likes">Likes</string>
+    <plurals name="view_count">
+        <item quantity="one">%s view</item>
+        <item quantity="other">%s views</item>
+    </plurals>
+    <plurals name="like_count">
+        <item quantity="one">%s like</item>
+        <item quantity="other">%s likes</item>
+    </plurals>
     <string name="description">Description</string>
     <string name="tags">Tags</string>
-    <string name="thumbnail_download_desc">Save the thumbnail of a YouTube video in the highest available resolution as JPG, PNG, or WEBP.</string>
-    <string name="thumbnail_download_short_desc">Save YouTube thumbnails as images</string>
-    <string name="coming_soon_placeholder">Coming Soon</string>
+    <string name="thumbnail_download_short_desc">Save the picture of a YouTube video</string>
 
     <!-- Thumbnail Downloader tool strings -->
-    <string name="thumbnail_download_subtitle">Original highest-quality YouTube thumbnails</string>
-    <string name="thumbnail_url_hint">Paste a YouTube video URL</string>
-    <string name="fetching_thumbnail">Fetching thumbnail…</string>
     <string name="thumbnail_fetch_failed">Could not fetch this video\'s thumbnail</string>
     <string name="thumbnail_download_failed">Could not download the thumbnail. Please try again.</string>
-    <string name="thumbnail_downloaded">Thumbnail saved successfully</string>
-    <string name="output_format">Output Format</string>
-    <string name="output_quality">Output Quality</string>
-    <string name="original_resolution_note">Always downloaded at the original highest resolution provided by YouTube</string>
-    <string name="download_summary">Download Summary</string>
+    <string name="thumbnail_downloaded">Thumbnail saved</string>
+    <string name="original_resolution_note">Always in the highest resolution that YouTube has</string>
     <string name="file_name_hint">Enter a file name</string>
-    <string name="choose_location">Choose Location</string>
-    <string name="default_location">Downloads/SealPlus/Thumbnails</string>
-    <string name="download_thumbnail">Download Thumbnail</string>
+    <string name="download_thumbnail">Download thumbnail</string>
     <string name="downloading_thumbnail">Downloading…</string>
-    <string name="view_thumbnail">View</string>
-    <string name="share_thumbnail">Share</string>
     <string name="quality_original_desc">No compression — exact file YouTube serves</string>
+    <string name="quality_high">High</string>
+    <string name="quality_medium">Medium</string>
+    <string name="quality_compressed">Compressed</string>
     <string name="quality_high_desc">Minimal compression, visually lossless</string>
     <string name="quality_medium_desc">Balanced size and quality</string>
     <string name="quality_compressed_desc">Smallest file size</string>
     <string name="calculating_size">Calculating…</string>
 
     <!-- Comment Downloader tool strings -->
-    <string name="comment_download_subtitle">Fetch and save YouTube video comments</string>
     <string name="comments_fetch_failed">Could not fetch comments for this video</string>
     <string name="no_comments_found">No comments found (comments may be disabled for this video)</string>
     <string name="fetching_comments">Fetching comments…</string>
-    <string name="fetch_comments">Fetch Comments</string>
-    <string name="comment_count_label">Comments</string>
-    <string name="reply_count_label">Replies</string>
+    <string name="fetch_comments">Fetch comments</string>
+    <plurals name="comment_count">
+        <item quantity="one">%d comment</item>
+        <item quantity="other">%d comments</item>
+    </plurals>
+    <plurals name="reply_count">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <string name="comment_reply_mark">(reply)</string>
+    <string name="comment_order">Order</string>
     <string name="sort_by_top">Top</string>
     <string name="sort_by_newest">Newest</string>
     <string name="show_replies_only">Replies only</string>
     <string name="fetch_limit">Number of comments</string>
-    <string name="saved_comment_sets">Saved Comment Sets</string>
+    <string name="saved_comment_sets">Saved comments</string>
     <string name="no_saved_comments">No saved comments yet</string>
-    <string name="no_saved_comments_desc">Fetch a video\'s comments above to see them here</string>
-    <string name="comment_set_saved">Comments saved to your list</string>
-    <string name="delete_saved_comments">Delete this card?</string>
-    <string name="delete_saved_comments_msg">This will remove the saved comments. This action can\'t be undone.</string>
-    <string name="delete_selected_comments">Delete selected cards?</string>
-    <string name="delete_selected_comments_msg">Remove %1$d saved comment card(s)? This action can\'t be undone.</string>
-    <string name="comment_detail">Comments</string>
+    <string name="no_saved_comments_desc">The comments of every video that you fetch are kept here</string>
+    <string name="delete_saved_comments">Delete saved comments?</string>
+    <plurals name="delete_saved_comments_msg">
+        <item quantity="one">The saved comments of %d video will be deleted. This can\'t be undone.</item>
+        <item quantity="other">The saved comments of %d videos will be deleted. This can\'t be undone.</item>
+    </plurals>
     <string name="export_as_csv">Export as CSV</string>
     <string name="creator_badge">Creator</string>
-    <string name="pinned_badge">Pinned</string>
     <string name="no_comments_available">No comments to show</string>
-    <string name="more_comments_export_hint">+%1$d more comments — export to view all</string>
+    <string name="more_comments_export_hint">%1$d more comments. Open the saved entry below to read and export all of them.</string>
     <string name="browser_title">Browser</string>
+    <string name="browser_short_desc">Find and download videos while you browse</string>
     <string name="browser_address_hint">Search or enter URL</string>
-    <string name="browser_detected_title">File(s) detected!</string>
+    <string name="browser_detected_title">Detected files</string>
     <string name="browser_no_media_title">No file to download</string>
     <string name="browser_no_media_tips">1) Start playing the video or audio on the page. Detected files appear in this list.
 2) If a file is missing, play it again, then reopen this list.
@@ -926,8 +991,7 @@
     <string name="subtitles_file_type">File type</string>
     <string name="subtitles_original_file_type">Original</string>
     <string name="subtitle_download">Subtitle Download</string>
-    <string name="subtitle_download_short_desc">Only the subtitles</string>
-    <string name="subtitle_download_desc">Download the subtitles or the automatic captions of a video without the video itself. The file gets the name of the video, so that your player finds it. You can also choose “Subtitles” whenever you download something.</string>
+    <string name="subtitle_download_short_desc">Download the subtitles without the video</string>
     <string name="clear_recent">Clear recent downloads?</string>
     <string name="clear_recent_desc">This empties the list on Home, with all failed and canceled downloads. Your files and the download history stay.</string>
     <string name="no_results_found">No results found</string>
@@ -942,6 +1006,9 @@
     <string name="onboarding_privacy_desc">Your downloads are private and secure. Optional app lock with PIN or biometric authentication keeps your content safe.</string>
     <string name="next">Next</string>
     <string name="get_started">Get Started</string>
+    <string name="app_tagline">Advanced Video Downloader</string>
+    <string name="powered_by_developer">Powered by Mahesh Technicals</string>
+    <string name="copyright_notice" translatable="false">© 2026 Seal Plus</string>
     <string name="untitled_video">Untitled video</string>
     <string name="saved">Saved</string>
     <string name="description_available">Description available</string>
@@ -953,20 +1020,16 @@
     <string name="comments_too_long_to_copy">Too much text to copy. Export the comments instead.</string>
     <string name="png_quality_note">PNG is always saved without quality loss.</string>
     <string name="video_links">Video links</string>
-    <string name="batch_url_hint">Paste one or more links here…</string>
-    <string name="paste_from_clipboard">Paste from clipboard</string>
-    <string name="urls_pasted">Links added!</string>
     <plurals name="link_count">
-        <item quantity="one">%d link</item>
-        <item quantity="other">%d links</item>
+        <item quantity="one">%1$d link</item>
+        <item quantity="other">%1$d links</item>
     </plurals>
-    <string name="collapse">Collapse</string>
-    <string name="view_all">View all</string>
-    <string name="download_video">Download video</string>
+    <string name="batch_url_hint">Paste one or more links here…</string>
+    <string name="urls_pasted">Links added</string>
     <string name="video_settings">Video settings</string>
     <string name="audio_settings">Audio settings</string>
     <string name="quality_best">Best</string>
-    <string name="current_selection">Current selection</string>
+    <string name="no_format_selected">Nothing chosen yet</string>
     <string name="format_sorting_decides_quality">Format sorting decides the quality</string>
 </resources>
 

@@ -66,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -83,8 +82,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.common.LocalDarkTheme
-import com.junkfood.seal.ui.common.LocalGradientDarkMode
 import com.junkfood.seal.ui.common.AsyncImageImpl
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.PreferenceSubtitle
@@ -92,7 +89,6 @@ import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SponsorItem
 import com.junkfood.seal.ui.component.gitHubAvatar
 import com.junkfood.seal.ui.component.gitHubProfile
-import com.junkfood.seal.ui.theme.GradientBrushes
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.PreferenceUtil.updateInt
@@ -124,8 +120,6 @@ fun GitHubSponsorsPage(onNavigateBack: () -> Unit) {
             canScroll = { true },
         )
     val uriHandler = LocalUriHandler.current
-    val isDarkTheme = LocalDarkTheme.current.isDarkTheme()
-    val isGradientDark = LocalGradientDarkMode.current
     val sponsorList = remember { mutableStateListOf<SponsorShip>() }
     val backerList = remember { mutableStateListOf<SponsorShip>() }
     val supporterList = remember { mutableStateListOf<SponsorShip>() }
@@ -186,7 +180,7 @@ fun GitHubSponsorsPage(onNavigateBack: () -> Unit) {
             ) {
                 // Hero Header
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    HeroHeader(isDarkTheme = isDarkTheme, isGradientDark = isGradientDark)
+                    HeroHeader()
                 }
                 
                 // About Seal Plus Section
@@ -201,7 +195,7 @@ fun GitHubSponsorsPage(onNavigateBack: () -> Unit) {
                 
                 // Why Sponsor Section
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    WhySponsorSection(isDarkTheme = isDarkTheme, isGradientDark = isGradientDark)
+                    WhySponsorSection()
                 }
                 if (supporterList.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = SUPPORTERS) {
@@ -259,11 +253,7 @@ fun GitHubSponsorsPage(onNavigateBack: () -> Unit) {
 
                 // Developer Message and Sponsor Button
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    DeveloperMessageSection(
-                        uriHandler = uriHandler,
-                        isDarkTheme = isDarkTheme,
-                        isGradientDark = isGradientDark
-                    )
+                    DeveloperMessageSection(uriHandler = uriHandler)
                 }
             }
             if (showSheet) {
@@ -277,24 +267,20 @@ fun GitHubSponsorsPage(onNavigateBack: () -> Unit) {
 
 // New Enhanced UI Components
 @Composable
-fun HeroHeader(isDarkTheme: Boolean, isGradientDark: Boolean) {
+fun HeroHeader() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 16.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(
-                if (isDarkTheme && isGradientDark) {
-                    GradientBrushes.Primary
-                } else {
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        )
+                Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer
                     )
-                }
+                )
             )
             .padding(32.dp),
         contentAlignment = Alignment.Center
@@ -307,29 +293,20 @@ fun HeroHeader(isDarkTheme: Boolean, isGradientDark: Boolean) {
                 imageVector = Icons.Outlined.Favorite,
                 contentDescription = null,
                 modifier = Modifier.size(64.dp),
-                tint = if (isDarkTheme && isGradientDark) 
-                    Color.White 
-                else 
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                tint = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
                 text = "Support Seal Plus",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                color = if (isDarkTheme && isGradientDark) 
-                    Color.White 
-                else 
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
                 text = "Help keep this project free, open-source, and actively maintained",
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                color = if (isDarkTheme && isGradientDark) 
-                    Color.White.copy(alpha = 0.9f) 
-                else 
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
             )
         }
     }
@@ -515,7 +492,7 @@ fun FeatureCard(
 }
 
 @Composable
-fun WhySponsorSection(isDarkTheme: Boolean, isGradientDark: Boolean) {
+fun WhySponsorSection() {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -572,16 +549,12 @@ fun WhySponsorSection(isDarkTheme: Boolean, isGradientDark: Boolean) {
                     .padding(top = 8.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (isDarkTheme && isGradientDark) {
-                            GradientBrushes.Secondary
-                        } else {
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                                )
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
                             )
-                        }
+                        )
                     )
                     .padding(16.dp)
             ) {
@@ -589,10 +562,7 @@ fun WhySponsorSection(isDarkTheme: Boolean, isGradientDark: Boolean) {
                     text = "💙 Every contribution, big or small, makes a real difference and is deeply appreciated!",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = if (isDarkTheme && isGradientDark)
-                        Color.White
-                    else
-                        MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -633,9 +603,7 @@ fun BenefitItem(emoji: String, title: String, description: String) {
 
 @Composable
 fun DeveloperMessageSection(
-    uriHandler: androidx.compose.ui.platform.UriHandler,
-    isDarkTheme: Boolean,
-    isGradientDark: Boolean
+    uriHandler: androidx.compose.ui.platform.UriHandler
 ) {
     Card(
         modifier = Modifier
@@ -674,16 +642,12 @@ fun DeveloperMessageSection(
                         .clip(CircleShape)
                         .border(
                             width = 2.dp,
-                            brush = if (isDarkTheme && isGradientDark) {
-                                GradientBrushes.Primary
-                            } else {
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.tertiary
-                                    )
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.tertiary
                                 )
-                            },
+                            ),
                             shape = CircleShape
                         ),
                     contentScale = ContentScale.Crop

@@ -1,16 +1,13 @@
 package com.junkfood.seal.ui.page.download
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.SealDialog
 
 @Composable
 @Preview
@@ -18,22 +15,18 @@ fun NotificationPermissionDialog(
     onDismissRequest: () -> Unit = {},
     onPermissionGranted: () -> Unit = {},
 ) {
-    AlertDialog(
+    SealDialog(
         onDismissRequest = onDismissRequest,
-        icon = {
-            Icon(imageVector = Icons.Outlined.NotificationsActive, contentDescription = null)
-        },
-        text = { Text(text = stringResource(id = R.string.enable_notifications_desc)) },
         title = { Text(text = stringResource(id = R.string.enable_notifications)) },
+        text = { Text(text = stringResource(id = R.string.enable_notifications_desc)) },
         confirmButton = {
-            Button(onClick = onPermissionGranted) {
-                Text(text = stringResource(id = R.string.okay))
-            }
+            ConfirmButton(
+                text = stringResource(id = R.string.okay),
+                onClick = onPermissionGranted,
+            )
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismissRequest) {
-                Text(text = stringResource(id = R.string.disable))
-            }
+            DismissButton(text = stringResource(id = R.string.disable), onClick = onDismissRequest)
         },
     )
 }

@@ -1,180 +1,134 @@
 package com.junkfood.seal.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.common.AsyncImageImpl
-import com.junkfood.seal.util.AUDIO_REGEX
-import com.junkfood.seal.util.toFileSizeText
+import com.junkfood.seal.ui.page.home.fileTypeOf
+import com.junkfood.seal.ui.theme.SealTheme
+import com.junkfood.seal.util.shortSizeText
 
-
+/**
+ * A downloaded file in a list. A tap opens it. While several files are being chosen, a tap chooses
+ * it instead.
+ *
+ * @param videoFileSize null while the size is still being read, 0 when the file is gone
+ * @param onLongClick starts choosing several files. Null where that is not possible
+ * @param actions the button at the end of the row. It makes room for the check box
+ */
 @Composable
+fun MediaListItem(
+    title: String,
+    author: String,
+    thumbnailUrl: String,
+    videoPath: String,
+    videoFileSize: Long?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelectEnabled: Boolean = false,
+    isSelected: Boolean = false,
+    onSelect: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+    actions: @Composable () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val isMissing = videoFileSize == 0L
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (isSelectEnabled)
+                        Modifier.toggleable(
+                            value = isSelected,
+                            role = Role.Checkbox,
+                            onValueChange = { onSelect() },
+                        )
+                    else
+                        Modifier.combinedClickable(
+                            onClickLabel = stringResource(R.string.open_file),
+                            onLongClickLabel = stringResource(R.string.multiselect_mode),
+                            onLongClick = onLongClick,
+                            onClick = onClick,
+                        )
+                )
+                .alpha(if (isMissing) 0.6f else 1f)
+                .padding(start = PageMargin, end = 6.dp)
+                .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(visible = isSelectEnabled) {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = null,
+                modifier = Modifier.padding(end = 16.dp),
+            )
+        }
+        MediaThumbnail(model = thumbnailUrl, icon = mediaIcon(videoPath))
+        Column(
+            modifier = Modifier.weight(1f).padding(start = 14.dp, end = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text =
+                    if (isMissing) stringResource(R.string.file_unavailable)
+                    else
+                        listOfNotNull(
+                                fileTypeOf(videoPath),
+                                videoFileSize?.let { shortSizeText(context, it) },
+                                author.takeIf { it.isNotBlank() && it != "null" },
+                            )
+                            .joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (isMissing) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        AnimatedVisibility(visible = !isSelectEnabled) { actions() }
+    }
+}
+
 @Preview
-fun MediaListItemPreview() {
-    MaterialTheme() {
-        Surface() {
+@Composable
+private fun MediaListItemPreview() {
+    SealTheme {
+        Surface {
             MediaListItem(
-                title = stringResource(id = R.string.video_title_sample_text),
-                author = stringResource(id = (R.string.video_creator_sample_text)),
-                videoFileSize = 5678 * 1024 * 1024L,
+                title = stringResource(R.string.video_title_sample_text),
+                author = stringResource(R.string.video_creator_sample_text),
+                thumbnailUrl = "",
+                videoPath = "video.mp4",
+                videoFileSize = 412 * 1024 * 1024L,
+                onClick = {},
             )
         }
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun MediaListItem(
-    modifier: Modifier = Modifier,
-    title: String = "",
-    author: String = "",
-    thumbnailUrl: String = "",
-    videoPath: String = "",
-    videoUrl: String = "",
-    // null while the size is still being read, 0 when the file is gone.
-    videoFileSize: Long? = 0L,
-    isSelectEnabled: () -> Boolean = { false },
-    isSelected: () -> Boolean = { false },
-    onSelect: () -> Unit = {},
-    onClick: () -> Unit = {},
-    onLongClick: () -> Unit = {},
-    onShowContextMenu: () -> Unit = {},
-) {
-    val isAudio = videoPath.contains(Regex(AUDIO_REGEX))
-    val haptic = LocalHapticFeedback.current
-    val context = LocalContext.current
-    val isFileAvailable = videoFileSize != 0L
-    val fileSizeText = if (videoFileSize == null) "" else videoFileSize.toFileSizeText()
-
-    Box(
-        modifier =
-            with(modifier) {
-                    if (!isSelectEnabled())
-                        combinedClickable(
-                            enabled = true,
-                            onClick = { onClick() },
-                            onClickLabel = stringResource(R.string.open_file),
-                            onLongClick = {
-                                onLongClick()
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            onLongClickLabel = stringResource(R.string.multiselect_mode),
-                        )
-                    else selectable(selected = isSelected(), onClick = onSelect)
-                }
-                .fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-            AnimatedVisibility(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                visible = isSelectEnabled(),
-            ) {
-                Checkbox(
-                    modifier = Modifier.padding(start = 4.dp, end = 16.dp),
-                    checked = isSelected(),
-                    onCheckedChange = null,
-                )
-            }
-            MediaImage(modifier = Modifier, imageModel = thumbnailUrl, isAudio = isAudio)
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.Top,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (author != "null")
-                    Text(
-                        modifier = Modifier.padding(top = 3.dp),
-                        text = author,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                Text(
-                    modifier = Modifier.padding(top = 3.dp),
-                    text =
-                        if (isFileAvailable) fileSizeText else stringResource(R.string.unavailable),
-                    style = MaterialTheme.typography.labelSmall,
-                    color =
-                        with(MaterialTheme.colorScheme) {
-                            if (isFileAvailable) onSurfaceVariant else error
-                        },
-                    maxLines = 1,
-                )
-            }
-        }
-        AnimatedVisibility(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            visible = !isSelectEnabled(),
-            enter = fadeIn(tween(100)),
-            exit = fadeOut(tween(100)),
-        ) {
-            IconButton(onClick = onShowContextMenu) {
-                Icon(
-                    modifier = Modifier.size(18.dp),
-                    imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = stringResource(id = R.string.show_more_actions),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun MediaImage(
-    modifier: Modifier = Modifier,
-    imageModel: String,
-    isAudio: Boolean = false,
-    contentDescription: String? = null,
-) {
-    AsyncImageImpl(
-        modifier =
-            modifier
-                .height(90.dp)
-                .aspectRatio(if (!isAudio) 16f / 9f else 1f, matchHeightConstraintsFirst = true)
-                .clip(MaterialTheme.shapes.extraSmall),
-        model = imageModel,
-        contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
-    )
 }

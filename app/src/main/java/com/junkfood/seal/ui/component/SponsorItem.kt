@@ -18,7 +18,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.AsyncImageImpl
 
@@ -41,7 +40,7 @@ fun SponsorItem(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(MaterialTheme.shapes.medium)
                     .clickable(onClick = onClick)
                     .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

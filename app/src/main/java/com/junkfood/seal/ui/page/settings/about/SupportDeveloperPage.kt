@@ -1,44 +1,62 @@
 package com.junkfood.seal.ui.page.settings.about
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.common.LocalDarkTheme
-import com.junkfood.seal.ui.common.LocalGradientDarkMode
-import com.junkfood.seal.ui.theme.GradientBrushes
+import com.junkfood.seal.ui.component.PageMargin
+import com.junkfood.seal.ui.component.PreferenceInfo
+import com.junkfood.seal.ui.component.PreferenceItem
+import com.junkfood.seal.ui.component.PreferenceSubtitle
+import com.junkfood.seal.ui.component.SealPage
+import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.makeToast
 
-private const val TAG = "SupportDeveloperPage"
+// The money goes to these addresses. They are the same in every language.
+private const val UPI_ID = "MaheshTechnicals@idbi"
+private const val UPI_NAME = "Mahesh Technicals"
+private const val UPI_NOTE = "Support Seal Plus Development"
+private const val PAYPAL_URL = "https://www.paypal.com/paypalme/Varma161"
+private const val GITHUB_SPONSORS_URL = "https://github.com/sponsors/MaheshTechnicals"
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val GITHUB_NAME = "@MaheshTechnicals"
+private const val GITHUB_URL = "https://github.com/MaheshTechnicals"
+
 @Composable
 fun SupportDeveloperPage(
     onNavigateBack: () -> Unit,
@@ -47,481 +65,194 @@ fun SupportDeveloperPage(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val clipboardManager = LocalClipboardManager.current
-    val isDarkTheme = LocalDarkTheme.current.isDarkTheme()
-    val isGradientDark = LocalGradientDarkMode.current
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = { 
-                    Text(
-                        "Support Developer",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    ) 
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface
+    SealPage(title = stringResource(R.string.support_developer), onNavigateBack = onNavigateBack) {
+        item {
+            SealHeader(
+                title = stringResource(R.string.support_development),
+                sealColor = MaterialTheme.sealColors.action,
+            ) {
+                Text(
+                    text = stringResource(R.string.support_development_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        item { PreferenceSubtitle(text = stringResource(R.string.support_options)) }
+        item {
+            SupportRow(
+                title = stringResource(R.string.upi_payment),
+                description = UPI_ID,
+                leading = { ServiceLogo(R.drawable.google_pay) },
+                opensOtherApp = true,
+                onClick = { openUpiPayment(context) },
             )
         }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            // Header with gradient
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (isDarkTheme && isGradientDark) {
-                                GradientBrushes.Primary
-                            } else {
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primaryContainer,
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    )
-                                )
-                            }
-                        )
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Favorite,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = if (isDarkTheme && isGradientDark) 
-                                Color.White 
-                            else 
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Support the Development",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            color = if (isDarkTheme && isGradientDark) 
-                                Color.White 
-                            else 
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Your support helps keep Seal Plus free and actively maintained",
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            color = if (isDarkTheme && isGradientDark) 
-                                Color.White.copy(alpha = 0.9f) 
-                            else 
-                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                    }
-                }
-            }
-            
-            // Developer Info Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = "About the Developer",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                        )
-                        
-                        // Developer Name
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Developer",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                )
-                                Text(
-                                    text = "Mahesh Varma",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        
-                        // GitHub Link
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    uriHandler.openUri("https://github.com/MaheshTechnicals")
-                                }
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Code,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "GitHub",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                )
-                                Text(
-                                    text = "@MaheshTechnicals",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Outlined.OpenInNew,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-            
-            // Donation Options Section
-            item {
-                Text(
-                    text = "Support Options",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-            
-            // UPI Payment
-            item {
-                DonationOptionCard(
-                    iconRes = R.drawable.google_pay,
-                    title = "UPI Payment",
-                    description = "MaheshTechnicals@idbi",
-                    gradient = if (isDarkTheme && isGradientDark) {
-                        GradientBrushes.Primary
-                    } else {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF6366F1),
-                                Color(0xFF8B5CF6)
-                            )
-                        )
-                    },
-                    onClick = {
-                        openUpiPayment(
-                            context = context,
-                            upiId = "MaheshTechnicals@idbi",
-                            name = "Mahesh Technicals",
-                            note = "Support Seal Plus Development"
-                        )
-                    }
-                )
-            }
-            
-            // PayPal
-            item {
-                DonationOptionCard(
-                    iconRes = R.drawable.paypal,
-                    title = "PayPal",
-                    description = "Support via PayPal",
-                    gradient = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF0070BA),
-                            Color(0xFF1546A0)
-                        )
-                    ),
-                    onClick = {
-                        uriHandler.openUri("https://www.paypal.com/paypalme/Varma161")
-                    }
-                )
-            }
-            
-            // GitHub Sponsors
-            item {
-                DonationOptionCard(
-                    iconRes = R.drawable.github,
-                    title = "GitHub Sponsors",
-                    description = "Support via GitHub Sponsors",
-                    gradient = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF4078C0),
-                            Color(0xFF333333)
-                        )
-                    ),
-                    onClick = {
-                        uriHandler.openUri("https://github.com/sponsors/MaheshTechnicals")
-                    }
-                )
-            }
-            
-            // Crypto Currency
-            item {
-                DonationOptionCard(
-                    iconRes = R.drawable.bitcoin,
-                    title = "Crypto Currency",
-                    description = "Support via USDT (BEP20)",
-                    gradient = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFF7931A),
-                            Color(0xFFF9B24D)
-                        )
-                    ),
-                    onClick = { onNavigateToCrypto() }
-                )
-            }
-            
-            // Our Sponsors
-            item {
-                DonationOptionCard(
-                    icon = Icons.Outlined.Group,
-                    iconTint = Color.Black,
-                    title = "Our Sponsors",
-                    description = "View our amazing supporters",
-                    gradient = if (isDarkTheme && isGradientDark) {
-                        GradientBrushes.Accent
-                    } else {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFFEC4899),
-                                Color(0xFFF97316)
-                            )
-                        )
-                    },
-                    onClick = { onNavigateToSponsors() }
-                )
-            }
-            
-            // Footer Message
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Text(
-                            text = "All donations help maintain and improve Seal Plus. Thank you for your support! 💙",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-            
-            // Bottom spacing
-            item {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
+        item {
+            SupportRow(
+                title = stringResource(R.string.paypal),
+                description = stringResource(R.string.paypal_desc),
+                leading = { ServiceLogo(R.drawable.paypal) },
+                opensOtherApp = true,
+                onClick = { uriHandler.openUri(PAYPAL_URL) },
+            )
+        }
+        item {
+            SupportRow(
+                title = stringResource(R.string.github_sponsors),
+                description = stringResource(R.string.github_sponsors_desc),
+                leading = { ServiceLogo(R.drawable.github) },
+                opensOtherApp = true,
+                onClick = { uriHandler.openUri(GITHUB_SPONSORS_URL) },
+            )
+        }
+        item {
+            SupportRow(
+                title = stringResource(R.string.crypto_currency),
+                description = stringResource(R.string.crypto_currency_desc),
+                leading = { ServiceLogo(R.drawable.bitcoin) },
+                opensOtherApp = false,
+                onClick = onNavigateToCrypto,
+            )
+        }
+        item {
+            SupportRow(
+                title = stringResource(R.string.our_sponsors),
+                description = stringResource(R.string.our_sponsors_desc),
+                leading = { RowIcon(Icons.Outlined.Group) },
+                opensOtherApp = false,
+                onClick = onNavigateToSponsors,
+            )
+        }
+
+        item { PreferenceSubtitle(text = stringResource(R.string.about_developer)) }
+        item { DeveloperRow() }
+        item {
+            SupportRow(
+                title = stringResource(R.string.github),
+                description = GITHUB_NAME,
+                leading = { RowIcon(Icons.Outlined.Code) },
+                opensOtherApp = true,
+                onClick = { uriHandler.openUri(GITHUB_URL) },
+            )
+        }
+
+        item { PreferenceInfo(text = stringResource(R.string.donations_thanks)) }
+    }
+}
+
+/** @param opensOtherApp the icon at the end tells whether a tap leaves the app */
+@Composable
+private fun SupportRow(
+    title: String,
+    description: String,
+    leading: @Composable () -> Unit,
+    opensOtherApp: Boolean,
+    onClick: () -> Unit,
+) {
+    PreferenceItem(
+        title = title,
+        description = description,
+        leadingIcon = { Box(modifier = Modifier.padding(end = 16.dp)) { leading() } },
+        trailingIcon = {
+            Icon(
+                imageVector =
+                    if (opensOtherApp) Icons.AutoMirrored.Outlined.OpenInNew
+                    else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.padding(start = 12.dp).size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        onClick = onClick,
+    )
+}
+
+/** Not a button, so it does not react to a touch. */
+@Composable
+private fun DeveloperRow() {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = PageMargin, vertical = 10.dp)
+                .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowIcon(Icons.Outlined.Person, modifier = Modifier.padding(end = 16.dp))
+        Column {
+            Text(
+                text = stringResource(R.string.developer_name),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(R.string.developer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
+}
+
+/** As wide as a [ServiceLogo], so that the texts of all rows start at the same place. */
+@Composable
+private fun RowIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The logo of a payment service. Logos have dark letters, so they need white paper behind them. */
+@Composable
+internal fun ServiceLogo(
+    @DrawableRes logo: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+) {
+    Image(
+        painter = painterResource(logo),
+        contentDescription = null,
+        modifier =
+            modifier
+                .size(size)
+                .clip(MaterialTheme.shapes.small)
+                .background(Color.White)
+                .padding(size / 8),
+    )
 }
 
 /**
- * Opens UPI payment intent with pre-filled UPI ID
- * Shows all available UPI apps (Google Pay, PhonePe, Paytm, BHIM, etc.)
- * 
- * @param context Android context
- * @param upiId UPI ID of the payee
- * @param name Name of the payee
- * @param note Transaction note/description
+ * Lets the user choose one of their UPI apps (Google Pay, PhonePe, Paytm, BHIM...) with everything
+ * but the amount filled in. Without such an app, the UPI ID is copied.
  */
-private fun openUpiPayment(
-    context: android.content.Context,
-    upiId: String,
-    name: String,
-    note: String = ""
-) {
+private fun openUpiPayment(context: Context) {
     try {
-        // Build UPI payment URI
-        // Format: upi://pay?pa=UPI_ID&pn=NAME&tn=NOTE&cu=CURRENCY
-        val uri = Uri.parse("upi://pay").buildUpon()
-            .appendQueryParameter("pa", upiId)  // Payee address (UPI ID)
-            .appendQueryParameter("pn", name)    // Payee name
-            .appendQueryParameter("tn", note)    // Transaction note
-            .appendQueryParameter("cu", "INR")   // Currency
-            .build()
-        
-        // Create intent to handle UPI payment
-        val intent = Intent(Intent.ACTION_VIEW, uri)
-        
-        // Show chooser with all available UPI apps
-        val chooser = Intent.createChooser(intent, "Pay with")
-        context.startActivity(chooser)
-        
-    } catch (e: android.content.ActivityNotFoundException) {
-        // No UPI app found - copy to clipboard as fallback
-        val clipboardManager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) 
-            as android.content.ClipboardManager
-        val clip = android.content.ClipData.newPlainText("UPI ID", upiId)
-        clipboardManager.setPrimaryClip(clip)
-        context.makeToast("No UPI apps found. UPI ID copied to clipboard")
+        val uri =
+            Uri.parse("upi://pay")
+                .buildUpon()
+                .appendQueryParameter("pa", UPI_ID)
+                .appendQueryParameter("pn", UPI_NAME)
+                .appendQueryParameter("tn", UPI_NOTE)
+                .appendQueryParameter("cu", "INR")
+                .build()
+        context.startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_VIEW, uri),
+                context.getString(R.string.pay_with),
+            )
+        )
     } catch (e: Exception) {
-        // Other error - copy to clipboard as fallback
-        val clipboardManager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) 
-            as android.content.ClipboardManager
-        val clip = android.content.ClipData.newPlainText("UPI ID", upiId)
-        clipboardManager.setPrimaryClip(clip)
-        context.makeToast("Error opening UPI app. UPI ID copied to clipboard")
-    }
-}
-
-@Composable
-private fun DonationOptionCard(
-    @DrawableRes iconRes: Int? = null,
-    icon: ImageVector? = null,
-    iconTint: Color = Color.White,
-    title: String,
-    description: String,
-    gradient: Brush,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(gradient)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        when {
-                            iconRes != null -> {
-                                Image(
-                                    painter = painterResource(iconRes),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            icon != null -> {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
-                }
-                
-                Icon(
-                    imageVector = Icons.Outlined.ArrowForward,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("UPI ID", UPI_ID))
+        context.makeToast(
+            if (e is ActivityNotFoundException) R.string.no_upi_app else R.string.upi_app_failed
+        )
     }
 }

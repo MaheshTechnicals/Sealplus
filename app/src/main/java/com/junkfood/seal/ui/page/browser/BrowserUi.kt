@@ -1,80 +1,93 @@
 package com.junkfood.seal.ui.page.browser
 
 import android.text.format.Formatter
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Badge
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DialogSwitchItem
 import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.DownloadButton
+import com.junkfood.seal.ui.component.DrawerSheetSubtitle
+import com.junkfood.seal.ui.component.MoreMenu
+import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.ui.component.SealMenuItem
+import com.junkfood.seal.ui.theme.sealColors
 
 /** One action in the bottom bar (phones) or the side rail (tablets and landscape). */
 internal data class BrowserNavAction(
@@ -82,69 +95,97 @@ internal data class BrowserNavAction(
     val label: String,
     val enabled: Boolean,
     val badge: Int = 0,
+    /** Its number is what can be downloaded, so it has the color of downloads. */
+    val leadsToDownload: Boolean = false,
     val onClick: () -> Unit,
 )
 
-/** Icon with an optional count. The badge sits inside the icon box, so it is never cut off. */
 @Composable
-private fun NavIcon(icon: ImageVector, badge: Int) {
-    Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-        Icon(imageVector = icon, contentDescription = null)
-        if (badge > 0) {
-            Badge(modifier = Modifier.align(Alignment.TopEnd)) {
-                Text(text = if (badge > 99) "99+" else badge.toString())
+private fun NavItem(action: BrowserNavAction, modifier: Modifier) {
+    val color =
+        if (action.enabled) MaterialTheme.colorScheme.onSurfaceVariant
+        else MaterialTheme.colorScheme.outline
+    Column(
+        modifier =
+            modifier.clickable(
+                enabled = action.enabled,
+                role = Role.Button,
+                onClick = action.onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        // Wide enough for the number, so it is never cut off.
+        Box(modifier = Modifier.size(44.dp, 24.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = color,
+            )
+            if (action.badge > 0) {
+                Badge(
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    containerColor =
+                        if (action.leadsToDownload) MaterialTheme.sealColors.action
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor =
+                        if (action.leadsToDownload) MaterialTheme.sealColors.onAction
+                        else MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Text(text = if (action.badge > 99) "99+" else action.badge.toString())
+                }
             }
         }
+        Text(
+            text = action.label,
+            modifier = Modifier.padding(top = 3.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 internal fun BrowserNavigationBar(actions: List<BrowserNavAction>) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        actions.forEach { action ->
-            NavigationBarItem(
-                selected = false,
-                onClick = action.onClick,
-                enabled = action.enabled,
-                icon = { NavIcon(action.icon, action.badge) },
-                label = { Text(text = action.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                alwaysShowLabel = true,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun BrowserNavigationRail(actions: List<BrowserNavAction>) {
-    NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        // The page already leaves room for the system bars.
-        windowInsets = WindowInsets(0, 0, 0, 0),
-    ) {
-        // Scrolls, so that "Downloads" can be reached on a small phone in landscape.
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            actions.forEach { action ->
-                NavigationRailItem(
-                    selected = false,
-                    onClick = action.onClick,
-                    enabled = action.enabled,
-                    icon = { NavIcon(action.icon, action.badge) },
-                    label = {
-                        Text(text = action.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    alwaysShowLabel = true,
-                )
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .windowInsetsPadding(
+                            WindowInsets.systemBars.only(
+                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                            )
+                        )
+                        .height(56.dp)
+            ) {
+                actions.forEach { NavItem(it, Modifier.weight(1f).fillMaxHeight()) }
             }
         }
     }
 }
 
+/** The page already leaves room for the system bars, so the rail does not. */
+@Composable
+internal fun BrowserNavigationRail(actions: List<BrowserNavAction>) {
+    Row {
+        // Scrolls, so that "Downloads" can be reached on a small phone in landscape.
+        Column(
+            modifier = Modifier.fillMaxHeight().width(76.dp).verticalScroll(rememberScrollState())
+        ) {
+            actions.forEach { NavItem(it, Modifier.fillMaxWidth().height(58.dp)) }
+        }
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
 /**
- * Rounded address field with a lock for https pages, a reload or stop button and the [menu], which
- * gets a function that closes it.
+ * The address with a lock for https pages, a reload or stop button and the [menu], which gets a
+ * function that closes it.
  */
 @Composable
 internal fun AddressBar(
@@ -156,7 +197,6 @@ internal fun AddressBar(
     onReloadOrStop: () -> Unit,
     menu: @Composable (onClose: () -> Unit) -> Unit,
 ) {
-    var isMenuOpen by remember { mutableStateOf(false) }
     val secure = value.startsWith("https://", ignoreCase = true)
     var field by remember { mutableStateOf(TextFieldValue(value)) }
     var isFocused by remember { mutableStateOf(false) }
@@ -166,72 +206,96 @@ internal fun AddressBar(
     LaunchedEffect(isFocused) {
         field = field.copy(selection = TextRange(0, if (isFocused) field.text.length else 0))
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(52.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .height(48.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Icon(
+            imageVector = if (secure) Icons.Outlined.Lock else Icons.Outlined.Search,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(
+            modifier = Modifier.weight(1f).padding(start = 10.dp, end = 4.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Icon(
-                imageVector = if (secure) Icons.Outlined.Lock else Icons.Outlined.Search,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint =
-                    if (secure) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                BasicTextField(
-                    value = field,
-                    onValueChange = {
-                        field = it
-                        if (it.text != value) onValueChange(it.text)
+            BasicTextField(
+                value = field,
+                onValueChange = {
+                    field = it
+                    if (it.text != value) onValueChange(it.text)
+                },
+                singleLine = true,
+                textStyle =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onGo() }),
+                modifier =
+                    Modifier.fillMaxWidth().onFocusChanged {
+                        isFocused = it.isFocused
+                        onFocusChanged(it.isFocused)
                     },
-                    singleLine = true,
-                    textStyle =
-                        MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onGo() }),
-                    modifier =
-                        Modifier.fillMaxWidth().onFocusChanged {
-                            isFocused = it.isFocused
-                            onFocusChanged(it.isFocused)
-                        },
-                )
-                if (value.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.browser_address_hint),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            IconButton(onClick = onReloadOrStop) {
-                Icon(
-                    imageVector = if (loading) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                    contentDescription =
-                        stringResource(if (loading) R.string.browser_stop else R.string.browser_reload),
-                    tint = MaterialTheme.colorScheme.primary,
+            )
+            if (value.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.browser_address_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box {
-                IconButton(onClick = { isMenuOpen = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.show_more_actions),
-                    )
-                }
-                DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
-                    menu { isMenuOpen = false }
-                }
-            }
+        }
+        IconButton(onClick = onReloadOrStop, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = if (loading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                contentDescription =
+                    stringResource(if (loading) R.string.browser_stop else R.string.browser_reload),
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        MoreMenu { close -> menu(close) }
+    }
+}
+
+/**
+ * How much of a page is there, from 0 to 100. The line keeps its place when it is gone. Without
+ * that, the page would move at the end of each load.
+ */
+@Composable
+internal fun PageProgress(progress: Int) {
+    val shown = remember { Animatable(progress / 100f) }
+    LaunchedEffect(progress) {
+        val target = progress / 100f
+        // The next page starts at the beginning again.
+        if (target < shown.value) shown.snapTo(target) else shown.animateTo(target, tween(200))
+    }
+    Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
+        AnimatedVisibility(
+            visible = progress < 100,
+            enter = fadeIn(tween(100)),
+            exit = fadeOut(tween(250)),
+        ) {
+            LinearProgressIndicator(
+                progress = { shown.value },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = Color.Transparent,
+                strokeCap = StrokeCap.Butt,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+            )
         }
     }
 }
@@ -244,9 +308,8 @@ private fun SniffedKind.label(): String =
         SniffedKind.Stream -> stringResource(R.string.browser_kind_stream)
     }
 
-
 /**
- * The list of detected files. Tap a card to open the download dialog; nothing downloads until the
+ * The list of detected files. A tap on one opens the download dialog; nothing downloads until the
  * user confirms there. [onDownloadPage] is null when the tab shows no web page.
  */
 @Composable
@@ -264,73 +327,70 @@ internal fun DetectedFilesContent(
     val (main, small) = onThisPage.partition { isMainMedia(it) }
     val earlier = onOtherPages.filter { isMainMedia(it) }
     var showSmall by remember { mutableStateOf(false) }
-    // Half the screen height at most, so the list stays usable in landscape and on small screens.
-    val listMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.5f).coerceAtMost(440.dp)
+    // About half of the screen at most, so that the page stays visible behind the sheet.
+    val listMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.55f).coerceAtMost(480.dp)
 
-    Column(
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.browser_detected_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f),
-            )
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                Text(
-                    text = main.size.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+    Column {
+        SheetHeader(
+            title = stringResource(R.string.browser_detected_title),
+            count = main.size.takeIf { it > 0 },
+        ) {
+            if (onThisPage.isNotEmpty() || earlier.isNotEmpty()) {
+                IconButton(onClick = onClearAll) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteSweep,
+                        contentDescription = stringResource(R.string.browser_clear_all),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             IconButton(onClick = onClose) {
-                Icon(imageVector = Icons.Outlined.Close, contentDescription = stringResource(R.string.close))
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.close),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(max = listMaxHeight),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight)) {
             fun files(files: List<SniffedMedia>) =
                 items(files, key = { it.key }) { media ->
-                    DetectedCard(
+                    DetectedRow(
                         media = media,
                         onOpen = { onOpen(media) },
                         onCopyLink = { onCopyLink(media) },
                         onRemove = { onRemove(media) },
+                        modifier = Modifier.animateItem(),
                     )
                 }
 
-            if (onDownloadPage != null) item { DownloadPageCard(pageTitle, onDownloadPage) }
-            if (main.isEmpty() && small.isEmpty()) item { DetectedEmptyState() }
+            if (onDownloadPage != null) item { DownloadPage(pageTitle, onDownloadPage) }
+            if (main.isEmpty() && small.isEmpty()) item { NothingDetected() }
             files(main)
             if (small.isNotEmpty()) {
                 // Nothing else was found, so one of these may be what the user is looking for.
                 if (main.isEmpty() || showSmall) files(small)
                 else
                     item {
-                        TextButton(onClick = { showSmall = true }) {
+                        TextButton(
+                            onClick = { showSmall = true },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) {
                             Text(stringResource(R.string.browser_show_small_files, small.size))
                         }
                     }
             }
             if (earlier.isNotEmpty()) {
                 item {
-                    Text(
+                    DrawerSheetSubtitle(
+                        modifier = Modifier.padding(horizontal = PageMargin),
                         text = stringResource(R.string.browser_earlier_pages),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 files(earlier)
-            }
-        }
-        if (onThisPage.isNotEmpty() || earlier.isNotEmpty()) {
-            TextButton(onClick = onClearAll, modifier = Modifier.padding(top = 8.dp)) {
-                Text(text = stringResource(R.string.browser_clear_all))
             }
         }
     }
@@ -338,61 +398,35 @@ internal fun DetectedFilesContent(
 
 /** Large sites send their videos in pieces that cannot be downloaded one by one. yt-dlp knows them. */
 @Composable
-private fun DownloadPageCard(pageTitle: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.TravelExplore,
-                contentDescription = null,
-                modifier = Modifier.padding(horizontal = 10.dp),
-            )
-            Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(
-                    text = stringResource(R.string.browser_download_page),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(R.string.browser_download_page_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    text = pageTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+private fun DownloadPage(pageTitle: String, onClick: () -> Unit) {
+    Column(modifier = Modifier.padding(horizontal = PageMargin).padding(bottom = 12.dp)) {
+        Text(
+            text = pageTitle,
+            modifier = Modifier.padding(bottom = 10.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        DownloadButton(
+            text = stringResource(R.string.browser_download_page),
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.browser_download_page_desc),
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
-private fun DetectedEmptyState() {
+private fun NothingDetected() {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(horizontal = PageMargin, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.VideoFile,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.browser_no_media_title),
             style = MaterialTheme.typography.titleMedium,
@@ -405,102 +439,94 @@ private fun DetectedEmptyState() {
     }
 }
 
-/** One detected file. Tapping the card opens the download dialog. */
+/**
+ * One detected file. The names of such files say little, so the quality and the size come first.
+ *
+ * There is no picture: loading it would be a request of the app next to those of the browser, and
+ * without the proxy of the browser.
+ */
 @Composable
-private fun DetectedCard(
+private fun DetectedRow(
     media: SniffedMedia,
     onOpen: () -> Unit,
     onCopyLink: () -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val sizeText = media.sizeText()
+    val quality =
+        listOfNotNull(
+                media.resolutionLabel ?: media.bitrateLabel ?: media.kind.label(),
+                stringResource(R.string.browser_live).takeIf { media.isLive },
+                media.sizeText(),
+                media.durationLabel,
+            )
+            .joinToString(" · ")
     val partsText = media.segments?.let { stringResource(R.string.browser_parts, it) }
-    val qualityText = listOfNotNull(
-        media.resolutionLabel ?: media.bitrateLabel ?: media.kind.label(),
-        stringResource(R.string.browser_live).takeIf { media.isLive },
-    ).joinToString(" · ")
-    val details = listOfNotNull(media.host, sizeText, partsText, media.durationLabel).joinToString(" · ")
 
-    Surface(
-        onClick = onOpen,
-        enabled = !media.isProtected,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(enabled = !media.isProtected, onClick = onOpen)
+                .heightIn(min = 60.dp)
+                .padding(start = PageMargin, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Icon(
+            imageVector = kindIcon(media.kind),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(
+            modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+            Text(
+                text = quality,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = media.fileName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text =
+                    if (media.isProtected) stringResource(R.string.browser_protected)
+                    else listOfNotNull(media.host, partsText).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (media.isProtected) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        MoreMenu { close ->
+            SealMenuItem(
+                stringResource(R.string.download),
+                Icons.Outlined.FileDownload,
+                enabled = !media.isProtected,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = kindIcon(media.kind),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+                close()
+                onOpen()
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = media.fileName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text =
-                        if (media.isProtected) stringResource(R.string.browser_protected) else qualityText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color =
-                        if (media.isProtected) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = details,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            SealMenuItem(stringResource(R.string.copy_link), Icons.Outlined.Link) {
+                close()
+                onCopyLink()
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(imageVector = Icons.Outlined.MoreVert, contentDescription = null)
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.download)) },
-                        enabled = !media.isProtected,
-                        onClick = {
-                            menuOpen = false
-                            onOpen()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.copy_link)) },
-                        onClick = {
-                            menuOpen = false
-                            onCopyLink()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.remove)) },
-                        onClick = {
-                            menuOpen = false
-                            onRemove()
-                        },
-                    )
-                }
+            SealMenuItem(
+                stringResource(R.string.remove),
+                Icons.Outlined.Delete,
+                isDestructive = true,
+            ) {
+                close()
+                onRemove()
             }
         }
     }
@@ -533,22 +559,14 @@ internal fun SniffedDownloadDialog(
         dismissButton = {
             DismissButton(text = stringResource(R.string.cancel), onClick = onDismiss)
         },
-        icon = {
-            Icon(
-                imageVector = kindIcon(media.kind),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        },
         title = { Text(text = stringResource(R.string.download)) },
+        isList = true,
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.file_name)) },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                FileNameField(
+                    name = name,
+                    onNameChange = { name = it },
+                    modifier = Modifier.padding(horizontal = 24.dp),
                 )
                 Text(
                     text =
@@ -559,32 +577,40 @@ internal fun SniffedDownloadDialog(
                                 media.sizeText(),
                             )
                             .joinToString(" · "),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp),
                 )
                 Text(
                     text = media.host,
-                    style = MaterialTheme.typography.bodyMedium,
+                    modifier =
+                        Modifier.padding(horizontal = 24.dp).padding(top = 2.dp, bottom = 4.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (!isAudio) {
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .toggleable(audioOnly, role = Role.Switch) { audioOnly = it },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.extract_audio),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(checked = audioOnly, onCheckedChange = null)
-                    }
+                    DialogSwitchItem(
+                        text = stringResource(R.string.extract_audio),
+                        value = audioOnly,
+                        onValueChange = { audioOnly = it },
+                    )
                 }
             }
         },
+    )
+}
+
+/** The name that a file gets. It can be long, so it is not cut off after one line. */
+@Composable
+internal fun FileNameField(
+    name: String,
+    onNameChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = onNameChange,
+        modifier = modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.file_name)) },
+        maxLines = 3,
+        shape = MaterialTheme.shapes.medium,
     )
 }
 

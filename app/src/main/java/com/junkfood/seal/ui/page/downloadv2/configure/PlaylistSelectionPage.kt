@@ -1,36 +1,28 @@
 package com.junkfood.seal.ui.page.downloadv2.configure
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTooltipState
@@ -51,18 +43,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.TaskFactory
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
-import com.junkfood.seal.ui.component.PlaylistItem
+import com.junkfood.seal.ui.component.CenteredList
+import com.junkfood.seal.ui.component.DownloadButton
+import com.junkfood.seal.ui.component.MediaThumbnail
+import com.junkfood.seal.ui.component.PageBottomBar
+import com.junkfood.seal.ui.component.PageInsets
+import com.junkfood.seal.ui.component.PageMargin
+import com.junkfood.seal.ui.component.PageSheet
 import com.junkfood.seal.ui.component.SealModalBottomSheet
-import com.junkfood.seal.ui.component.SealModalBottomSheetM2Variant
+import com.junkfood.seal.ui.component.SealTopBar
 import com.junkfood.seal.ui.page.download.PlaylistSelectionDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SelectionState
 import com.junkfood.seal.ui.page.settings.format.AudioQuickSettingsDialog
+import com.junkfood.seal.ui.page.settings.format.SubtitleQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.format.VideoQuickSettingsDialog
 import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
 import com.junkfood.seal.util.AUDIO_CONVERT
@@ -71,8 +71,6 @@ import com.junkfood.seal.util.AUDIO_QUALITY
 import com.junkfood.seal.util.DownloadType.Audio
 import com.junkfood.seal.util.DownloadType.Subtitles
 import com.junkfood.seal.util.DownloadType.Video
-import com.junkfood.seal.util.forType
-import com.junkfood.seal.ui.page.settings.format.SubtitleQuickSettingsDialog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
@@ -80,6 +78,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.VIDEO_FORMAT
 import com.junkfood.seal.util.VIDEO_QUALITY
+import com.junkfood.seal.util.forType
 import com.junkfood.seal.util.toDurationText
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -141,7 +140,7 @@ fun PlaylistSelectionPage(
 
     val configureSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    SealModalBottomSheetM2Variant(sheetState = sheetState, sheetGesturesEnabled = false) {
+    PageSheet(sheetState = sheetState) {
         PlaylistSelectionPageImpl(result = state.result, onDismissRequest = onBack) {
             selection = it
             showConfigurationSheet = true
@@ -278,133 +277,91 @@ fun PlaylistSelectionPageImpl(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = PageInsets,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text =
-                            if (selectedItems.isEmpty())
-                                stringResource(id = R.string.download_playlist)
-                            else
-                                stringResource(id = R.string.selected_item_count)
-                                    .format(selectedItems.size),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onDismissRequest) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.close))
-                    }
-                },
-                actions = {
-                    TextButton(
-                        modifier = Modifier.padding(end = 8.dp),
-                        onClick = {
-                            view.slightHapticFeedback()
-                            onConfirmSelection(selectedItems.toList())
-                        },
-                        enabled = selectedItems.isNotEmpty(),
-                    ) {
-                        Text(text = stringResource(R.string.start_download))
-                    }
-                },
+            SealTopBar(
+                title =
+                    if (selectedItems.isEmpty()) stringResource(R.string.download_playlist)
+                    else stringResource(R.string.selected_item_count).format(selectedItems.size),
+                onNavigateBack = onDismissRequest,
                 scrollBehavior = scrollBehavior,
-            )
-        },
-        bottomBar = {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).navigationBarsPadding(),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                HorizontalDivider(modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        modifier =
-                            Modifier.selectable(
-                                selected =
-                                    selectedItems.size == playlistCount && selectedItems.size != 0,
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
-                                onClick = {
-                                    view.slightHapticFeedback()
-                                    if (selectedItems.size == playlistCount) selectedItems.clear()
-                                    else {
-                                        selectedItems.clear()
-                                        selectedItems.addAll(1..playlistCount)
-                                    }
-                                },
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            modifier = Modifier.padding(16.dp),
-                            checked =
-                                selectedItems.size == playlistCount && selectedItems.size != 0,
-                            onCheckedChange = null,
-                        )
-                        Text(
-                            text = stringResource(R.string.select_all),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
+                actions = {
                     IconButton(
-                        modifier = Modifier.padding(end = 4.dp),
                         onClick = {
                             view.slightHapticFeedback()
-
                             showDialog = true
-                        },
+                        }
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
                             contentDescription = stringResource(R.string.download_range_selection),
                         )
                     }
+                },
+            )
+        },
+        bottomBar = {
+            val isAllSelected = selectedItems.size == playlistCount && playlistCount != 0
+            PageBottomBar {
+                Row(
+                    modifier =
+                        Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .toggleable(value = isAllSelected, role = Role.Checkbox) {
+                                view.slightHapticFeedback()
+                                selectedItems.clear()
+                                if (it) selectedItems.addAll(1..playlistCount)
+                            },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = isAllSelected, onCheckedChange = null)
+                    Text(
+                        text = stringResource(R.string.select_all),
+                        modifier = Modifier.padding(start = 14.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
+                DownloadButton(
+                    text = stringResource(R.string.start_download),
+                    onClick = {
+                        view.slightHapticFeedback()
+                        onConfirmSelection(selectedItems.toList())
+                    },
+                    enabled = selectedItems.isNotEmpty(),
+                )
             }
         },
     ) { paddings ->
-        Column(modifier = Modifier.padding(paddings)) {
-            LazyColumn {
-                item {
-                    Text(
-                        modifier = Modifier.padding(16.dp),
-                        text =
-                            stringResource(R.string.download_selection_desc)
-                                .format(result.title ?: result.webpageUrl.orEmpty()),
-                        style = MaterialTheme.typography.bodySmall,
+        CenteredList(paddings) {
+            item {
+                Text(
+                    text = result.title ?: result.webpageUrl.orEmpty(),
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            itemsIndexed(
+                items = result.entries ?: emptyList(),
+                contentType = { _, _ -> "video" },
+            ) { indexFromZero, entry ->
+                val index = indexFromZero + 1
+                TooltipBox(
+                    state = rememberTooltipState(),
+                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = { PlainTooltip { Text(text = entry.title ?: index.toString()) } },
+                ) {
+                    PlaylistRow(
+                        picture = entry.thumbnailUrl,
+                        title = entry.title ?: index.toString(),
+                        author =
+                            entry.channel ?: entry.uploader ?: result.channel ?: result.uploader,
+                        duration = entry.duration?.takeIf { it > 0 }?.roundToInt()?.toDurationText(),
+                        selected = selectedItems.contains(index),
+                        onSelectedChange = {
+                            if (it) selectedItems.add(index) else selectedItems.remove(index)
+                        },
                     )
-                }
-
-                itemsIndexed(
-                    items = result.entries ?: emptyList(),
-                    contentType = { _, _ -> "video" },
-                ) { indexFromZero, entry ->
-                    val index = indexFromZero + 1
-                    TooltipBox(
-                        state = rememberTooltipState(),
-                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                        tooltip = { PlainTooltip { Text(text = entry.title ?: index.toString()) } },
-                    ) {
-                        PlaylistItem(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            imageModel = entry.thumbnailUrl,
-                            title = entry.title ?: index.toString(),
-                            author =
-                                entry.channel
-                                    ?: entry.uploader
-                                    ?: result.channel
-                                    ?: result.uploader,
-                            duration =
-                                entry.duration?.takeIf { it > 0 }?.roundToInt()?.toDurationText(),
-                            selected = selectedItems.contains(index),
-                            onClick = {
-                                if (selectedItems.contains(index)) selectedItems.remove(index)
-                                else selectedItems.add(index)
-                            },
-                        )
-                    }
                 }
             }
         }
@@ -418,5 +375,52 @@ fun PlaylistSelectionPageImpl(
                 selectedItems.addAll(it)
             },
         )
+    }
+}
+
+@Composable
+private fun PlaylistRow(
+    picture: String?,
+    title: String,
+    author: String?,
+    duration: String?,
+    selected: Boolean,
+    onSelectedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .toggleable(
+                    value = selected,
+                    role = Role.Checkbox,
+                    onValueChange = onSelectedChange,
+                )
+                .padding(horizontal = PageMargin, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = selected, onCheckedChange = null)
+        MediaThumbnail(
+            model = picture,
+            modifier = Modifier.padding(horizontal = 14.dp),
+            label = duration,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!author.isNullOrEmpty()) {
+                Text(
+                    text = author,
+                    modifier = Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

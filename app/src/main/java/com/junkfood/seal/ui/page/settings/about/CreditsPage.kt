@@ -1,33 +1,12 @@
 package com.junkfood.seal.ui.page.settings.about
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.CreditItem
-import com.junkfood.seal.ui.svg.DynamicColorImageVectors
-import com.junkfood.seal.ui.svg.drawablevectors.coder
+import com.junkfood.seal.ui.component.SealPage
 
 data class Credit(val title: String = "", val license: String? = null, val url: String = "")
 
@@ -59,15 +38,8 @@ private const val materialMotionCompose = "https://github.com/fornewid/material-
 private const val termux = "https://github.com/termux/termux-app"
 private const val FFmpeg = "https://ffmpeg.org/"
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreditsPage(onNavigateBack: () -> Unit) {
-    val scrollBehavior =
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-            rememberTopAppBarState(),
-            canScroll = { true },
-        )
-
     val creditsList =
         listOf(
             Credit("yt-dlp", UNLICENSE, ytdlpUrl),
@@ -90,49 +62,18 @@ fun CreditsPage(onNavigateBack: () -> Unit) {
             Credit("material-motion-compose", APACHE_V2, materialMotionCompose),
             Credit("unDraw", null, unDraw),
             Credit(
-                "App icon by Icons8",
+                stringResource(R.string.credit_app_icon),
                 "Universal Multimedia Licensing Agreement for Icons8",
                 icons8,
             ),
         )
     val uriHandler = LocalUriHandler.current
-    fun openUrl(url: String) {
-        uriHandler.openUri(url)
-    }
-    Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = { Text(modifier = Modifier, text = stringResource(id = R.string.credits)) },
-                navigationIcon = { BackButton { onNavigateBack() } },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-        content = {
-            LazyColumn(modifier = Modifier.padding(it)) {
-                item {
-                    Surface(
-                        modifier =
-                            Modifier.fillParentMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp)
-                                .clip(MaterialTheme.shapes.large)
-                                .clickable {}
-                                .clearAndSetSemantics {},
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        val painter =
-                            rememberVectorPainter(image = DynamicColorImageVectors.coder())
-                        Image(
-                            painter = painter,
-                            contentDescription = null,
-                            modifier = Modifier.padding(horizontal = 72.dp, vertical = 48.dp),
-                        )
-                    }
-                }
-                items(creditsList) { item ->
-                    CreditItem(title = item.title, license = item.license) { openUrl(item.url) }
-                }
+
+    SealPage(title = stringResource(R.string.credits), onNavigateBack = onNavigateBack) {
+        items(creditsList) { credit ->
+            CreditItem(title = credit.title, license = credit.license) {
+                uriHandler.openUri(credit.url)
             }
-        },
-    )
+        }
+    }
 }

@@ -1,7 +1,6 @@
 package com.junkfood.seal.ui.page.settings.interaction
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,24 +24,20 @@ fun DownloadTypeCustomizationDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = null,
         title = { Text(text = stringResource(id = R.string.download_type)) },
+        isList = true,
         text = {
-            LazyColumn(modifier = Modifier.padding()) {
-                item {
-                    DialogSingleChoiceItem(
-                        text = stringResource(id = R.string.use_previous_selection),
-                        selected = selectedItem == USE_PREVIOUS_SELECTION,
-                    ) {
-                        onSelect(USE_PREVIOUS_SELECTION)
-                    }
+            Column {
+                DialogSingleChoiceItem(
+                    text = stringResource(id = R.string.use_previous_selection),
+                    selected = selectedItem == USE_PREVIOUS_SELECTION,
+                ) {
+                    onSelect(USE_PREVIOUS_SELECTION)
                 }
-
-                item {
-                    DialogSingleChoiceItem(
-                        text = stringResource(id = R.string.none),
-                        selected = selectedItem == NONE,
-                    ) {
-                        onSelect(NONE)
-                    }
+                DialogSingleChoiceItem(
+                    text = stringResource(id = R.string.none),
+                    selected = selectedItem == NONE,
+                ) {
+                    onSelect(NONE)
                 }
             }
         },

@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -248,7 +251,10 @@ private fun PasswordDialog(site: String, onConfirm: (String, String) -> Unit, on
         dismissButton = { DismissButton(text = stringResource(R.string.cancel), onClick = onDismiss) },
         title = { Text(text = stringResource(R.string.browser_sign_in)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(text = site)
                 OutlinedTextField(
                     value = name,
@@ -257,6 +263,7 @@ private fun PasswordDialog(site: String, onConfirm: (String, String) -> Unit, on
                     label = { Text(stringResource(R.string.user_name)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 OutlinedTextField(
                     value = password,
@@ -266,6 +273,7 @@ private fun PasswordDialog(site: String, onConfirm: (String, String) -> Unit, on
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
         },

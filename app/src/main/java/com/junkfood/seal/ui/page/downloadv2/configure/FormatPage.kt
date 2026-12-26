@@ -3,23 +3,15 @@ package com.junkfood.seal.ui.page.downloadv2.configure
 import android.content.Intent
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,38 +28,22 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -79,50 +55,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.TaskFactory
 import com.junkfood.seal.ui.component.ClearButton
 import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DialogSubtitle
 import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.DownloadButton
 import com.junkfood.seal.ui.component.FormatItem
-import com.junkfood.seal.ui.component.FormatSubtitle
 import com.junkfood.seal.ui.component.FormatVideoPreview
-import com.junkfood.seal.ui.component.GradientCircularProgressIndicator
+import com.junkfood.seal.ui.component.LoadingSpinner
+import com.junkfood.seal.ui.component.PageBottomBar
+import com.junkfood.seal.ui.component.PageInsets
 import com.junkfood.seal.ui.component.PreferenceInfo
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealSearchBar
+import com.junkfood.seal.ui.component.SealTopBar
 import com.junkfood.seal.ui.component.SuggestedFormatItem
 import com.junkfood.seal.ui.component.TextButtonWithIcon
 import com.junkfood.seal.ui.component.VideoFilterChip
+import com.junkfood.seal.ui.component.pageWidth
 import com.junkfood.seal.ui.page.download.VideoClipDialog
 import com.junkfood.seal.ui.page.download.VideoSelectionSlider
 import com.junkfood.seal.ui.page.settings.general.DialogCheckBoxItem
-import com.junkfood.seal.ui.theme.SealTheme
-import com.junkfood.seal.ui.theme.generateLabelColor
 import com.junkfood.seal.util.AUTO_SUBTITLE
 import com.junkfood.seal.util.FORMAT_LIST_VIEW
-import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FORMAT_MP4_ONLY
 import com.junkfood.seal.util.Format
-import com.junkfood.seal.util.LIVE_CHAT
 import com.junkfood.seal.util.FormatValidator
+import com.junkfood.seal.util.LIVE_CHAT
 import com.junkfood.seal.util.MERGE_MULTI_AUDIO_STREAM
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -135,23 +108,17 @@ import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
-import com.junkfood.seal.util.makeToast
-import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.filterWithRegex
+import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.originalSoundFirst
 import com.junkfood.seal.util.subtitleName
 import com.junkfood.seal.util.subtitlesInLanguages
+import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.toHttpsUrl
+import com.junkfood.seal.util.totalSize
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.graphics.Color
-import com.junkfood.seal.util.originalSoundFirst
-import com.junkfood.seal.util.totalSize
 import org.koin.compose.koinInject
 
 private const val TAG = "FormatPage"
@@ -295,7 +262,6 @@ fun FormatPage(
     }
     if (showUpdateSubtitleDialog) {
         UpdateSubtitleLanguageDialog(
-            modifier = Modifier,
             languages = diffSubtitleLanguages,
             onDismissRequest = {
                 showUpdateSubtitleDialog = false
@@ -318,81 +284,6 @@ private const val NOT_SELECTED = -1
 
 /** Cards that leave the screen are used again for new cards, which is less work while scrolling. */
 private const val FORMAT_CARD = "format"
-
-@Preview
-@Composable
-fun FormatPagePreview() {
-    val captionsMap =
-        mapOf(
-            "en-en" to listOf(SubtitleFormat(ext = "", url = "", name = "English from English")),
-            "ja-en" to listOf(SubtitleFormat(ext = "", url = "", name = "Japanese from English")),
-            "zh-Hans-en" to
-                listOf(
-                    SubtitleFormat(ext = "", url = "", name = "Chinese (Simplified) from English")
-                ),
-            "zh-Hant-en" to
-                listOf(
-                    SubtitleFormat(ext = "", url = "", name = "Chinese (Traditional) from English")
-                ),
-        )
-
-    val subMap = buildMap {
-        put("en", listOf(SubtitleFormat(ext = "ass", url = "", name = "English")))
-        put("ja", listOf(SubtitleFormat(ext = "ass", url = "", name = "Japanese")))
-    }
-    val videoInfo =
-        VideoInfo(
-            formats =
-                buildList {
-                    repeat(7) { add(Format(formatId = "$it")) }
-                    repeat(7) { add(Format(formatId = "$it", vcodec = "avc1", acodec = "none")) }
-                    repeat(7) {
-                        add(
-                            Format(
-                                formatId = "$it",
-                                acodec = "aac",
-                                vcodec = "none",
-                                format = "251 - audio only (medium)",
-                                fileSizeApprox = 2000000.0,
-                                tbr = 128.0,
-                            )
-                        )
-                    }
-                },
-            subtitles = subMap,
-            automaticCaptions = captionsMap,
-            requestedFormats =
-                buildList {
-                    add(
-                        Format(
-                            formatId = "616",
-                            format = "616 - 1920x1080 (Premium)",
-                            acodec = "none",
-                            vcodec = "vp09.00.40.08",
-                            ext = "webm",
-                        )
-                    )
-                    add(
-                        Format(
-                            formatId = "251",
-                            format = "251 - audio only (medium)",
-                            acodec = "opus",
-                            vcodec = "none",
-                            ext = "webm",
-                        )
-                    )
-                },
-            duration = 180.0,
-        )
-    SealTheme {
-        FormatPageImpl(
-            videoInfo = videoInfo,
-            isClippingAvailable = true,
-            mergeAudioStream = true,
-            selectedSubtitleCodes = setOf("en", "ja-en"),
-        )
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -651,113 +542,94 @@ private fun FormatPageImpl(
         }
     }
 
-    val isFabExpanded by remember { derivedStateOf { lazyGridState.firstVisibleItemIndex > 0 } }
-
     val selectedSubtitles = remember {
         mutableStateListOf<String>().apply { addAll(selectedSubtitleCodes) }
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = PageInsets,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.format_selection),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    )
-                },
+            SealTopBar(
+                title = stringResource(R.string.format_selection),
+                onNavigateBack = onNavigateBack,
                 scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = { onNavigateBack() }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.close))
+                maxWidth = 840.dp,
+                actions = {
+                    IconButton(
+                        onClick = {
+                            isListView = !isListView
+                            FORMAT_LIST_VIEW.updateBoolean(isListView)
+                        }
+                    ) {
+                        Icon(
+                            imageVector =
+                                if (isListView) Icons.Outlined.GridView
+                                else Icons.AutoMirrored.Outlined.ViewList,
+                            contentDescription = stringResource(R.string.format_selection_layout),
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
             )
         },
-        floatingActionButton = {
-            // Check selection states directly instead of relying on formatList
-            val isFormatSelected = isSuggestedFormatSelected || 
-                selectedVideoAudioFormat != NOT_SELECTED || 
-                selectedVideoOnlyFormat != NOT_SELECTED || 
-                selectedAudioOnlyFormats.isNotEmpty()
+        bottomBar = {
+            // Not the list of formats: that is empty while they are checked.
+            val isFormatSelected =
+                isSuggestedFormatSelected ||
+                    selectedVideoAudioFormat != NOT_SELECTED ||
+                    selectedVideoOnlyFormat != NOT_SELECTED ||
+                    selectedAudioOnlyFormats.isNotEmpty()
             val canDownload = isFormatSelected && !isValidatingFormats
-
-            AnimatedVisibility(
-                visible = isFormatSelected,
-                enter = scaleIn() + fadeIn(),
-                exit = scaleOut() + fadeOut(),
+            SelectionBar(
+                formats = formatList.takeIf { isFormatSelected }.orEmpty(),
+                duration = duration,
+                // Only the chosen part of the video is downloaded.
+                share =
+                    if (isClippingVideo && duration > 0)
+                        (videoClipDuration.endInclusive - videoClipDuration.start) / duration
+                    else 1.0,
+                isAudio = audioOnly,
+                isLoading = isValidatingFormats,
+                isEnabled = canDownload,
             ) {
-                GradientExtendedFab(
-                    modifier = Modifier.padding(12.dp),
-                    expanded = isFabExpanded,
-                    enabled = canDownload,
-                    onClick = {
-                        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
-                            context.makeToast(PreferenceUtil.getNetworkErrorMessage())
-                        } else if (canDownload) {
-                            onDownloadPressed(
-                                FormatConfig(
-                                    formatList = formatList,
-                                    videoClips =
-                                        if (isClippingVideo) listOf(VideoClip(videoClipDuration))
-                                        else emptyList(),
-                                    splitByChapter = isSplittingVideo,
-                                    newTitle = videoTitle,
-                                    selectedSubtitles = selectedSubtitles,
-                                    isAudioOnlyDownload = audioOnly || (
-                                        !isSuggestedFormatSelected && 
-                                        selectedVideoAudioFormat == NOT_SELECTED && 
-                                        selectedVideoOnlyFormat == NOT_SELECTED && 
-                                        selectedAudioOnlyFormats.isNotEmpty()
-                                    ),
-                                )
-                            )
-                        }
-                    },
-                    icon = {
-                        if (isValidatingFormats) {
-                            GradientCircularProgressIndicator(size = 22.dp, strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.FileDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    },
-                    text = {
-                        Text(
-                            if (selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty())
-                                stringResource(R.string.download_and_merge)
-                            else stringResource(R.string.start_download)
+                if (!PreferenceUtil.isNetworkAvailableForDownload()) {
+                    context.makeToast(PreferenceUtil.getNetworkErrorMessage())
+                } else if (canDownload) {
+                    onDownloadPressed(
+                        FormatConfig(
+                            formatList = formatList,
+                            videoClips =
+                                if (isClippingVideo) listOf(VideoClip(videoClipDuration))
+                                else emptyList(),
+                            splitByChapter = isSplittingVideo,
+                            newTitle = videoTitle,
+                            selectedSubtitles = selectedSubtitles,
+                            isAudioOnlyDownload =
+                                audioOnly ||
+                                    (!isSuggestedFormatSelected &&
+                                        selectedVideoAudioFormat == NOT_SELECTED &&
+                                        selectedVideoOnlyFormat == NOT_SELECTED &&
+                                        selectedAudioOnlyFormats.isNotEmpty()),
                         )
-                    },
-                )
+                    )
+                }
             }
         },
-        floatingActionButtonPosition = FabPosition.End,
     ) { paddingValues ->
         LazyVerticalGrid(
-            modifier = Modifier.padding(paddingValues),
+            modifier = Modifier.padding(paddingValues).pageWidth(840.dp),
             state = lazyGridState,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            columns = if (isListView) GridCells.Fixed(1) else GridCells.Adaptive(160.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            columns = if (isListView) GridCells.Fixed(1) else GridCells.Adaptive(150.dp),
+            contentPadding =
+                PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         ) {
             videoInfo.run {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     FormatVideoPreview(
-                        modifier = Modifier.padding(horizontal = 8.dp),
                         title = videoTitle.ifEmpty { title },
                         author = uploader ?: channel ?: uploaderId.toString(),
                         thumbnailUrl = thumbnail.toHttpsUrl(),
@@ -779,92 +651,26 @@ private fun FormatPageImpl(
                 }
             }
 
-            // MP4-only filter + grid/list layout toggle, and below it what the user has chosen. All in
-            // one item: an item of its own leaves a gap in the list even while it shows nothing.
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (!audioOnly) {
-                            VideoFilterChip(
-                                selected = mp4Only,
-                                onClick = {
-                                    mp4Only = !mp4Only
-                                    FORMAT_MP4_ONLY.updateBoolean(mp4Only)
-                                    // Selections are positions in the lists, and the lists change now.
-                                    selectedVideoAudioFormat = NOT_SELECTED
-                                    selectedVideoOnlyFormat = NOT_SELECTED
-                                    selectedAudioOnlyFormats.clear()
-                                },
-                                label = stringResource(R.string.mp4_only),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        LayoutToggleButton(
-                            isListView = isListView,
-                            onToggle = {
-                                isListView = !isListView
-                                FORMAT_LIST_VIEW.updateBoolean(isListView)
+                    if (!audioOnly) {
+                        VideoFilterChip(
+                            selected = mp4Only,
+                            onClick = {
+                                mp4Only = !mp4Only
+                                FORMAT_MP4_ONLY.updateBoolean(mp4Only)
+                                // Selections are positions in the lists, and the lists change now.
+                                selectedVideoAudioFormat = NOT_SELECTED
+                                selectedVideoOnlyFormat = NOT_SELECTED
+                                selectedAudioOnlyFormats.clear()
                             },
-                        )
-                    }
-
-                    // Live summary of the current selection — updates instantly as the user taps
-                    // through formats, so it's always clear what will actually be downloaded.
-                    val hasAnySelection =
-                        isSuggestedFormatSelected ||
-                            selectedVideoAudioFormat != NOT_SELECTED ||
-                            selectedVideoOnlyFormat != NOT_SELECTED ||
-                            selectedAudioOnlyFormats.isNotEmpty()
-                    val isMerging = selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty()
-
-                    AnimatedVisibility(
-                        visible = hasAnySelection,
-                        enter = fadeIn() + androidx.compose.animation.expandVertically(),
-                        exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
-                    ) {
-                        val resolutionText =
-                            remember(formatList) {
-                                formatList.firstNotNullOfOrNull { extractResolution(it) }
-                                    ?.let { (w, h) -> "${w}\u00d7${h}" }
-                            }
-                        // Only the chosen part of the video is downloaded.
-                        val clipShare =
-                            if (isClippingVideo && duration > 0)
-                                (videoClipDuration.endInclusive - videoClipDuration.start) / duration
-                            else 1.0
-                        val totalSizeText =
-                            formatList
-                                .totalSize(duration)
-                                ?.times(clipShare)
-                                .toFileSizeText(
-                                    isEstimate =
-                                        clipShare < 1 || formatList.any { it.fileSize == null }
-                                )
-                        val extText = remember(formatList) { formatList.firstOrNull()?.ext?.uppercase() }
-
-                        SelectionSummaryCard(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            resolutionOrLabel = resolutionText ?: if (audioOnly) stringResource(R.string.audio) else stringResource(R.string.video),
-                            formatExt = extText,
-                            sizeText = totalSizeText,
-                            isMerging = isMerging,
-                            audioTrackCount = selectedAudioOnlyFormats.size,
+                            label = stringResource(R.string.mp4_only),
                         )
                     }
 
                     var shouldUpdateClipDuration by remember { mutableStateOf(false) }
 
-                    Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Column {
                         AnimatedVisibility(
                             visible = isClippingVideo,
                             enter = fadeIn() + androidx.compose.animation.expandVertically(),
@@ -872,8 +678,8 @@ private fun FormatPageImpl(
                         ) {
                             Surface(
                                 modifier = Modifier.padding(top = 8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
-                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = MaterialTheme.shapes.medium,
                             ) {
                                 val state =
                                     remember(isClippingVideo, showVideoClipDialog) {
@@ -905,8 +711,8 @@ private fun FormatPageImpl(
                         ) {
                             Surface(
                                 modifier = Modifier.padding(top = 8.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
-                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = MaterialTheme.shapes.medium,
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -925,7 +731,7 @@ private fun FormatPageImpl(
                                         onClick = { isSplittingVideo = false },
                                         icon = Icons.Outlined.Delete,
                                         text = stringResource(id = R.string.discard),
-                                        contentColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -943,9 +749,7 @@ private fun FormatPageImpl(
                             .padding(vertical = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            GradientCircularProgressIndicator(size = 48.dp, strokeWidth = 4.dp)
-                        }
+                        LoadingSpinner()
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = stringResource(R.string.checking_formats),
@@ -959,33 +763,13 @@ private fun FormatPageImpl(
             if (suggestedSubtitleMap.isNotEmpty() || otherSubtitleMap.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(id = R.string.subtitle_language),
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-
-                            ClickableTextAction(
-                                visible = true,
-                                text =
-                                    stringResource(
-                                        id =
-                                            androidx.appcompat.R.string
-                                                .abc_activity_chooser_view_see_all
-                                    ),
-                            ) {
-                                showSubtitleSelectionDialog = true
+                        FormatSectionHeader(text = stringResource(id = R.string.subtitle_language)) {
+                            TextButton(onClick = { showSubtitleSelectionDialog = true }) {
+                                Text(stringResource(R.string.show_all))
                             }
                         }
 
                         LazyRow(
-                            modifier = Modifier.padding(top = 8.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             for ((code, formats) in suggestedSubtitleMap) {
@@ -1044,8 +828,8 @@ private fun FormatPageImpl(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Surface(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = MaterialTheme.shapes.medium,
                         ) {
                             PreferenceInfo(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1061,8 +845,8 @@ private fun FormatPageImpl(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Surface(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
-                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = MaterialTheme.shapes.medium,
                         ) {
                         Column(
                             modifier = Modifier
@@ -1095,10 +879,8 @@ private fun FormatPageImpl(
                         text = stringResource(R.string.video),
                         count = allVideoFormats.size,
                         isShortened = videoAudioItemLimit < allVideoFormats.size,
-                    ) {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                        videoAudioItemLimit = Int.MAX_VALUE
-                    }
+                        onShowAll = { videoAudioItemLimit = Int.MAX_VALUE },
+                    )
                 }
                 itemsIndexed(
                     allVideoFormats.subList(0, min(videoAudioItemLimit, allVideoFormats.size)),
@@ -1129,13 +911,10 @@ private fun FormatPageImpl(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     FormatSectionHeader(
                         text = stringResource(R.string.audio),
-                        color = MaterialTheme.colorScheme.secondary,
                         count = audioOnlyFormats.size,
                         isShortened = audioOnlyItemLimit < audioOnlyFormats.size,
-                    ) {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                        audioOnlyItemLimit = Int.MAX_VALUE
-                    }
+                        onShowAll = { audioOnlyItemLimit = Int.MAX_VALUE },
+                    )
                 }
 
 
@@ -1150,8 +929,6 @@ private fun FormatPageImpl(
                         formatInfo = formatInfo,
                         duration = duration,
                         selected = selectedAudioOnlyFormats.contains(index),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        outlineColor = MaterialTheme.colorScheme.secondary,
                         listView = isListView,
                         onLongClick = { formatInfo.url.share() },
                     ) {
@@ -1177,13 +954,10 @@ private fun FormatPageImpl(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         FormatSectionHeader(
                             text = stringResource(R.string.video_only),
-                            color = MaterialTheme.colorScheme.tertiary,
                             count = videoOnlyFormats.size,
                             isShortened = videoOnlyItemLimit < videoOnlyFormats.size,
-                        ) {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            videoOnlyItemLimit = Int.MAX_VALUE
-                        }
+                            onShowAll = { videoOnlyItemLimit = Int.MAX_VALUE },
+                        )
                     }
                 itemsIndexed(
                     videoOnlyFormats.subList(0, min(videoOnlyItemLimit, videoOnlyFormats.size)),
@@ -1193,8 +967,6 @@ private fun FormatPageImpl(
                         formatInfo = formatInfo,
                         duration = duration,
                         selected = selectedVideoOnlyFormat == index,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        outlineColor = MaterialTheme.colorScheme.tertiary,
                         listView = isListView,
                         onLongClick = { formatInfo.url.share() },
                     ) {
@@ -1224,8 +996,6 @@ private fun FormatPageImpl(
                         applyPaddings = false,
                     )
                 }
-            // The last format can be scrolled above the download button.
-            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(modifier = Modifier.height(88.dp)) }
         }
     }
     if (showVideoClipDialog)
@@ -1277,17 +1047,14 @@ internal fun RenameDialog(
         },
         dismissButton = { DismissButton { onDismissRequest() } },
         title = { Text(text = stringResource(id = R.string.rename)) },
-        icon = { Icon(imageVector = Icons.Outlined.Edit, contentDescription = null) },
         text = {
-            Column {
-                OutlinedTextField(
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                    value = filename,
-                    onValueChange = { filename = it },
-                    label = { Text(text = stringResource(id = R.string.title)) },
-                    trailingIcon = { if (filename == initialValue) ClearButton { filename = "" } },
-                )
-            }
+            OutlinedTextField(
+                modifier = Modifier.fillMaxWidth(),
+                value = filename,
+                onValueChange = { filename = it },
+                label = { Text(text = stringResource(id = R.string.title)) },
+                trailingIcon = { if (filename == initialValue) ClearButton { filename = "" } },
+            )
         },
     )
 }
@@ -1365,19 +1132,19 @@ private fun SubtitleSelectionDialog(
         autoCaptions.filterWithSearchText(searchText).sortedWithSelection(initiallySelected)
 
     SealDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         onDismissRequest = onDismissRequest,
+        isList = true,
         confirmButton = { ConfirmButton { onConfirm(selectedSubtitles) } },
         dismissButton = { DismissButton { onDismissRequest() } },
         title = { Text(text = stringResource(id = R.string.subtitle_language)) },
-        icon = { Icon(imageVector = Icons.Outlined.Subtitles, contentDescription = null) },
         text = {
             Column {
                 if (autoCaptions.size + suggestedSubtitles.size > 5) {
                     SealSearchBar(
                         text = searchText,
                         placeholderText = stringResource(R.string.search_in_subtitles),
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         searchText = it
                     }
@@ -1385,14 +1152,7 @@ private fun SubtitleSelectionDialog(
 
                 LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
                     if (suggestedSubtitlesFiltered.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(id = R.string.suggested),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                            )
-                        }
+                        item { DialogSubtitle(text = stringResource(id = R.string.suggested)) }
                     }
                     for ((code, formats) in suggestedSubtitlesFiltered) {
                         item(key = code) {
@@ -1412,14 +1172,7 @@ private fun SubtitleSelectionDialog(
                     }
 
                     if (autoCaptionsFiltered.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(id = R.string.auto_subtitle),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                            )
-                        }
+                        item { DialogSubtitle(text = stringResource(id = R.string.auto_subtitle)) }
                         for ((code, formats) in autoCaptionsFiltered) {
                             item(key = code) {
                                 DialogCheckBoxItem(
@@ -1438,339 +1191,128 @@ private fun SubtitleSelectionDialog(
                         }
                     }
                 }
-                androidx.compose.material3.HorizontalDivider()
             }
         },
     )
 }
 
-@Preview
+/** What is chosen, how big it is, and the button that starts the download. Always in sight. */
 @Composable
-private fun SubtitleSelectionDialogPreview() {
-    val captionsMap =
-        mapOf(
-            "en-en" to listOf(SubtitleFormat(ext = "", url = "", name = "English from English")),
-            "ja-en" to listOf(SubtitleFormat(ext = "", url = "", name = "Japanese from English")),
-            "zh-Hans-en" to
-                listOf(
-                    SubtitleFormat(ext = "", url = "", name = "Chinese (Simplified) from English")
-                ),
-            "zh-Hant-en" to
-                listOf(
-                    SubtitleFormat(ext = "", url = "", name = "Chinese (Traditional) from English")
-                ),
-        )
-
-    val subMap = buildMap {
-        put("en", listOf(SubtitleFormat(ext = "ass", url = "", name = "English")))
-        put("ja", listOf(SubtitleFormat(ext = "ass", url = "", name = "Japanese")))
-    }
-
-    SealTheme {
-        SubtitleSelectionDialog(
-            suggestedSubtitles = subMap,
-            autoCaptions = captionsMap,
-            initialSelection = listOf(),
-        )
-    }
-}
-
-/**
- * Compact segmented control to switch between the grid and list layouts for format cards,
- * mirroring the same toggle available in Settings but surfaced directly on this page so users
- * don't need to leave the flow to change it.
- */
-@Composable
-private fun LayoutToggleButton(
-    modifier: Modifier = Modifier,
-    isListView: Boolean,
-    onToggle: () -> Unit,
+private fun SelectionBar(
+    formats: List<Format>,
+    duration: Double,
+    share: Double,
+    isAudio: Boolean,
+    isLoading: Boolean,
+    isEnabled: Boolean,
+    onDownload: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = CircleShape,
-    ) {
-        Row(modifier = Modifier.padding(3.dp)) {
-            listOf(false, true).forEach { listViewOption ->
-                val selected = isListView == listViewOption
-                val bg by
-                    androidx.compose.animation.animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                        label = "layoutToggleBg",
-                    )
-                val tint by
-                    androidx.compose.animation.animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        label = "layoutToggleTint",
-                    )
-                Box(
-                    modifier =
-                        Modifier.size(30.dp)
-                            .clip(CircleShape)
-                            .background(bg)
-                            .clickable(enabled = !selected, onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector =
-                            if (listViewOption) Icons.AutoMirrored.Outlined.ViewList
-                            else Icons.Outlined.GridView,
-                        contentDescription =
-                            stringResource(
-                                if (listViewOption) R.string.format_list_view_title
-                                else R.string.format_selection_layout
-                            ),
-                        tint = tint,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
+    val sound = stringResource(R.string.audio)
+    val title =
+        when {
+            formats.isEmpty() -> stringResource(R.string.no_format_selected)
+            isAudio || formats.none { it.containsVideo() } -> sound
+            else ->
+                formats.firstNotNullOfOrNull { extractResolution(it) }?.let { (w, h) -> "$w × $h" }
+                    ?: stringResource(R.string.video)
         }
-    }
-}
-
-/**
- * A compact "receipt" style summary of exactly what will be downloaded, computed from the
- * live [formatList] the user has built up via their taps. This closes the gap between
- * "which cards are highlighted" and "what will actually happen when I press download" —
- * especially useful once a video-only + separate-audio merge is in play.
- */
-@Composable
-private fun SelectionSummaryCard(
-    modifier: Modifier = Modifier,
-    resolutionOrLabel: String,
-    formatExt: String?,
-    sizeText: String,
-    isMerging: Boolean,
-    audioTrackCount: Int,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-        shape = MaterialTheme.shapes.large,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
-                    Modifier.size(36.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.FileDownload,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+    val soundCount = formats.count { it.isAudioOnly() }
+    val details =
+        listOfNotNull(
+            formats.firstOrNull()?.ext?.uppercase(),
+            formats
+                .takeIf { it.isNotEmpty() }
+                ?.totalSize(duration)
+                ?.times(share)
+                ?.toFileSizeText(isEstimate = share < 1 || formats.any { it.fileSize == null }),
+            "$sound ×$soundCount".takeIf { soundCount > 1 },
+        )
+    PageBottomBar {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (details.isNotEmpty()) {
                 Text(
-                    text = resolutionOrLabel,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val audioText = stringResource(R.string.audio)
-                val details =
-                    buildList {
-                            formatExt?.takeIf { it.isNotBlank() }?.let { add(it) }
-                            add(sizeText)
-                            if (audioTrackCount > 1) add("$audioText ×$audioTrackCount")
-                        }
-                        .joinToString(separator = " · ")
-                Text(
-                    text = details,
+                    text = details.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-    }
-}
-
-/**
- * Extended FAB rendered with a gradient fill (primary -> tertiary) to match the gradient
- * action button used in the "configure before download" sheet. Falls back to a flat muted
- * container when [enabled] is false (e.g. no network, or nothing selected yet).
- */
-@Composable
-internal fun GradientExtendedFab(
-    modifier: Modifier = Modifier,
-    expanded: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-    text: @Composable () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-
-    val scale by
-        androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (pressed && enabled) 0.96f else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-            label = "fabScale",
+        if (isLoading) LoadingSpinner(modifier = Modifier.padding(end = 16.dp), size = 20.dp)
+        DownloadButton(
+            text = stringResource(R.string.start_download),
+            onClick = onDownload,
+            enabled = isEnabled,
         )
-
-    val brush =
-        if (enabled) {
-            Brush.linearGradient(
-                colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
-            )
-        } else {
-            Brush.linearGradient(
-                colors =
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.surfaceVariant,
-                    )
-            )
-        }
-    val contentColor =
-        if (enabled) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Surface(
-        modifier =
-            modifier
-                .height(56.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                },
-        onClick = onClick,
-        shape = RoundedCornerShape(28.dp),
-        color = androidx.compose.ui.graphics.Color.Transparent,
-        interactionSource = interactionSource,
-        shadowElevation = if (enabled) 4.dp else 0.dp,
-    ) {
-        Box(
-            modifier = Modifier.background(brush).padding(horizontal = if (expanded) 20.dp else 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            CompositionLocalProvider(LocalContentColor provides contentColor) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    icon()
-                    AnimatedVisibility(visible = expanded) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(modifier = Modifier.width(10.dp))
-                            ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)) {
-                                text()
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
-/** Title of a part of the format list. The line above it is as wide as the list. */
+/** The name of a part of the list. */
 @Composable
 internal fun FormatSectionHeader(
     text: String,
-    color: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
     count: Int? = null,
     isShortened: Boolean = false,
     onShowAll: () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(modifier = Modifier.padding(top = 8.dp).padding(horizontal = 12.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-        Row(
-            modifier = Modifier.padding(top = 8.dp).heightIn(min = 36.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FormatSubtitle(text = text, color = color, count = count, modifier = Modifier.weight(1f))
-            ClickableTextAction(
-                visible = isShortened,
-                text = stringResource(R.string.show_all_items, count ?: 0),
-                onClick = onShowAll,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ClickableTextAction(
-    visible: Boolean,
-    text: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    AnimatedVisibility(visible = visible, exit = fadeOut(animationSpec = spring())) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = text,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-            style = MaterialTheme.typography.labelLarge,
-            modifier =
-                modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(onClick = onClick)
-                    .padding(vertical = 6.dp, horizontal = 12.dp),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
         )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                modifier = Modifier.padding(start = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        if (isShortened) {
+            TextButton(onClick = onShowAll) { Text(stringResource(R.string.show_all)) }
+        }
+        actions()
     }
 }
 
-/** The setting is free text, so parts of it that are not a valid regex match nothing. */
 @Composable
-@Preview
 fun UpdateSubtitleLanguageDialog(
-    modifier: Modifier = Modifier,
-    languages: Set<String> = setOf("en", "ja"),
+    languages: Set<String>,
     onDismissRequest: () -> Unit = {},
     onConfirm: () -> Unit = {},
 ) {
-    AlertDialog(
+    SealDialog(
         onDismissRequest = onDismissRequest,
-        title = {
-            Text(
-                text = stringResource(R.string.update_subtitle_languages),
-                textAlign = TextAlign.Center,
-            )
-        },
-        icon = { Icon(imageVector = Icons.Filled.Subtitles, contentDescription = null) },
+        title = { Text(text = stringResource(R.string.update_subtitle_languages)) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(text = stringResource(R.string.update_language_msg))
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    languages.forEach {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier =
-                                    Modifier.padding(end = 8.dp)
-                                        .size(16.dp)
-                                        .background(
-                                            color = it.hashCode().generateLabelColor(),
-                                            shape = CircleShape,
-                                        )
-                                        .clearAndSetSemantics {}
-                            ) {}
-                            Text(
-                                text = it,
-                                modifier = Modifier,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = languages.joinToString(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm) { Text(text = stringResource(id = R.string.okay)) }
+            ConfirmButton(text = stringResource(R.string.okay), onClick = onConfirm)
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismissRequest) {
-                Text(text = stringResource(id = R.string.no_thanks))
-            }
+            DismissButton(text = stringResource(R.string.no_thanks), onClick = onDismissRequest)
         },
     )
 }

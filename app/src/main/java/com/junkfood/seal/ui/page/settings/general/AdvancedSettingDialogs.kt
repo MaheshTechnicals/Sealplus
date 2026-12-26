@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoneyOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,18 +19,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
-import com.junkfood.seal.ui.component.LinkButton
 import com.junkfood.seal.ui.component.OutlinedButtonChip
+import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.SPONSORBLOCK_CATEGORIES
 import com.junkfood.seal.util.YtDlpText
@@ -38,46 +36,43 @@ import com.junkfood.seal.util.YtDlpText
 const val ytdlpReference = "https://github.com/yt-dlp/yt-dlp#usage-and-options"
 const val sponsorBlockReference = "https://github.com/yt-dlp/yt-dlp#sponsorblock-options"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun SponsorBlockDialog(onDismissRequest: () -> Unit) {
     var categories by remember { mutableStateOf(PreferenceUtil.getSponsorBlockCategories()) }
-    val focusManager = LocalFocusManager.current
-    val softwareKeyboardController = LocalSoftwareKeyboardController.current
+    val uriHandler = LocalUriHandler.current
 
-    AlertDialog(
+    SealDialog(
         onDismissRequest = onDismissRequest,
-        icon = { Icon(Icons.Outlined.MoneyOff, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.sponsorblock)) },
         text = {
-            Column {
-                Text(
-                    stringResource(R.string.sponsorblock_categories_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.sponsorblock_categories_desc))
                 OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
                     value = categories,
                     label = { Text(stringResource(R.string.sponsorblock_categories)) },
                     onValueChange = { categories = it },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { OutlinedButtonChip(label = "default") { categories = "default" } }
-                    item { OutlinedButtonChip(label = "all") { categories = "all" } }
-                    YtDlpText.sponsorBlockCategories.forEach {
-                        if (!categories.contains(it))
-                            item {
-                                OutlinedButtonChip(label = it) {
-                                    categories =
-                                        categories.replace(regex = Regex("(all)|(default)"), "")
-                                    categories = "$categories,$it"
-                                    categories = categories.removePrefix(",")
-                                }
-                            }
+                    items(listOf("default", "all")) { preset ->
+                        OutlinedButtonChip(label = preset) { categories = preset }
+                    }
+                    items(YtDlpText.sponsorBlockCategories.filterNot { it in categories }) {
+                        category ->
+                        OutlinedButtonChip(label = category) {
+                            val chosen = categories.replace(Regex("(all)|(default)"), "")
+                            categories = "$chosen,$category".removePrefix(",")
+                        }
                     }
                 }
-                LinkButton(link = sponsorBlockReference)
+                OutlinedButtonChip(
+                    label = stringResource(R.string.yt_dlp_docs),
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                ) {
+                    uriHandler.openUri(sponsorBlockReference)
+                }
             }
         },
         dismissButton = { DismissButton { onDismissRequest() } },

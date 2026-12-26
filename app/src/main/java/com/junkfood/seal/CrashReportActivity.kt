@@ -4,15 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -23,11 +23,13 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.SettingsProvider
-import com.junkfood.seal.ui.component.FilledButtonWithIcon
+import com.junkfood.seal.ui.component.PageBottomBar
+import com.junkfood.seal.ui.component.PageInsets
+import com.junkfood.seal.ui.component.PageMargin
+import com.junkfood.seal.ui.component.pageWidth
 import com.junkfood.seal.ui.theme.SealTheme
 
 class CrashReportActivity : ComponentActivity() {
@@ -55,36 +57,46 @@ class CrashReportActivity : ComponentActivity() {
 }
 
 @Composable
-@Preview
-fun CrashReportPage(errorMessage: String = "ERROR_EXAMPLE", onClick: () -> Unit = {}) {
+private fun CrashReportPage(errorMessage: String, onClick: () -> Unit) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = PageInsets,
         bottomBar = {
-            androidx.compose.material3.HorizontalDivider()
-
-            FilledButtonWithIcon(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                onClick = onClick,
-                icon = Icons.Outlined.BugReport,
-                text = stringResource(R.string.copy_and_exit),
-            )
+            PageBottomBar {
+                Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.copy_and_exit))
+                }
+            }
         },
-    ) {
-        Column(modifier = Modifier.padding(it).verticalScroll(rememberScrollState())) {
+    ) { padding ->
+        Column(
+            modifier =
+                Modifier.fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(padding)
+                    .pageWidth()
+                    .padding(horizontal = PageMargin)
+        ) {
             Text(
                 text = stringResource(R.string.unknown_error_title),
-                style = MaterialTheme.typography.displaySmall,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 12.dp),
+                modifier = Modifier.padding(top = 32.dp, bottom = 16.dp),
+                style = MaterialTheme.typography.headlineMedium,
             )
-            Text(
-                text = errorMessage,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-            )
+            SelectionContainer {
+                Text(
+                    text = errorMessage,
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .padding(bottom = 16.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceContainer,
+                                MaterialTheme.shapes.medium,
+                            )
+                            .padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

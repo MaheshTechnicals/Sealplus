@@ -1,32 +1,37 @@
 package com.junkfood.seal.ui.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+/** Every sheet that comes from below. On a wide screen it stays in the middle. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SealModalBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     onDismissRequest: () -> Unit,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 28.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = PageMargin),
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -34,26 +39,44 @@ fun SealModalBottomSheet(
         modifier = modifier,
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
+        sheetMaxWidth = 560.dp,
         properties = properties,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = { SheetHandle() },
     ) {
-        Column(modifier = Modifier.padding(paddingValues = contentPadding)) {
-            content()
-            Spacer(modifier = Modifier.height(28.dp))
-        }
+        Column(modifier = Modifier.padding(contentPadding).padding(bottom = 16.dp), content = content)
     }
 }
 
 @Composable
-fun DrawerSheetSubtitle(
-    modifier: Modifier = Modifier,
-    text: String,
-    color: Color = MaterialTheme.colorScheme.primary,
-) {
+fun SheetHandle() {
+    Box(
+        modifier =
+            Modifier.padding(top = 10.dp, bottom = 14.dp)
+                .size(width = 32.dp, height = 4.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant, CircleShape)
+    )
+}
+
+/** What a sheet is about. */
+@Composable
+fun SheetTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        modifier = modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
-        color = color,
-        style = MaterialTheme.typography.labelLarge,
+        modifier = modifier.fillMaxWidth().padding(bottom = 12.dp).semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
+    )
+}
+
+@Composable
+fun DrawerSheetSubtitle(modifier: Modifier = Modifier, text: String) {
+    Text(
+        text = text,
+        modifier =
+            modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall,
     )
 }

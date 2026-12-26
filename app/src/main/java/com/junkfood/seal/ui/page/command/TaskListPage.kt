@@ -1,43 +1,41 @@
 package com.junkfood.seal.ui.page.command
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.ModalBottomSheetValue
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NewLabel
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,282 +45,347 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.Downloader
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.intState
-import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.ClearButton
-import com.junkfood.seal.ui.component.CustomCommandTaskItem
 import com.junkfood.seal.ui.component.DismissButton
-import com.junkfood.seal.ui.component.FilledButtonWithIcon
+import com.junkfood.seal.ui.component.DownloadButton
+import com.junkfood.seal.ui.component.DownloadProgressBar
+import com.junkfood.seal.ui.component.EmptyState
+import com.junkfood.seal.ui.component.MoreMenu
 import com.junkfood.seal.ui.component.OutlinedButtonChip
-import com.junkfood.seal.ui.component.OutlinedButtonWithIcon
+import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.PasteFromClipBoardButton
 import com.junkfood.seal.ui.component.SealDialog
-import com.junkfood.seal.ui.component.SealModalBottomSheetM2
-import com.junkfood.seal.ui.component.TaskStatus
+import com.junkfood.seal.ui.component.SealMenuItem
+import com.junkfood.seal.ui.component.SealModalBottomSheet
+import com.junkfood.seal.ui.component.SealPage
+import com.junkfood.seal.ui.component.SheetTitle
 import com.junkfood.seal.ui.page.settings.command.CommandTemplateDialog
+import com.junkfood.seal.ui.page.tools.ToolTextField
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.TEMPLATE_ID
 import com.junkfood.seal.util.findURLsFromString
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/** The downloads that run with a command of the user. */
 @Composable
 fun TaskListPage(onNavigateBack: () -> Unit, onNavigateToDetail: (Int) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val view = LocalView.current
+    var isCreatingTask by remember { mutableStateOf(false) }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    var showBottomSheet by remember { mutableStateOf(false) }
-    val sheetState =
-        androidx.compose.material.rememberModalBottomSheetState(
-            skipHalfExpanded = true,
-            initialValue = ModalBottomSheetValue.Hidden,
-        )
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.running_tasks),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                    )
-                },
-                navigationIcon = { BackButton { onNavigateBack() } },
-                actions = {},
-                scrollBehavior = scrollBehavior,
-            )
-        },
+    SealPage(
+        title = stringResource(R.string.custom_command),
+        onNavigateBack = onNavigateBack,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = {
-                    scope.launch {
-                        showBottomSheet = true
-                        delay(50)
-                        sheetState.show()
-                    }
-                },
-                modifier = Modifier.padding(vertical = 18.dp, horizontal = 6.dp),
+                onClick = { isCreatingTask = true },
+                shape = MaterialTheme.shapes.large,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
-                Icon(Icons.Outlined.Add, stringResource(id = R.string.new_task))
+                Icon(Icons.Outlined.Add, stringResource(R.string.new_task))
             }
         },
-    ) { paddings ->
-        val clipboardManager = LocalClipboardManager.current
-        LazyColumn(
-            modifier = Modifier.padding(paddings),
-            contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(
-                Downloader.mutableTaskList.values.toList().sortedBy { it.state.toStatus() },
-                key = { it.toKey() },
-            ) {
-                it.run {
-                    CustomCommandTaskItem(
-                        status = state.toStatus(),
-                        progress =
-                            if (state is Downloader.CustomCommandTask.State.Running)
-                                state.progress / 100f
-                            else 0f,
-                        progressText = currentLine,
-                        url = url,
-                        templateName = template.name,
-                        onCancel = { onCancel() },
-                        onCopyError = { onCopyError(clipboardManager) },
-                        onRestart = { onRestart() },
-                        onCopyLog = { onCopyLog(clipboardManager) },
-                        onShowLog = { onNavigateToDetail(hashCode()) },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
+    ) {
+        val tasks = Downloader.mutableTaskList.values.sortedBy { it.state.sortPriority() }
+        if (tasks.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    text = stringResource(R.string.home_empty),
+                    hint = stringResource(R.string.custom_command_desc),
+                    modifier = Modifier.padding(top = 40.dp),
+                )
             }
         }
+        items(items = tasks, key = { it.toKey() }) { task ->
+            TaskRow(
+                task = task,
+                onShowLog = { onNavigateToDetail(task.hashCode()) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+        // The last row can move out from under the round button.
+        item(key = "end") { Spacer(Modifier.height(72.dp)) }
     }
-    val onDismissRequest: () -> Unit = {
-        scope.launch { sheetState.hide(); showBottomSheet = false }
-    }
 
-    BackHandler(showBottomSheet) { onDismissRequest() }
-
-    if (showBottomSheet)
-        SealModalBottomSheetM2(
-            sheetState = sheetState,
-            sheetContent = {
-                val clipboardManager = LocalClipboardManager.current
-
-                var showTemplateSelectionDialog by remember { mutableStateOf(false) }
-                var showTemplateCreatorDialog by remember { mutableStateOf(false) }
-                var showTemplateEditorDialog by remember { mutableStateOf(false) }
-
-                val template by
-                    remember(
-                        showTemplateCreatorDialog,
-                        showTemplateSelectionDialog,
-                        showTemplateEditorDialog,
-                    ) {
-                        mutableStateOf(PreferenceUtil.getTemplate())
-                    }
-
-                var url by remember { mutableStateOf("") }
-
-                LaunchedEffect(sheetState.targetValue) {
-                    if (sheetState.targetValue == ModalBottomSheetValue.Expanded)
-                        url = findURLsFromString(clipboardManager.getText()?.text.toString(), true).joinToString("\n")
-                }
-
-                Column(Modifier.fillMaxWidth()) {
-                    TaskCreatorDialogContent(
-                        url = url,
-                        onValueChange = { url = it },
-                        template = template,
-                        onTemplateSelectionClicked = { showTemplateSelectionDialog = true },
-                        onNewTemplateClicked = { showTemplateCreatorDialog = true },
-                        onEditClicked = { showTemplateEditorDialog = true },
-                    )
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        item {
-                            OutlinedButtonWithIcon(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                onClick = onDismissRequest,
-                                icon = Icons.Outlined.Cancel,
-                                text = stringResource(R.string.cancel),
-                            )
-                        }
-                        item {
-                            FilledButtonWithIcon(
-                                onClick = {
-                                    view.slightHapticFeedback()
-                                    Downloader.executeCommandWithUrl(url)
-                                    onDismissRequest()
-                                },
-                                icon = Icons.Outlined.DownloadDone,
-                                text = stringResource(R.string.start),
-                            )
-                        }
-                    }
-                }
-                if (showTemplateSelectionDialog) {
-                    TemplatePickerDialog() { showTemplateSelectionDialog = false }
-                }
-                if (showTemplateCreatorDialog) {
-                    CommandTemplateDialog(
-                        onDismissRequest = { showTemplateCreatorDialog = false },
-                        confirmationCallback = { scope.launch { TEMPLATE_ID.updateInt(it) } },
-                    )
-                }
-                if (showTemplateEditorDialog) {
-                    CommandTemplateDialog(
-                        commandTemplate = template,
-                        onDismissRequest = { showTemplateEditorDialog = false },
-                    )
-                }
-            },
-        )
+    if (isCreatingTask) NewTaskSheet(onDismissRequest = { isCreatingTask = false })
 }
 
-private fun Downloader.CustomCommandTask.State.toStatus(): TaskStatus =
+/** What still runs comes first, then what needs a look. */
+private fun Downloader.CustomCommandTask.State.sortPriority(): Int =
     when (this) {
-        Downloader.CustomCommandTask.State.Canceled -> TaskStatus.CANCELED
-        Downloader.CustomCommandTask.State.Completed -> TaskStatus.FINISHED
-        is Downloader.CustomCommandTask.State.Error -> TaskStatus.ERROR
-        is Downloader.CustomCommandTask.State.Running -> TaskStatus.RUNNING
+        is Downloader.CustomCommandTask.State.Running -> 0
+        is Downloader.CustomCommandTask.State.Error -> 1
+        Downloader.CustomCommandTask.State.Canceled -> 2
+        Downloader.CustomCommandTask.State.Completed -> 3
     }
 
+/** The command, its link, and what yt-dlp said last. A tap opens the whole log. */
 @Composable
-fun ColumnScope.TaskCreatorDialogContent(
-    url: String,
-    onValueChange: (String) -> Unit = {},
-    template: CommandTemplate,
-    onTemplateSelectionClicked: () -> Unit = {},
-    onNewTemplateClicked: () -> Unit = {},
-    onEditClicked: () -> Unit = {},
+private fun TaskRow(
+    task: Downloader.CustomCommandTask,
+    onShowLog: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Icon(
-        modifier = Modifier.align(Alignment.CenterHorizontally),
-        imageVector = Icons.Outlined.Add,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(
-        text = stringResource(id = R.string.new_task),
-        style = MaterialTheme.typography.headlineSmall,
-        modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-    )
+    val clipboardManager = LocalClipboardManager.current
+    val state = task.state
+    val isRunning = state is Downloader.CustomCommandTask.State.Running
+    val isFailed = state is Downloader.CustomCommandTask.State.Error
+    // Not every command says how far it is.
+    val progress =
+        (state as? Downloader.CustomCommandTask.State.Running)?.progress?.takeIf { it > 0 }
+
+    Column(
+        modifier =
+            modifier
+                .clickable(
+                    onClickLabel = stringResource(R.string.show_logs),
+                    onClick = onShowLog,
+                )
+                .fillMaxWidth()
+                .padding(vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = PageMargin, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = task.template.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = task.url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            when {
+                                isRunning -> R.string.status_downloading
+                                isFailed -> R.string.status_error
+                                state is Downloader.CustomCommandTask.State.Canceled ->
+                                    R.string.status_canceled
+                                else -> R.string.status_completed
+                            }
+                        ) + progress?.let { " ${it.toInt()}%" }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                        when {
+                            isFailed -> MaterialTheme.colorScheme.error
+                            isRunning -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+            }
+            if (isRunning) {
+                TaskAction(Icons.Outlined.Close, R.string.cancel) { task.onCancel() }
+            } else if (state !is Downloader.CustomCommandTask.State.Completed) {
+                TaskAction(Icons.Outlined.Refresh, R.string.restart) { task.onRestart() }
+            }
+            MoreMenu { close ->
+                SealMenuItem(stringResource(R.string.show_logs), Icons.Outlined.Article) {
+                    close()
+                    onShowLog()
+                }
+                SealMenuItem(stringResource(R.string.copy_log), Icons.Outlined.ContentCopy) {
+                    close()
+                    task.onCopyLog(clipboardManager)
+                }
+                if (isFailed) {
+                    SealMenuItem(
+                        stringResource(R.string.copy_error_report),
+                        Icons.Outlined.ErrorOutline,
+                    ) {
+                        close()
+                        task.onCopyError(clipboardManager)
+                    }
+                }
+            }
+        }
+        if (isRunning) {
+            DownloadProgressBar(
+                progress = progress?.let { it / 100f } ?: -1f,
+                modifier = Modifier.padding(horizontal = PageMargin).padding(top = 10.dp),
+            )
+        }
+        if (task.currentLine.isNotBlank()) {
+            Text(
+                text = task.currentLine,
+                modifier = Modifier.padding(horizontal = PageMargin).padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = stringResource(textId),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewTaskSheet(onDismissRequest: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val clipboardManager = LocalClipboardManager.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    var url by remember { mutableStateOf("") }
+    var showTemplateSelectionDialog by remember { mutableStateOf(false) }
+    var showTemplateCreatorDialog by remember { mutableStateOf(false) }
+    var showTemplateEditorDialog by remember { mutableStateOf(false) }
+
+    val templates by PreferenceUtil.templateListStateFlow.collectAsStateWithLifecycle()
+    // The chosen one is a preference, which cannot be observed. The dialogs change it.
+    val template =
+        remember(
+            templates,
+            showTemplateCreatorDialog,
+            showTemplateSelectionDialog,
+            showTemplateEditorDialog,
+        ) {
+            PreferenceUtil.getTemplate()
+        }
+
+    LaunchedEffect(Unit) {
+        url =
+            findURLsFromString(clipboardManager.getText()?.text.orEmpty(), true).joinToString("\n")
+    }
+
+    fun close() {
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismissRequest() }
+    }
+
+    SealModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            TaskCreatorContent(
+                url = url,
+                onUrlChange = { url = it },
+                template = template,
+                onSelectTemplate = { showTemplateSelectionDialog = true },
+                onEditTemplate = { showTemplateEditorDialog = true },
+                onNewTemplate = { showTemplateCreatorDialog = true },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = ::close,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.cancel), maxLines = 1)
+                }
+                DownloadButton(
+                    text = stringResource(R.string.start),
+                    onClick = {
+                        view.slightHapticFeedback()
+                        Downloader.executeCommandWithUrl(url)
+                        close()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    if (showTemplateSelectionDialog) {
+        TemplatePickerDialog { showTemplateSelectionDialog = false }
+    }
+    if (showTemplateCreatorDialog) {
+        CommandTemplateDialog(
+            onDismissRequest = { showTemplateCreatorDialog = false },
+            confirmationCallback = { TEMPLATE_ID.updateInt(it) },
+        )
+    }
+    if (showTemplateEditorDialog) {
+        CommandTemplateDialog(
+            commandTemplate = template,
+            onDismissRequest = { showTemplateEditorDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun TaskCreatorContent(
+    url: String,
+    onUrlChange: (String) -> Unit,
+    template: CommandTemplate,
+    onSelectTemplate: () -> Unit,
+    onEditTemplate: () -> Unit,
+    onNewTemplate: () -> Unit,
+) {
+    SheetTitle(stringResource(R.string.new_task))
     Text(
         text = stringResource(R.string.custom_command_desc),
+        modifier = Modifier.padding(bottom = 16.dp),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 24.dp),
     )
-
-    OutlinedTextField(
+    ToolTextField(
         value = url,
-        onValueChange = onValueChange,
-        label = { Text(text = stringResource(id = R.string.video_url)) },
-        modifier = Modifier.fillMaxWidth(),
+        onValueChange = onUrlChange,
+        placeholder = stringResource(R.string.video_url),
+        singleLine = false,
         minLines = 3,
         maxLines = 3,
-        trailingIcon = {
-            if (url.isNotEmpty()) {
-                ClearButton { onValueChange("") }
-            } else {
-                PasteFromClipBoardButton(onPaste = onValueChange)
-            }
-        },
-        textStyle = LocalTextStyle.current.merge(fontFamily = FontFamily.Monospace),
-    )
-
-    LazyRow(
-        modifier = Modifier.padding(top = 12.dp),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+    ) {
+        if (url.isEmpty()) PasteFromClipBoardButton(onUrlChange)
+        else ClearButton { onUrlChange("") }
+    }
+    FlowRow(
+        modifier = Modifier.padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item {
-            OutlinedButtonChip(
-                icon = Icons.Outlined.Code,
-                label = template.name,
-                onClick = onTemplateSelectionClicked,
-            )
-        }
-        item {
-            OutlinedButtonChip(
-                icon = Icons.Outlined.Edit,
-                label = stringResource(id = R.string.edit_template, template.name),
-                onClick = onEditClicked,
-            )
-        }
-        item {
-            OutlinedButtonChip(
-                icon = Icons.Outlined.NewLabel,
-                label = stringResource(id = R.string.new_template),
-                onClick = onNewTemplateClicked,
-            )
-        }
+        OutlinedButtonChip(
+            icon = Icons.Outlined.Code,
+            label = template.name,
+            onClick = onSelectTemplate,
+        )
+        OutlinedButtonChip(
+            icon = Icons.Outlined.Edit,
+            label = stringResource(R.string.edit_template, template.name),
+            onClick = onEditTemplate,
+        )
+        OutlinedButtonChip(
+            icon = Icons.Outlined.NewLabel,
+            label = stringResource(R.string.new_template),
+            onClick = onNewTemplate,
+        )
     }
 }
 
@@ -330,79 +393,61 @@ fun ColumnScope.TaskCreatorDialogContent(
 fun TemplatePickerDialog(onDismissRequest: () -> Unit = {}) {
     val templateList by PreferenceUtil.templateListStateFlow.collectAsStateWithLifecycle()
     var selectedId by TEMPLATE_ID.intState
-    val scrollState =
+    val listState =
         rememberLazyListState(
             initialFirstVisibleItemIndex =
-                templateList
-                    .indexOfFirst { it.id == selectedId }
-                    .run { if (this == -1) 0 else this }
+                templateList.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
         )
 
     SealDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = { DismissButton(onClick = onDismissRequest) },
-        title = { Text(text = stringResource(id = R.string.template_selection)) },
-        icon = { Icon(imageVector = Icons.Outlined.Code, contentDescription = null) },
+        title = { Text(stringResource(R.string.template_selection)) },
         text = {
-            Box(modifier = Modifier.heightIn(max = 450.dp)) {
-                androidx.compose.material3.HorizontalDivider(
-                    modifier = Modifier.align(Alignment.TopCenter)
-                )
-                LazyColumn(state = scrollState) {
-                    item { Spacer(modifier = Modifier.height(4.dp)) }
-                    items(templateList) {
-                        TemplateSingleChoiceItem(
-                            text = it.name,
-                            supportingText = it.template,
-                            selected = it.id == selectedId,
-                        ) {
-                            selectedId = it.id
-                            TEMPLATE_ID.updateInt(it.id)
-                            onDismissRequest()
-                        }
+            LazyColumn(modifier = Modifier.heightIn(max = 450.dp), state = listState) {
+                items(templateList) {
+                    TemplateChoice(template = it, isSelected = it.id == selectedId) {
+                        selectedId = it.id
+                        TEMPLATE_ID.updateInt(it.id)
+                        onDismissRequest()
                     }
-                    item { Spacer(modifier = Modifier.height(4.dp)) }
                 }
-                androidx.compose.material3.HorizontalDivider(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
             }
         },
+        isList = true,
     )
 }
 
 @Composable
-fun TemplateSingleChoiceItem(
-    modifier: Modifier = Modifier,
-    text: String,
-    supportingText: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun TemplateChoice(template: CommandTemplate, isSelected: Boolean, onClick: () -> Unit) {
     Row(
         modifier =
-            modifier
-                .selectable(selected = selected, enabled = true, onClick = onClick)
+            Modifier.selectable(
+                    selected = isSelected,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 24.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
     ) {
         RadioButton(
-            modifier = Modifier.padding(end = 8.dp).clearAndSetSemantics {},
-            selected = selected,
-            onClick = onClick,
+            selected = isSelected,
+            onClick = null,
+            modifier = Modifier.padding(end = 16.dp),
         )
         Column {
             Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium,
+                text = template.name,
+                style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = supportingText.replace("\n", " "),
-                style = MaterialTheme.typography.bodySmall,
+                text = template.template.replace("\n", " "),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

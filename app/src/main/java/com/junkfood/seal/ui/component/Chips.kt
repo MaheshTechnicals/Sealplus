@@ -1,17 +1,12 @@
 package com.junkfood.seal.ui.component
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -20,7 +15,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableChipColors
-import androidx.compose.material3.SelectableChipElevation
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -32,7 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.theme.FixedAccentColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,55 +34,28 @@ fun ButtonChip(
     label: String,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    iconColor: Color = MaterialTheme.colorScheme.primary,
+    iconColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     iconDescription: String? = null,
     onClick: () -> Unit,
 ) {
-    ElevatedAssistChip(
-        modifier = modifier.padding(horizontal = 4.dp),
+    AssistChip(
+        modifier = modifier,
+        border = chipBorder(),
         onClick = onClick,
         label = { Text(label) },
-        colors = AssistChipDefaults.elevatedAssistChipColors(leadingIconContentColor = iconColor),
+        colors = AssistChipDefaults.assistChipColors(leadingIconContentColor = iconColor),
         enabled = enabled,
-        leadingIcon = {
-            if (icon != null)
-                Icon(
-                    imageVector = icon,
-                    contentDescription = iconDescription,
-                    modifier = Modifier.size(AssistChipDefaults.IconSize),
-                )
-        },
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FlatButtonChip(
-    modifier: Modifier = Modifier,
-    icon: ImageVector,
-    label: String,
-    iconColor: Color = MaterialTheme.colorScheme.primary,
-    labelColor: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: () -> Unit,
-) {
-    AssistChip(
-        modifier = modifier.padding(horizontal = 4.dp),
-        colors =
-            AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                labelColor = labelColor,
-                leadingIconContentColor = iconColor,
-            ),
-        border = null,
-        onClick = onClick,
-        leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                Modifier.size(AssistChipDefaults.IconSize),
-            )
-        },
-        label = { Text(text = label) },
+        // Null without an icon: else its place stays empty.
+        leadingIcon =
+            icon?.let {
+                {
+                    Icon(
+                        imageVector = it,
+                        contentDescription = iconDescription,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize),
+                    )
+                }
+            },
     )
 }
 
@@ -104,48 +70,20 @@ fun OutlinedButtonChip(
 ) {
     AssistChip(
         modifier = modifier,
+        border = chipBorder(),
         onClick = onClick,
-        leadingIcon = {
+        leadingIcon =
             icon?.let {
-                Icon(
-                    imageVector = it,
-                    contentDescription = null,
-                    Modifier.size(AssistChipDefaults.IconSize),
-                )
-            }
-        },
-        label = { Text(text = label) },
-        shape = shape,
-    )
-}
-
-@Composable
-fun SingleChoiceChip(
-    modifier: Modifier = Modifier,
-    selected: Boolean,
-    enabled: Boolean = true,
-    label: String,
-    leadingIcon: ImageVector = Icons.Outlined.Check,
-    onClick: () -> Unit,
-) {
-    FilterChip(
-        modifier = modifier.padding(horizontal = 4.dp),
-        selected = selected,
-        onClick = onClick,
-        enabled = enabled,
-        shape = MaterialTheme.shapes.large,
-        label = { Text(text = label) },
-        leadingIcon = {
-            Row {
-                AnimatedVisibility(visible = selected) {
+                {
                     Icon(
-                        imageVector = leadingIcon,
+                        imageVector = it,
                         contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        modifier = Modifier.size(AssistChipDefaults.IconSize),
                     )
                 }
-            }
-        },
+            },
+        label = { Text(text = label) },
+        shape = shape,
     )
 }
 
@@ -157,15 +95,19 @@ fun VideoFilterChip(
     onClick: () -> Unit,
     label: String,
     leadingIcon: ImageVector? = null,
-    colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
+    colors: SelectableChipColors = choiceChipColors(),
 ) {
     FilterChip(
-        modifier = modifier.padding(horizontal = 4.dp),
+        modifier = modifier,
+        border = chipBorder(isSelected = selected),
         selected = selected,
         enabled = enabled,
         onClick = onClick,
         label = { Text(text = label) },
-        leadingIcon = { leadingIcon?.let { Icon(imageVector = it, contentDescription = null) } },
+        leadingIcon =
+            leadingIcon?.let {
+                { Icon(it, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+            },
         colors = colors,
     )
 }
@@ -179,24 +121,26 @@ fun ShortcutChip(
     onRemove: (() -> Unit)? = null,
 ) {
     AssistChip(
-        modifier = modifier.padding(horizontal = 4.dp),
+        modifier = modifier,
+        border = chipBorder(),
         onClick = { onClick?.invoke() },
         label = { Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingIcon = {
+        trailingIcon =
             onRemove?.let {
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(InputChipDefaults.IconSize),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Clear,
-                        contentDescription = stringResource(id = R.string.remove),
-                        tint = MaterialTheme.colorScheme.tertiary,
+                {
+                    IconButton(
+                        onClick = it,
                         modifier = Modifier.size(InputChipDefaults.IconSize),
-                    )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Clear,
+                            contentDescription = stringResource(id = R.string.remove),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(InputChipDefaults.IconSize),
+                        )
+                    }
                 }
-            }
-        },
+            },
     )
 }
 
@@ -208,18 +152,8 @@ fun SingleSelectChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     trailingIcon: @Composable (() -> Unit)? = null,
-    colors: SelectableChipColors =
-        FilterChipDefaults.filterChipColors(
-            selectedContainerColor = FixedAccentColors.secondaryFixed,
-            selectedLabelColor = FixedAccentColors.onSecondaryFixed,
-            selectedLeadingIconColor = FixedAccentColors.onSecondaryFixed,
-            selectedTrailingIconColor = FixedAccentColors.onSecondaryFixed,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            iconColor = MaterialTheme.colorScheme.onSurface,
-            labelColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    border: BorderStroke? = null,
-    elevation: SelectableChipElevation? = FilterChipDefaults.filterChipElevation(),
+    colors: SelectableChipColors = choiceChipColors(),
+    border: BorderStroke? = chipBorder(selected),
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     FilterChip(
@@ -228,12 +162,27 @@ fun SingleSelectChip(
         label = label,
         modifier = modifier,
         enabled = enabled,
-        leadingIcon = {},
         trailingIcon = trailingIcon,
-        shape = MaterialTheme.shapes.extraLarge,
         colors = colors,
-        elevation = elevation,
         border = border,
         interactionSource = interactionSource,
     )
 }
+
+/** The chosen one of several chips is filled with ink. A lighter fill is easy to overlook. */
+@Composable
+fun choiceChipColors(): SelectableChipColors =
+    FilterChipDefaults.filterChipColors(
+        labelColor = MaterialTheme.colorScheme.onSurface,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+        selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary,
+    )
+
+/** Strong enough to be seen in dialogs too, which are lighter than pages. */
+@Composable
+private fun chipBorder(isSelected: Boolean = false): BorderStroke? =
+    if (isSelected) null
+    else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))

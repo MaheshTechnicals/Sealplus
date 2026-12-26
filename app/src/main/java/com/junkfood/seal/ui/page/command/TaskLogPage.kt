@@ -5,31 +5,28 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.UnfoldMore
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Divider
-import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,126 +35,129 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.junkfood.seal.Downloader
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ButtonChip
+import com.junkfood.seal.ui.component.PageInsets
+import com.junkfood.seal.ui.component.PageMargin
+import com.junkfood.seal.ui.component.SealTopBar
 
 private const val TAG = "TaskLogPage"
 
+/** What yt-dlp has written so far for one command. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskLogPage(onNavigateBack: () -> Unit, taskHashCode: Int) {
     Log.d(TAG, "TaskLogPage: $taskHashCode")
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val task = Downloader.mutableTaskList.values.find { it.hashCode() == taskHashCode } ?: return
-    val clipboardManager = LocalClipboardManager.current
+    // Long lines go on to the right instead of on the next line.
     var expandLog by remember { mutableStateOf(false) }
+
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = PageInsets,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.logs),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { onNavigateBack() }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.close))
-                    }
-                },
-                actions = {},
+            SealTopBar(
+                title = stringResource(R.string.logs),
+                onNavigateBack = onNavigateBack,
                 scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).navigationBarsPadding(),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Divider(modifier = Modifier.fillMaxWidth())
-                Row(
-                    Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                ) {
-                    task.run {
-                        ButtonChip(
-                            icon = Icons.Outlined.ContentCopy,
-                            label = stringResource(id = R.string.copy_log),
-                        ) {
-                            onCopyLog(clipboardManager)
-                        }
-                        if (state is Downloader.CustomCommandTask.State.Error)
-                            ButtonChip(
-                                icon = Icons.Outlined.ErrorOutline,
-                                label = stringResource(id = R.string.copy_error_report),
-                                iconColor = MaterialTheme.colorScheme.error,
-                            ) {
-                                onCopyError(clipboardManager)
-                            }
-                        if (state is Downloader.CustomCommandTask.State.Running)
-                            ButtonChip(
-                                icon = Icons.Outlined.Cancel,
-                                label = stringResource(id = R.string.cancel),
-                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                onCancel()
-                            }
-                        if (
-                            state is Downloader.CustomCommandTask.State.Canceled ||
-                                state is Downloader.CustomCommandTask.State.Error
-                        )
-                            ButtonChip(
-                                icon = Icons.Outlined.RestartAlt,
-                                label = stringResource(id = R.string.restart),
-                            ) {
-                                onRestart()
-                            }
-                        if (!expandLog)
-                            ElevatedAssistChip(
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                                onClick = { expandLog = true },
-                                label = { Text(stringResource(id = R.string.expand)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.UnfoldMore,
-                                        null,
-                                        modifier =
-                                            Modifier.size(AssistChipDefaults.IconSize).rotate(90f),
-                                    )
-                                },
-                            )
-                    }
-                }
-            }
+            LogActions(
+                task = task,
+                canExpand = !expandLog,
+                onExpand = { expandLog = true },
+            )
         },
     ) { paddings ->
         val scrollState = rememberScrollState()
-        LaunchedEffect(key1 = scrollState.maxValue) {
+        LaunchedEffect(scrollState.maxValue) {
             scrollState.animateScrollTo(scrollState.maxValue)
         }
 
         Column(modifier = Modifier.padding(paddings).fillMaxSize().verticalScroll(scrollState)) {
-            SelectionContainer() {
+            SelectionContainer {
                 Text(
-                    modifier =
-                        Modifier.run {
-                                if (expandLog) horizontalScroll(rememberScrollState()) else this
-                            }
-                            .padding(top = 12.dp)
-                            .padding(horizontal = 20.dp),
                     text = task.output,
+                    modifier =
+                        Modifier.then(
+                                if (expandLog) Modifier.horizontalScroll(rememberScrollState())
+                                else Modifier
+                            )
+                            .padding(horizontal = PageMargin, vertical = 12.dp),
                     style =
-                        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogActions(
+    task: Downloader.CustomCommandTask,
+    canExpand: Boolean,
+    onExpand: () -> Unit,
+) {
+    val clipboardManager = LocalClipboardManager.current
+    val state = task.state
+    val isFailed = state is Downloader.CustomCommandTask.State.Error
+    Column(
+        modifier =
+            Modifier.windowInsetsPadding(
+                WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                )
+            )
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ButtonChip(
+                icon = Icons.Outlined.ContentCopy,
+                label = stringResource(R.string.copy_log),
+            ) {
+                task.onCopyLog(clipboardManager)
+            }
+            if (isFailed) {
+                ButtonChip(
+                    icon = Icons.Outlined.ErrorOutline,
+                    label = stringResource(R.string.copy_error_report),
+                    iconColor = MaterialTheme.colorScheme.error,
+                ) {
+                    task.onCopyError(clipboardManager)
+                }
+            }
+            if (state is Downloader.CustomCommandTask.State.Running) {
+                ButtonChip(icon = Icons.Outlined.Close, label = stringResource(R.string.cancel)) {
+                    task.onCancel()
+                }
+            }
+            if (isFailed || state is Downloader.CustomCommandTask.State.Canceled) {
+                ButtonChip(
+                    icon = Icons.Outlined.Refresh,
+                    label = stringResource(R.string.restart),
+                ) {
+                    task.onRestart()
+                }
+            }
+            if (canExpand) {
+                ButtonChip(
+                    icon = Icons.Outlined.UnfoldMore,
+                    label = stringResource(R.string.expand),
+                    onClick = onExpand,
                 )
             }
         }

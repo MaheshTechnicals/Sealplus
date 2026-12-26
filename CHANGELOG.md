@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🎨 A New Look
+
+* **One Design for the Whole App** — Every page, dialog, sheet, menu and message was drawn again with the same type, spacing and colors: quiet surfaces, dark ink, and the red of the logo only where a download starts or runs. The gradients, glows and colored boxes are gone
+* **Navigation at the Bottom** — Home, Downloads, Tools and Settings are always one tap away. The side menu is gone. On tablets and in landscape the navigation is at the side
+* **Home** — Paste a link right at the top. Below it are the running downloads and the latest files, with more of them on one screen
+* **Normal Sizes** — Page titles, buttons, rows and pictures have standard sizes instead of filling the screen
+* **Choosing a Format** — What you chose, its size and the download button stay at the bottom while you scroll
+* **Every Screen** — Pages fit small phones, large text, landscape, foldable phones and tablets
+* **Smooth on Fast Screens** — The app asks for the fastest speed of the screen (90, 120 Hz and more), also on phones that keep apps at 60. Page changes are shorter and only move and fade what is there already
+* **Faster Pages** — The app tells Android which of its parts to compile first, so that pages stutter less after an installation or an update
+* **Less Battery** — Home no longer draws itself again and again while nothing happens
+* **Share Several Files** — Select downloads and share them together
+* **Your Colors** — In "Look & feel" you choose between the colors of Seal Plus, those of your wallpaper and one of your own. Whoever had chosen colors before keeps them
+* **Release Notes You Can Read** — The update dialog shows them without Markdown marks
+
 ### 🌐 In-App Browser
 
 * **More Media Found** — Players inside frames, playlists without a file extension, signed links and DASH manifests are listed now. Before, a video disappeared from the list when its server refused a size request

@@ -100,8 +100,8 @@ object NotificationUtil {
     const val SERVICE_NOTIFICATION_ID = 123
     private const val SEPARATOR = " · "
     private const val THUMBNAIL_SIZE = 256
-    /** The violet of the app icon. */
-    private const val ACCENT_COLOR = 0xFF8B5CF6.toInt()
+    /** The red of the logo. */
+    private const val ACCENT_COLOR = 0xFFD22F3A.toInt()
     private lateinit var serviceNotification: Notification
 
     private fun applySmartNotificationSettings(

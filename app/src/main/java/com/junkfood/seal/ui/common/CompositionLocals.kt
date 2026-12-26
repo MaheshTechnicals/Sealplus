@@ -26,7 +26,8 @@ val LocalSeedColor = compositionLocalOf { DEFAULT_SEED_COLOR }
 val LocalWindowWidthState = staticCompositionLocalOf { WindowWidthSizeClass.Compact }
 val LocalDynamicColorSwitch = compositionLocalOf { false }
 val LocalPaletteStyleIndex = compositionLocalOf { 0 }
-val LocalGradientDarkMode = compositionLocalOf { false }
+/** The app's own colors instead of those of the wallpaper or a palette. */
+val LocalSealColorSwitch = compositionLocalOf { true }
 val LocalFixedColorRoles = staticCompositionLocalOf {
     FixedColorRoles.fromColorSchemes(
         lightColors = lightColorScheme(),
@@ -36,6 +37,7 @@ val LocalFixedColorRoles = staticCompositionLocalOf {
 
 @Composable
 fun SettingsProvider(windowWidthSizeClass: WindowWidthSizeClass, content: @Composable () -> Unit) {
+    RefreshRateEffect()
     PreferenceUtil.AppSettingsStateFlow.collectAsState().value.run {
         val tonalPalettes =
             if (isDynamicColorEnabled && Build.VERSION.SDK_INT >= 31)
@@ -53,7 +55,7 @@ fun SettingsProvider(windowWidthSizeClass: WindowWidthSizeClass, content: @Compo
             LocalTonalPalettes provides tonalPalettes,
             LocalWindowWidthState provides windowWidthSizeClass,
             LocalDynamicColorSwitch provides isDynamicColorEnabled,
-            LocalGradientDarkMode provides isGradientDarkModeEnabled,
+            LocalSealColorSwitch provides isSealColorEnabled,
             content = content,
         )
     }
