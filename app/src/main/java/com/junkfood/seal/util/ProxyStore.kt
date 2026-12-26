@@ -1,10 +1,13 @@
 package com.junkfood.seal.util
 
 import com.junkfood.seal.App
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.getString
+import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +77,37 @@ object ProxyStore {
             PROXY_USE.updateInt(value.id)
         }
 
+    /** Only sends through a proxy what needs it. The file often comes without one. */
+    var savesData: Boolean
+        get() = PROXY_SAVES_DATA.getBoolean()
+        set(value) {
+            PROXY_SAVES_DATA.updateBoolean(value)
+        }
+
+    private const val MAX_CHOICES = 200
+
+    private val savedChoices: MutableMap<String, String> by lazy {
+        runCatching { Json.decodeFromString<LinkedHashMap<String, String>>(PROXY_CHOICES.getString()) }
+            .getOrDefault(LinkedHashMap())
+    }
+
+    /** Remembers [choice] for [url], or forgets it when that is null. The link itself is not saved. */
+    fun rememberChoice(url: String, choice: String?) {
+        synchronized(savedChoices) {
+            val key = keyOf(url)
+            if (savedChoices[key] == choice) return
+            savedChoices.remove(key)
+            if (choice != null) savedChoices[key] = choice
+            while (savedChoices.size > MAX_CHOICES) savedChoices.remove(savedChoices.keys.first())
+            PROXY_CHOICES.updateString(Json.encodeToString(savedChoices.toMap()))
+        }
+    }
+
+    fun recallChoice(url: String): String? = synchronized(savedChoices) { savedChoices[keyOf(url)] }
+
+    private fun keyOf(url: String): String =
+        MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
+
     fun find(id: String?): SavedProxy? = list.firstOrNull { it.id == id }
 
     fun setDefault(id: String) {
@@ -83,6 +117,21 @@ object ProxyStore {
 
     /** Adds [proxy], or replaces the one with its id. The same address is not kept twice. */
     fun save(proxy: SavedProxy) = change { list -> CountryAccess.run { list.with(proxy) } }
+
+    /** Changes a proxy that is still in the list. */
+    fun update(proxy: SavedProxy) = change { list -> list.map { if (it.id == proxy.id) proxy else it } }
+
+    /** For [proxy] after a download could not use it. It is tested again: it may just have been busy. */
+    fun reportBroken(proxy: SavedProxy) {
+        update(proxy.copy(works = false))
+        App.applicationScope.launch(Dispatchers.IO) {
+            val tested = test(proxy).getOrNull() ?: return@launch
+            // The user may have changed it in the meantime.
+            if (find(proxy.id)?.address == proxy.address) update(tested)
+        }
+    }
+
+    fun removeBroken() = change { list -> list.filter { it.works } }
 
     fun remove(id: String) = change { list -> list.filterNot { it.id == id } }
 

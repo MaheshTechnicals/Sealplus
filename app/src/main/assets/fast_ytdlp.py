@@ -13,6 +13,8 @@
    subtitles and the metadata, each time once more to move the index to the start. The copy does
    all of it at once, and says how far it is.
 7. A file that is there is not given up because its picture or its metadata cannot be added.
+8. Many sites look at the country only for their pages. The file then comes without the proxy of the
+   user, which is faster and does not use up the data of their plan.
 
 A change that does not fit the version of yt-dlp is left out. The rest still works.
 """
@@ -304,9 +306,10 @@ class _Watch:
 '''
 IN_PARTS = '''
 
+from .downloader import get_suitable_downloader
 from .downloader.fragment import FragmentFD
 from .networking import Request as _Request
-from .utils import parse_http_range, parse_qs, update_url_query
+from .utils import parse_http_range, parse_qs, update_url_query, urljoin
 
 # Paused downloads count in parts of this size.
 PART_SIZE = 2 << 20
@@ -314,6 +317,68 @@ PART_LINKS = re.compile(r'https://[^/]+\\.googlevideo\\.com/videoplayback\\?')
 
 
 def _download(ydl, name, info):
+    proxy = ydl.params.get('proxy')
+    # The app gives both options when the file may come without the proxy.
+    if proxy and ydl.params.get('geo_verification_proxy') == proxy and _works_without_proxy(ydl, info):
+        ydl.to_screen('[download] This file does not need the proxy')
+        exit_code = ydl._download_retcode
+        try:
+            result = _download_fast(ydl, name, {**info, 'http_headers': _without_proxy(info)})
+            if result[0]:
+                return result
+        except Exception as error:
+            ydl.to_screen(f'[download] {error}')
+        ydl.to_screen('[download] Going on through the proxy')
+        ydl._download_retcode = exit_code
+    return _download_fast(ydl, name, info)
+
+
+def _without_proxy(info):
+    return {**(info.get('http_headers') or {}), 'Ytdl-request-proxy': '__noproxy__'}
+
+
+def _works_without_proxy(ydl, info):
+    \"\"\"Whether the server sends the same file to this country. Compares only its first bytes\"\"\"
+    if (info.get('is_live') or info.get('request_data') or info.get('section_start')
+            or info.get('section_end') or get_suitable_downloader(info, ydl.params).__name__
+            not in ('HttpFD', 'HlsFD', 'DashSegmentsFD')):
+        return False
+    direct, through_proxy = _without_proxy(info), info.get('http_headers') or {}
+    try:
+        url = _first_piece(ydl, info, direct)
+        if not url:
+            return False
+        here = _start_of(ydl, url, direct)
+        return bool(here[1]) and here == _start_of(ydl, url, through_proxy)
+    except Exception:
+        return False
+
+
+def _first_piece(ydl, info, headers):
+    if info.get('fragments'):
+        piece = info['fragments'][0]
+        return piece.get('url') or urljoin(info.get('fragment_base_url'), piece.get('path'))
+    if info.get('protocol') != 'm3u8_native':
+        return info['url'] if info.get('protocol') in ('http', 'https') else None
+    request = _Request(info['url'], headers=headers, extensions={'timeout': 6})
+    with contextlib.closing(ydl.urlopen(request)) as response:
+        address, lines = response.url, response.read().decode('utf-8', 'replace').splitlines()
+    # The key of a protected stream may be looked after more closely than the stream.
+    if not lines or '#EXTM3U' not in lines[0] or any(
+            line.startswith('#EXT-X-KEY') and 'METHOD=NONE' not in line for line in lines):
+        return None
+    return next((urljoin(address, line) for line in lines if line.strip() and line[0] != '#'), None)
+
+
+def _start_of(ydl, url, headers):
+    headers = {**headers, 'Range': 'bytes=0-1023', 'Accept-Encoding': 'identity'}
+    request = _Request(url, headers=headers, extensions={'timeout': 6})
+    with contextlib.closing(ydl.urlopen(request)) as response:
+        size = parse_http_range(response.headers.get('Content-Range'))[2]
+        return size or response.headers.get('Content-Length'), response.read(1024)
+
+
+def _download_fast(ydl, name, info):
     parts, exit_code = _in_parts(ydl, name, info), ydl._download_retcode
     try:
         result = ydl.dl(name, {**parts, 'is_ready': True})

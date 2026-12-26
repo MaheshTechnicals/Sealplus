@@ -81,8 +81,17 @@ class CountryAccessTest {
         assertNull(CountryAccess.bestOf(listOf(germany), germany, blocked))
         val unknown = proxy("", works = false)
         assertEquals(unknown, CountryAccess.bestOf(listOf(germany, unknown), germany, blocked))
+        // The faster one of two.
+        val slowCanada = proxy("CA", host = "slow").copy(millis = 900)
+        assertEquals(canada, CountryAccess.bestOf(listOf(slowCanada, canada), germany, blocked))
         // The site does not say where it is available.
         assertEquals(germany, CountryAccess.bestOf(all, germany, "This content is not available from your location"))
+        // Nobody waits for the preferred one while it is broken, unless all are.
+        assertEquals(canada, CountryAccess.bestOf(listOf(brokenUs, canada), brokenUs, "geo-restricted"))
+        val otherBroken = proxy("CA", works = false)
+        assertEquals(brokenUs, CountryAccess.bestOf(listOf(otherBroken, brokenUs), brokenUs, "geo-restricted"))
+        // The preferred one was already tried.
+        assertEquals(canada, CountryAccess.bestOf(listOf(brokenUs, canada), germany, "geo-restricted"))
     }
 
     @Test

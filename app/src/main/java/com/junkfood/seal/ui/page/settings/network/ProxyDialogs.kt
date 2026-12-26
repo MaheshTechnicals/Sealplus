@@ -2,7 +2,6 @@ package com.junkfood.seal.ui.page.settings.network
 
 import android.content.Context
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,15 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -358,13 +359,18 @@ private fun downloadIfLink(text: String): String {
 internal suspend fun testAndSave(proxies: List<SavedProxy>): Int =
     withContext(Dispatchers.IO) {
         val limit = Semaphore(5)
-        proxies.forEach { if (ProxyStore.find(it.id) == null) ProxyStore.save(it) }
         proxies
+            // One that is in the list already stays as it is until it has been tested.
+            .map { proxy ->
+                ProxyStore.list.firstOrNull { it.address == proxy.address }
+                    ?: proxy.also(ProxyStore::save)
+            }
             .map { proxy ->
                 async {
                     limit.withPermit {
                         val result = ProxyStore.test(proxy)
-                        ProxyStore.save(result.getOrDefault(proxy.copy(works = false)))
+                        // The user may have removed it in the meantime.
+                        ProxyStore.update(result.getOrDefault(proxy.copy(works = false)))
                         result.isSuccess
                     }
                 }
@@ -380,16 +386,14 @@ internal fun ProxyRow(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    note: String? = null,
-    isEnabled: Boolean = true,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
         modifier =
-            modifier.fillMaxWidth().clickable(enabled = isEnabled, onClick = onClick).padding(vertical = 4.dp),
+            modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = isSelected, onClick = onClick, enabled = isEnabled)
+        RadioButton(selected = isSelected, onClick = onClick)
         Text(text = proxy.flag, style = MaterialTheme.typography.titleLarge)
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
@@ -399,7 +403,7 @@ internal fun ProxyRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = note ?: proxy.details(),
+                text = proxy.details(),
                 style = MaterialTheme.typography.bodySmall,
                 color =
                     if (proxy.works) MaterialTheme.colorScheme.onSurfaceVariant
@@ -424,8 +428,6 @@ fun ProxyPickerDialog(
     onDismiss: () -> Unit,
     canPickNone: Boolean = false,
     errorMessage: String? = null,
-    /** Says why a proxy cannot be chosen here, or null when it can. */
-    problemWith: (SavedProxy) -> Int? = { null },
 ) {
     val proxies by ProxyStore.flow.collectAsStateWithLifecycle()
     var isAdding by remember { mutableStateOf(false) }
@@ -454,7 +456,14 @@ fun ProxyPickerDialog(
                     )
                 }
                 if (proxies.isEmpty()) Text(stringResource(R.string.proxy_none_yet))
-                LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 340.dp),
+                    // The chosen one may be far down the list.
+                    state =
+                        rememberLazyListState(
+                            (sorted.indexOfFirst { it.id == selectedId } - 1).coerceAtLeast(0)
+                        ),
+                ) {
                     if (canPickNone) {
                         item {
                             Row(
@@ -468,13 +477,10 @@ fun ProxyPickerDialog(
                         }
                     }
                     items(sorted, key = { it.id }) { proxy ->
-                        val problem = problemWith(proxy)
                         ProxyRow(
                             proxy = proxy,
                             isSelected = proxy.id == selectedId,
                             onClick = { onPick(proxy) },
-                            note = problem?.let { stringResource(it) },
-                            isEnabled = problem == null,
                         )
                     }
                 }
@@ -482,52 +488,69 @@ fun ProxyPickerDialog(
         },
     )
     if (isAdding) {
-        ProxyEditDialog(
-            onDismiss = { isAdding = false },
-            onSaved = { if (problemWith(it) == null) onPick(it) },
-        )
+        ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = onPick)
     }
 }
 
-/** The saved proxies in one line, for places with little room. The last chip adds one. */
+/** Shows the chosen proxy in one line. A tap opens the list. */
 @Composable
-fun ProxyChips(
+fun ProxySelector(
     selectedId: String?,
     onSelect: (SavedProxy) -> Unit,
     modifier: Modifier = Modifier,
     errorMessage: String? = null,
 ) {
     val proxies by ProxyStore.flow.collectAsStateWithLifecycle()
-    var isAdding by remember { mutableStateOf(false) }
-    val sorted =
-        remember(proxies, errorMessage) {
-            proxies.sortedByDescending {
-                (if (CountryAccess.isAvailableIn(it.country, errorMessage)) 2 else 0) + (if (it.works) 1 else 0)
-            }
-        }
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    var isChoosing by remember { mutableStateOf(false) }
+    val selected = proxies.firstOrNull { it.id == selectedId }
+    Surface(
+        onClick = { isChoosing = true },
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        sorted.forEach { proxy ->
-            // Several in one country need something to tell them apart.
-            val isOnlyOne = proxies.count { it.country == proxy.country } == 1
-            FilterChip(
-                selected = proxy.id == selectedId,
-                onClick = { onSelect(proxy) },
-                label = {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selected == null) {
+                Text(
+                    text = stringResource(R.string.proxy_choose),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            } else {
+                Text(text = selected.flag, style = MaterialTheme.typography.titleLarge)
+                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(
-                        "${proxy.flag} ${proxy.label()}" +
-                            if (isOnlyOne || proxy.country.isEmpty()) "" else " · ${proxy.address.host}"
+                        text = selected.label(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                },
-            )
+                    Text(
+                        text = selected.details(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            if (selected.works) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(Icons.Outlined.ExpandMore, stringResource(R.string.proxy_choose))
         }
-        AssistChip(
-            onClick = { isAdding = true },
-            label = { Text(stringResource(R.string.proxy_add)) },
-            leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) },
+    }
+    if (isChoosing) {
+        ProxyPickerDialog(
+            selectedId = selectedId,
+            errorMessage = errorMessage,
+            onPick = { proxy ->
+                isChoosing = false
+                proxy?.let(onSelect)
+            },
+            onDismiss = { isChoosing = false },
         )
     }
-    if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = onSelect)
 }

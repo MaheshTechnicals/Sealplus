@@ -402,7 +402,6 @@ fun BrowserPage(
             ProxyPickerDialog(
                 selectedId = BrowserProxy.current?.id,
                 canPickNone = true,
-                problemWith = BrowserProxy::problemWith,
                 onPick = {
                     overlay = null
                     BrowserProxy.choose(it) { tab.openAgain() }

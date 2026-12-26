@@ -115,6 +115,8 @@ const val FORCE_IPV4 = "force_ipv4"
 const val PROXIES = "proxies"
 const val PROXY_DEFAULT = "proxy_default"
 const val PROXY_USE = "proxy_use"
+const val PROXY_SAVES_DATA = "proxy_saves_data"
+const val PROXY_CHOICES = "proxy_choices"
 const val NO_CHECK_CERTIFICATE = "no_check_certificate"
 const val MERGE_OUTPUT_MKV = "merge_to_mkv"
 const val USE_CUSTOM_AUDIO_PRESET = "custom_audio_preset"
@@ -287,6 +289,7 @@ private val BooleanPreferenceDefaults =
         FORMAT_MP4_ONLY to true,
         DOWNLOAD_DOCS to false,
         USER_AGENT to true,
+        PROXY_SAVES_DATA to true,
         BROWSER_AD_BLOCK to true,
     )
 

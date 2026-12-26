@@ -7,8 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
-import com.junkfood.seal.R
 import com.junkfood.seal.util.CountryAccess
+import com.junkfood.seal.util.ProxyBridge
 import com.junkfood.seal.util.ProxyStore
 import com.junkfood.seal.util.ProxyUse
 import com.junkfood.seal.util.SavedProxy
@@ -24,10 +24,6 @@ internal object BrowserProxy {
 
     /** The user has chosen since the app was started. The settings do not matter any more then. */
     private var isChosen = false
-
-    /** Why a proxy does not work here, or null. WebView has no way to sign in to a SOCKS proxy. */
-    fun problemWith(proxy: SavedProxy): Int? =
-        R.string.proxy_not_in_browser.takeIf { proxy.address.isSocks && proxy.address.user.isNotEmpty() }
 
     val isSupported: Boolean
         get() = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
@@ -46,7 +42,7 @@ internal object BrowserProxy {
     }
 
     private fun set(proxy: SavedProxy?, onDone: () -> Unit) {
-        val usable = proxy?.takeIf { isSupported && problemWith(it) == null }
+        val usable = proxy?.takeIf { isSupported }
         if (usable?.address == current?.address) {
             current = usable
             return
@@ -55,7 +51,9 @@ internal object BrowserProxy {
         val controller = ProxyController.getInstance()
         if (usable == null) controller.clearProxyOverride(Runnable::run, onDone)
         else {
-            val rule = (if (usable.address.isSocks) "socks5://" else "http://") + usable.address.hostAndPort
+            // WebView cannot sign in to a SOCKS proxy, but to the bridge that this app puts before it.
+            val address = ProxyBridge.httpAddressOf(usable.address)
+            val rule = (if (address.isSocks) "socks5://" else "http://") + address.hostAndPort
             controller.setProxyOverride(
                 ProxyConfig.Builder().addProxyRule(rule).build(),
                 Runnable::run,
@@ -66,7 +64,9 @@ internal object BrowserProxy {
 
     /** Answers for the user when it is the proxy that wants an account. */
     fun signIn(site: String, handler: HttpAuthHandler): Boolean {
-        val address = current?.address?.takeIf { it.user.isNotEmpty() && site.startsWith(it.host) } ?: return false
+        val address =
+            current?.let { ProxyBridge.httpAddressOf(it.address) }
+                ?.takeIf { it.user.isNotEmpty() && site.startsWith(it.host) } ?: return false
         // Asked again: the account is wrong.
         if (handler.useHttpAuthUsernamePassword()) handler.proceed(address.user, address.password)
         else handler.cancel()
@@ -75,6 +75,8 @@ internal object BrowserProxy {
 
     /** A download has to take the same way as the page that it was found on. */
     fun carryOver(url: String) {
-        current?.let { CountryAccess.choose(url, it.id) }
+        val proxy = current
+        if (proxy != null) CountryAccess.choose(url, proxy.id)
+        else if (ProxyStore.use == ProxyUse.Always) CountryAccess.choose(url, null)
     }
 }

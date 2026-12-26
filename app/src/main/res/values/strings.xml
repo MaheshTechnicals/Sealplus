@@ -184,6 +184,8 @@
     <string name="needs_other_country_only">Only available in: %1$s</string>
     <string name="needs_other_country_desc">Choose a proxy in a country where it is available, or turn on a VPN. Then tap Retry.</string>
     <string name="needs_other_country_hint">Choose a proxy, or turn on a VPN and tap Retry.</string>
+    <string name="needs_other_proxy">The site does not accept this proxy</string>
+    <string name="needs_other_proxy_desc">It takes its users for robots. Choose another one, or use a VPN.</string>
     <string name="needs_working_proxy">The proxy does not work</string>
     <string name="needs_working_proxy_hint">Choose another one, or test it in SealPlus Extras.</string>
     <string name="user_name">User name</string>
@@ -468,11 +470,14 @@
     <string name="proxy_always">For all downloads and the browser</string>
     <string name="proxy_never">Only when I choose one</string>
     <string name="proxy_delete_question">Remove this proxy?</string>
+    <string name="proxy_remove_broken">Remove broken</string>
+    <string name="proxy_remove_broken_question">Remove all that do not work?</string>
     <string name="proxy_choose">Choose a proxy</string>
     <string name="proxy_without">No proxy</string>
     <string name="proxy_use_one">Use a proxy</string>
     <string name="proxy_use_one_desc">Download as if you were in another country</string>
-    <string name="proxy_not_in_browser">SOCKS5 with a password does not work in the browser</string>
+    <string name="proxy_saves_data">Save the data of my plan</string>
+    <string name="proxy_saves_data_desc">Many sites check the country only on their pages. The video itself then comes without the proxy, which is faster. Turn this off to send everything through it.</string>
     <string name="no_check_certificate">Ignore SSL certificates</string>
     <string name="no_check_certificate_desc">Skip SSL certificate verification (required for filtered networks like Netfree)</string>
     <string name="keep_subtitle_files">Keep subtitle files</string>

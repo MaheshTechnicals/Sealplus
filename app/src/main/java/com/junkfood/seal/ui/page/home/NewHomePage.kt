@@ -1727,7 +1727,14 @@ fun ActiveDownloadCard(
             .ifEmpty { null }
 
     val errorMessage = (downloadState as? Task.DownloadState.Error)?.throwable?.message
-    val need = remember(errorMessage) { SiteAccess.needOf(errorMessage) }
+    val isWorking =
+        downloadState is Task.DownloadState.Running || downloadState is Task.DownloadState.FetchingInfo
+    val proxyFlag =
+        // The way can change while the link is read.
+        remember(isWorking, downloadState) {
+            if (isWorking) CountryAccess.proxyFor(task.url)?.flag else null
+        }
+    val need = remember(errorMessage) { SiteAccess.needOf(errorMessage, task.url) }
     val errorText =
         when (need) {
             SiteAccess.Need.VideoPassword -> R.string.needs_video_password to R.string.needs_input_hint
@@ -1736,6 +1743,7 @@ fun ActiveDownloadCard(
                 R.string.needs_other_country to R.string.needs_other_country_hint
             SiteAccess.Need.WorkingProxy ->
                 R.string.needs_working_proxy to R.string.needs_working_proxy_hint
+            SiteAccess.Need.OtherProxy -> R.string.needs_other_proxy to R.string.needs_other_proxy_desc
             null -> null
         }?.let { (what, hint) -> stringResource(what) + ". " + stringResource(hint) }
             ?: remember(errorMessage) { errorSummary(errorMessage) }
@@ -1828,6 +1836,10 @@ fun ActiveDownloadCard(
                                 maxLines = 1,
                             )
                         }
+                        // The country whose proxy is used.
+                        proxyFlag?.let {
+                            Text(text = "  $it", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
                     }
 
                     if (errorText != null) {
@@ -1862,7 +1874,7 @@ fun ActiveDownloadCard(
                     }
                 }
                 
-                if (need == SiteAccess.Need.OtherCountry || need == SiteAccess.Need.WorkingProxy) {
+                if (need?.isAboutProxy == true) {
                     IconButton(
                         onClick = { onAction(UiAction.ChooseProxy) },
                         modifier = Modifier.size(40.dp),

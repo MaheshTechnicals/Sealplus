@@ -15,6 +15,12 @@ object SiteAccess {
         OtherCountry,
         /** The proxy that is set does not work. */
         WorkingProxy,
+        /** The site does not want the users of this proxy. */
+        OtherProxy;
+
+        /** Whether choosing a proxy can help. */
+        val isAboutProxy: Boolean
+            get() = this == OtherCountry || this == WorkingProxy || this == OtherProxy
     }
 
     private class Login(val name: String, val password: String)
@@ -22,12 +28,13 @@ object SiteAccess {
     private val videoPasswords = ConcurrentHashMap<String, String>()
     private val logins = ConcurrentHashMap<String, Login>()
     private val browserOnlySites = ConcurrentHashMap.newKeySet<String>()
-    private val secretOptions = setOf("--video-password", "--username", "--password", "--proxy")
+    private val secretOptions = setOf("--video-password", "--username", "--password", "--proxy", "--geo-verification-proxy")
 
-    /** What would help against this error of yt-dlp, or null. */
-    fun needOf(message: String?): Need? =
+    /** What would help against this error of yt-dlp for [url], or null. */
+    fun needOf(message: String?, url: String = ""): Need? =
         when {
             message == null -> null
+            url.isNotEmpty() && CountryAccess.isProxyUnwelcome(url, message) -> Need.OtherProxy
             message.contains("--video-password") -> Need.VideoPassword
             message.contains("--username") -> Need.Login
             CountryAccess.isBlocked(message) -> Need.OtherCountry

@@ -141,8 +141,8 @@ import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.ui.common.HapticFeedback.longPressHapticFeedback
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.motion.materialSharedAxisX
-import com.junkfood.seal.ui.page.settings.network.ProxyChips
 import com.junkfood.seal.ui.page.settings.network.ProxyEditDialog
+import com.junkfood.seal.ui.page.settings.network.ProxySelector
 import com.junkfood.seal.ui.component.ButtonChip
 import com.junkfood.seal.ui.component.DrawerSheetSubtitle
 import com.junkfood.seal.ui.component.GradientCircularProgressIndicator
@@ -380,7 +380,7 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 12.dp),
         )
-        val need = remember(state) { SiteAccess.needOf(state.throwable.message) }
+        val need = remember(state) { SiteAccess.needOf(state.throwable.message, url) }
         // The app says it in its own words then.
         if (need != SiteAccess.Need.OtherCountry) {
             Text(
@@ -396,7 +396,7 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
 
         var userName by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
-        if (need == SiteAccess.Need.OtherCountry || need == SiteAccess.Need.WorkingProxy) {
+        if (need?.isAboutProxy == true) {
             CountryFields(url = url, need = need, message = state.throwable.message)
         } else if (need != null && url.isNotEmpty()) {
             AccessFields(
@@ -451,8 +451,11 @@ private fun CountryFields(url: String, need: SiteAccess.Need, message: String?) 
         Text(
             text =
                 stringResource(
-                    if (need == SiteAccess.Need.WorkingProxy) R.string.needs_working_proxy
-                    else R.string.needs_other_country
+                    when (need) {
+                        SiteAccess.Need.WorkingProxy -> R.string.needs_working_proxy
+                        SiteAccess.Need.OtherProxy -> R.string.needs_other_proxy
+                        else -> R.string.needs_other_country
+                    }
                 ),
             modifier = Modifier.padding(horizontal = 20.dp),
             style = MaterialTheme.typography.titleSmall,
@@ -465,18 +468,22 @@ private fun CountryFields(url: String, need: SiteAccess.Need, message: String?) 
             )
         }
         Text(
-            text = stringResource(R.string.needs_other_country_desc),
+            text =
+                stringResource(
+                    if (need == SiteAccess.Need.OtherProxy) R.string.needs_other_proxy_desc
+                    else R.string.needs_other_country_desc
+                ),
             modifier = Modifier.padding(horizontal = 20.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        ProxyChips(
+        ProxySelector(
             selectedId = chosenId,
             onSelect = {
                 chosenId = it.id
                 CountryAccess.choose(url, it.id)
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             errorMessage = message,
         )
     }
@@ -525,7 +532,13 @@ private fun ProxyChoice(urls: List<String>, chosenId: String?, onChoose: (String
                 }
                 Switch(checked = chosenId != null, onCheckedChange = null)
             }
-            if (chosenId != null) ProxyChips(selectedId = chosenId, onSelect = { choose(it.id) })
+            if (chosenId != null) {
+                ProxySelector(
+                    selectedId = chosenId,
+                    onSelect = { choose(it.id) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
+                )
+            }
         }
     }
     if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = { choose(it.id) })

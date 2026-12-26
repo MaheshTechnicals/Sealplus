@@ -2,7 +2,7 @@ package com.junkfood.seal.ui.page.settings.network
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DataSaverOn
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
@@ -43,6 +44,7 @@ import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.PreferenceSingleChoiceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
+import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.util.ProxyStore
 import com.junkfood.seal.util.ProxyUse
@@ -59,7 +61,9 @@ fun CountryAccessPage(onNavigateBack: () -> Unit) {
     val favouriteId by ProxyStore.favouriteId.collectAsStateWithLifecycle()
     val defaultId = remember(proxies, favouriteId) { ProxyStore.default?.id }
     var use by remember { mutableStateOf(ProxyStore.use) }
+    var savesData by remember { mutableStateOf(ProxyStore.savesData) }
     var isTesting by remember { mutableStateOf(false) }
+    var isRemovingBroken by remember { mutableStateOf(false) }
     var isAdding by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var edited by remember { mutableStateOf<SavedProxy?>(null) }
@@ -115,7 +119,7 @@ fun CountryAccessPage(onNavigateBack: () -> Unit) {
                 }
             }
             item {
-                Row(
+                FlowRow(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -125,6 +129,11 @@ fun CountryAccessPage(onNavigateBack: () -> Unit) {
                     }
                     TextButton(onClick = { isImporting = true }) {
                         Text(stringResource(R.string.proxy_import))
+                    }
+                    if (proxies.size > 1 && proxies.any { !it.works } && !isTesting) {
+                        TextButton(onClick = { isRemovingBroken = true }) {
+                            Text(stringResource(R.string.proxy_remove_broken))
+                        }
                     }
                 }
             }
@@ -148,6 +157,17 @@ fun CountryAccessPage(onNavigateBack: () -> Unit) {
                             }
                         }
                     }
+                item {
+                    PreferenceSwitch(
+                        title = stringResource(R.string.proxy_saves_data),
+                        description = stringResource(R.string.proxy_saves_data_desc),
+                        icon = Icons.Outlined.DataSaverOn,
+                        isChecked = savesData,
+                    ) {
+                        savesData = !savesData
+                        ProxyStore.savesData = savesData
+                    }
+                }
             }
             item { PreferenceSubtitle(text = stringResource(R.string.country_access_vpn)) }
             item { Explanation(R.string.country_access_vpn_desc) }
@@ -158,6 +178,22 @@ fun CountryAccessPage(onNavigateBack: () -> Unit) {
 
     if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false })
     if (isImporting) ProxyImportDialog(onDismiss = { isImporting = false })
+    if (isRemovingBroken) {
+        SealDialog(
+            onDismissRequest = { isRemovingBroken = false },
+            title = { Text(stringResource(R.string.proxy_remove_broken_question)) },
+            text = { Text(proxies.filterNot { it.works }.joinToString("\n") { it.address.hostAndPort }, maxLines = 12) },
+            confirmButton = {
+                ConfirmButton(text = stringResource(R.string.delete)) {
+                    ProxyStore.removeBroken()
+                    isRemovingBroken = false
+                }
+            },
+            dismissButton = {
+                DismissButton(text = stringResource(R.string.cancel)) { isRemovingBroken = false }
+            },
+        )
+    }
     edited?.let { ProxyEditDialog(proxy = it, onDismiss = { edited = null }) }
     removed?.let { proxy ->
         SealDialog(

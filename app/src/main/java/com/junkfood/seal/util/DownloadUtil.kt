@@ -387,49 +387,44 @@ object DownloadUtil {
      */
     private fun executeForInfo(request: YoutubeDLRequest, taskKey: String?): YoutubeDLResponse {
         val url = request.buildCommand().last()
-        request.addCountryAccess(url)
+        var firstError: YoutubeDLException? = null
         try {
-            val response = try {
-                execute(request, taskKey, isLastTry = false)
-            } catch (error: YoutubeDLException) {
-                val message = error.message.orEmpty()
-                when {
-                    message.contains(LIKE_A_BROWSER) && SiteAccess.setBrowserOnly(url) ->
-                        execute(request.addOption("--extractor-args", LIKE_A_BROWSER), taskKey, isLastTry = false)
-                    CountryAccess.tryOtherWay(url, message, mayBeUnreachable = true) ->
-                        executeInOtherWay(request.addCountryAccess(url), url, error, taskKey)
-                    else -> throw error
+            while (true) {
+                request.addCountryAccess(url)
+                try {
+                    val response = execute(request, taskKey, isLastTry = false)
+                    // Formats are missing now, without any error.
+                    return if (FastYtDlp.forgetBrokenPlayer(context, response.err))
+                        execute(request, taskKey, isLastTry = false)
+                    else response
+                } catch (error: YoutubeDLException) {
+                    val message = error.message.orEmpty()
+                    val needsBrowser = message.contains(LIKE_A_BROWSER) && SiteAccess.setBrowserOnly(url)
+                    if (needsBrowser) request.addOption("--extractor-args", LIKE_A_BROWSER)
+                    else if (!CountryAccess.tryOtherWay(url, message, mayBeUnreachable = true))
+                        throw mostHelpful(firstError, error)
+                    if (firstError == null) firstError = error
                 }
             }
-            // Formats are missing now, without any error.
-            return if (FastYtDlp.forgetBrokenPlayer(context, response.err))
-                execute(request, taskKey, isLastTry = false)
-            else response
         } finally {
             request.deleteCookiesFile()
         }
     }
 
-    /** Says what was wrong without the other way, if that does not help either. */
-    private fun executeInOtherWay(
-        request: YoutubeDLRequest,
-        url: String,
-        firstError: YoutubeDLException,
-        taskKey: String?,
-    ): YoutubeDLResponse =
-        try {
-            execute(request, taskKey, isLastTry = false)
-        } catch (error: YoutubeDLException) {
-            CountryAccess.tryOtherWay(url, firstError.message, mayBeUnreachable = true)
-            // Without any internet, the proxy cannot be reached either. That is not its fault.
-            val isProxyToBlame =
-                CountryAccess.isRefusedByProxy(error.message) ||
-                    CountryAccess.isProxyError(error.message) && CountryAccess.isBlocked(firstError.message)
-            throw if (isProxyToBlame) error else firstError
-        }
+    /** What to tell the user after everything has failed. */
+    private fun mostHelpful(first: YoutubeDLException?, last: YoutubeDLException): YoutubeDLException {
+        if (first == null) return last
+        // Without any internet, the proxy cannot be reached either. That is not its fault.
+        val isProxyToBlame =
+            CountryAccess.isRefusedByProxy(last.message) ||
+                CountryAccess.isProxyError(last.message) && CountryAccess.isBlocked(first.message)
+        // Not "blocked", when the site has answered with something else through the proxy.
+        val hasNewReason = !CountryAccess.isProxyError(last.message) && !CountryAccess.isBlocked(last.message)
+        return if (isProxyToBlame || hasNewReason) last else first
+    }
 
-    private fun YoutubeDLRequest.addCountryAccess(url: String) = apply {
-        CountryAccess.optionsFor(url).forEach { (option, value) ->
+    private fun YoutubeDLRequest.addCountryAccess(url: String, needsHttp: Boolean = false) = apply {
+        CountryAccess.optionsFor(url, needsHttp).forEach { (option, value) ->
             addOption(option, value)
             // aria2 cannot use every kind of proxy. Of two such options, yt-dlp takes the last one.
             if (option == "--proxy" && hasOption("--downloader")) addOption("--downloader", "http,ftp:native")
@@ -519,6 +514,8 @@ object DownloadUtil {
     /** Reads a link that the user will probably download. Blocks until it is done. */
     fun prefetchVideoInfo(url: String, preferences: DownloadPreferences) {
         infoPrefetch.start(url, optionsOf(url, preferences), choiceOf(preferences)) {
+            // The same link with other options, for example another proxy.
+            YtDlpProcess.stop(prefetchKey(url))
             val options = preferences.infoOptions(url, null)
             val request = YoutubeDLRequest(url).apply(options.site).apply(options.choice)
             executeForInfo(request, prefetchKey(url)).out.also(::parseVideoInfo)
@@ -1660,7 +1657,8 @@ object DownloadUtil {
                         else pathBuilder.append(videoDownloadDir)
                         addOptionsForVideoDownloads(downloadPreferences, videoInfo)
                     }
-                    addCountryAccess(url)
+                    // ffmpeg cuts the clips out while it downloads.
+                    addCountryAccess(url, needsHttp = videoClips.isNotEmpty())
                     youtubeArguments(avoidRefusedClient)?.let { addOption("--extractor-args", it) }
                     if (sponsorBlock) {
                         // An empty value is dropped, and yt-dlp would take the next option instead.

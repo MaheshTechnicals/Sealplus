@@ -30,6 +30,7 @@ import com.junkfood.seal.download.Task.RestartableAction.FetchInfo
 import com.junkfood.seal.download.Task.TypeInfo
 import com.junkfood.seal.download.Task.PauseReason
 import com.junkfood.seal.util.DatabaseUtil
+import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
@@ -174,7 +175,8 @@ const val MAX_DOWNLOADS = 8
 
 /** True for errors that often go away by themselves, so the task is worth another try. */
 internal fun isTransientError(message: String?): Boolean {
-    if (message == null) return false
+    // The app has already tried others. This one has to be repaired or replaced.
+    if (message == null || CountryAccess.isProxyError(message)) return false
     // TikTok's bot check refuses some page requests at random. The next one usually works.
     val isTikTokCheck =
         message.contains("[TikTok]") &&
