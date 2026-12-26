@@ -13,9 +13,9 @@ class DownloadUtilTest {
 
     @Test
     fun videoPreset_resolutionComesBeforeTheCodec() {
-        assertEquals("res,fps,vcodec:vp9.2", sorterOf { copy(videoFormat = FORMAT_QUALITY) })
+        assertEquals("res,fps,proto,vcodec:vp9.2", sorterOf { copy(videoFormat = FORMAT_QUALITY) })
         assertEquals(
-            "res:1080,fps,vcodec:av01",
+            "res:1080,fps,proto,vcodec:av01",
             sorterOf {
                 copy(videoFormat = FORMAT_QUALITY, videoResolution = 3, supportAv1HardwareDecoding = true)
             },

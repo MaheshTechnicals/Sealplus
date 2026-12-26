@@ -124,7 +124,7 @@
     </string>
     <string name="concurrent_download">Multi-threaded download</string>
     <string name="concurrent_download_desc">Download several parts of a video at once, which is much faster</string>
-    <string name="concurrent_download_num">Downloads up to %d part(s) of a video at the same time. Has no effect while a speed limit is set.</string>
+    <string name="concurrent_download_num">Starts with %d part(s) of a video at the same time, and uses more while the server is slow. Has no effect while a speed limit is set.</string>
     <string name="options">Options</string>
     <string name="additional_settings">Additional settings</string>
     <string name="share_fail_msg">Unable to match URL from shared content</string>
@@ -215,7 +215,7 @@
     <string name="app_update_failed">Failed to update to the latest version</string>
     <string name="update">Update</string>
     <string name="aria2" translatable="false">Aria2</string>
-    <string name="aria2_desc">Use aria2c as the external downloader</string>
+    <string name="aria2_desc">Use aria2c for files from other sites. YouTube videos have a way of their own that is as fast</string>
     <string name="cookies">Cookies</string>
     <string name="cookies_desc">Use Netscape formatted cookies for downloads</string>
     <string name="cookies_file_name" translatable="false">cookies.txt</string>

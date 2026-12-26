@@ -4,9 +4,11 @@
    the compiled files of everything that every run needs.
 2. yt-dlp can keep YouTube's player, which takes most of the time of reading a video. This is off
    because yt-dlp does not delete old players. The app does that itself (FastYtDlp.kt).
-3. YouTube sends the first megabytes of each request fast and the rest slowly. The copy asks for
-   small parts, and for as many at once as "Multi-threaded download" says.
-4. To join picture and sound, yt-dlp wrote the whole file up to six times: for the sound, the
+3. YouTube sends the first megabytes of each request fast and the rest slowly, and many other
+   sites limit each connection. The copy asks for small parts, several at once.
+4. Some servers are far away or busy. The copy then uses more connections, as long as that helps,
+   and replaces a connection that hangs or is much slower than the others.
+5. To join picture and sound, yt-dlp wrote the whole file up to six times: for the sound, the
    subtitles and the metadata, each time once more to move the index to the start. The copy does
    all of it at once, and says how far it is.
 
@@ -20,19 +22,103 @@ import zipfile
 EJS = 'yt_dlp/extractor/youtube/jsc/_builtin/ejs.py'
 DOWNLOAD = 'yt_dlp/YoutubeDL.py'
 FRAGMENTS = 'yt_dlp/downloader/fragment.py'
+DASH = 'yt_dlp/downloader/dash.py'
+HTTP = 'yt_dlp/downloader/http.py'
+NETWORK = 'yt_dlp/networking/_requests.py'
 FFMPEG = 'yt_dlp/postprocessor/ffmpeg.py'
 VIDEO = 'yt_dlp/extractor/youtube/_video.py'
 CHANGES = {
     DOWNLOAD: (
         ('''    def dl(self, name, info, subtitle=False, test=False):
 ''', '''    def dl(self, name, info, subtitle=False, test=False):
-        if not subtitle and not test:
-            info = _in_parts(self, name, info)
+        if not subtitle and not test and not info.get('is_ready'):
+            return _download(self, name, info)
 ''', 1),
+    ),
+    HTTP: (
+        ('        request_extensions = {}\n', '''        watch = info_dict.get('watch')
+        request_extensions = {'timeout': watch.timeout} if watch else {}
+''', 1),
+        ("ctx.block_size = self.params.get('buffersize', 1024)",
+         "ctx.block_size = 65536 if watch else self.params.get('buffersize', 1024)", 1),
+        ('''            request = Request(url, request_data, headers, extensions=request_extensions)
+''', '''            if watch and watch.is_over:
+                raise RetryDownload(Exception('Another part has failed'))
+            request = Request(url, request_data, headers, extensions=request_extensions)
+''', 1),
+        # An error of a site that may not like several connections. One connection then goes on.
+        ('''                elif err.status < 500 or err.status >= 600:
+                    # Unexpected HTTP error
+''', '''                elif err.status < 500 or err.status >= 600 or watch and watch.is_optional:
+                    # Unexpected HTTP error
+''', 1),
+        ('''                data_len = int(data_len) + ctx.resume_len
+''', '''                data_len = int(data_len) + ctx.resume_len
+                if info_dict.get('size') not in (None, data_len):
+                    # Not the part that was asked for
+                    if os.path.exists(ctx.tmpfilename):
+                        os.remove(ctx.tmpfilename)
+                    raise IncompleteRead(data_len, info_dict['size'])
+''', 1),
+        ("RetryManager(self.params.get('retries'), self.report_retry)",
+         "RetryManager(2 if watch and watch.is_optional else self.params.get('retries'), self.report_retry)", 1),
+        ('    HTTPError,\n    TransportError,\n', '    HTTPError,\n    IncompleteRead,\n    TransportError,\n', 1),
+        # A large block would hide for a long time that the connection has become slow.
+        ('''                    block_size = self.best_block_size(after - before, len(data_block))
+''', '''                    block_size = self.best_block_size(after - before, len(data_block))
+                    if watch:
+                        block_size = min(max(block_size, 16384), 131072)
+''', 1),
+        ('''                if data_len is not None and byte_counter == data_len:
+                    break
+''', '''                if data_len is not None and byte_counter == data_len:
+                    break
+
+                if watch and watch.should_reconnect(info_dict, now - start, byte_counter - ctx.resume_len):
+                    retry(TransportError('This connection is much slower than the others'))
+''', 1),
+    ),
+    DASH: (
+        ('''                'url': fragment_url,
+            }
+''', '''                'url': fragment_url,
+                'byte_range': fragment.get('byte_range'),
+            }
+''', 1),
+    ),
+    # Connections that do not fit in here are closed after each part.
+    NETWORK: (
+        ('            max_retries=urllib3.util.retry.Retry(False),\n',
+         '            max_retries=urllib3.util.retry.Retry(False),\n            pool_maxsize=32,\n', 1),
     ),
     FRAGMENTS: (
         ('class FragmentFD(FileDownloader):\n',
          'class FragmentFD(FileDownloader):\n    NEEDS_ALL_PARTS = True\n', 1),
+        ('import contextlib\n', 'import collections\nimport contextlib\n', 1),
+        ('import struct\nimport time\n', 'import struct\nimport threading\nimport time\n', 1),
+        ('''            'downloader_options': info_dict.get('downloader_options', {}),
+''', '''            'downloader_options': info_dict.get('downloader_options', {}),
+            'watch': ctx.get('watch'),
+            'size': traverse_obj(info_dict, ('fragments', ctx['fragment_index'] - 1, 'size')),
+''', 1),
+        # The other parts are not needed any more.
+        ('''                self.report_error(f'fragment {frag_index} not found, unable to continue')
+''', '''                ctx['watch'].is_over = True
+                self.report_error(f'fragment {frag_index} not found, unable to continue')
+''', 1),
+        ('''        ctx['started'] = time.time()
+''', '''        ctx['started'] = time.time()
+        ctx['watch'] = _Watch(info_dict, self.params.get('concurrent_fragment_downloads') or 1)
+''', 1),
+        ('''                progress.thread_reset()
+''', '''                progress.thread_reset()
+                ctx['watch'].on_finished(s.get('downloaded_bytes'), s.get('elapsed'))
+            ctx['watch'].look(progress.downloaded)
+''', 1),
+        ('''            with tpe or concurrent.futures.ThreadPoolExecutor(max_workers) as pool:
+''', '''            with tpe or concurrent.futures.ThreadPoolExecutor(max_workers) as pool:
+                ctx['watch'].pool = pool
+''', 1),
         # yt-dlp leaves out what it cannot get. A file of a known size has to be complete.
         ("if not self.params.get('skip_unavailable_fragments', True):",
          "if not self.params.get('skip_unavailable_fragments', True) or info_dict.get('filesize'):", 1),
@@ -54,8 +140,10 @@ CHANGES = {
         # A link that YouTube refuses stays refused. The app then gets a new one.
         ('''                except (HTTPError, IncompleteRead) as err:
 ''', '''                except (HTTPError, IncompleteRead) as err:
-                    if getattr(err, 'status', None) == 403 and (
-                            info_dict.get('filesize') or '.googlevideo.com/' in fragment['url']):
+                    # The server may not like so many connections.
+                    ctx['watch'].most = ctx['watch'].threads
+                    if ctx['watch'].is_optional or getattr(err, 'status', None) == 403 and (
+                            info_dict.get('filesize') or YOUTUBE in fragment['url']):
                         raise
 ''', 1),
         ("state['total_bytes_estimate'] = progress.total",
@@ -107,37 +195,151 @@ CHANGES = {
          "_store_player_data_to_cache(sts, 'sts', player_url, use_disk_cache=True)", 1),
     ),
 }
+WATCH = '''
+
+YOUTUBE = '.googlevideo.com/'
+
+
+class _Watch:
+    \"\"\"Looks after the connections of one download\"\"\"
+    SECONDS = 2
+    FAST_ENOUGH = 5 << 19  # 2.5 MB/s for each connection
+
+    def __init__(self, info, threads):
+        is_youtube = YOUTUBE in (info.get('url') or '')
+        # A download in parts from a site that did not ask for it. One connection works as well.
+        self.is_optional = bool(info.get('is_optional'))
+        self.is_over = False
+        self.first_timeout = 6 if is_youtube else 8 if self.is_optional else 15
+        self.threads, self.most = threads, max(threads, 24 if is_youtube else 16)
+        self.pool, self.lock = None, threading.Lock()
+        self.time, self.bytes, self.best = 0, 0, 0
+        self.speeds = collections.deque(maxlen=12)
+
+    @property
+    def timeout(self):
+        # The server has shown that it can answer faster.
+        return 6 if len(self.speeds) >= 4 else self.first_timeout
+
+    def look(self, downloaded):
+        \"\"\"Adds connections while they are slow, until that does not help any more\"\"\"
+        if self.pool is None or time.monotonic() - self.time < self.SECONDS:
+            return
+        with self.lock:
+            now = time.monotonic()
+            seconds, speed = now - self.time, (downloaded - self.bytes) / (now - self.time)
+            if seconds < self.SECONDS or self.threads >= self.most:
+                return
+            is_first, self.time, self.bytes = not self.time, now, downloaded
+            if is_first:
+                return
+            if speed < self.best * 1.15:
+                self.most = self.threads
+                return
+            self.best = speed
+            if speed / self.threads < self.FAST_ENOUGH:
+                self._add(min(self.threads, self.most - self.threads))
+
+    def _add(self, count):
+        try:
+            self.pool._max_workers += count
+            for _ in range(count):
+                self.pool._adjust_thread_count()
+            self.threads += count
+        except AttributeError:
+            # Another version of Python
+            self.most = self.threads
+
+    def on_finished(self, size, seconds):
+        if size and seconds:
+            self.speeds.append(size / seconds)
+
+    def should_reconnect(self, part, seconds, size):
+        if seconds < 3 or len(self.speeds) < 4 or part.get('reconnects', 0) >= 3:
+            return False
+        if size / seconds > sorted(self.speeds)[len(self.speeds) // 2] / 4:
+            return False
+        part['reconnects'] = part.get('reconnects', 0) + 1
+        return True
+'''
 IN_PARTS = '''
 
 from .downloader.fragment import FragmentFD
-from .utils import update_url_query
+from .networking import Request as _Request
+from .utils import parse_http_range, parse_qs, update_url_query
 
 # Paused downloads count in parts of this size.
 PART_SIZE = 2 << 20
 PART_LINKS = re.compile(r'https://[^/]+\\.googlevideo\\.com/videoplayback\\?')
 
 
+def _download(ydl, name, info):
+    parts, exit_code = _in_parts(ydl, name, info), ydl._download_retcode
+    try:
+        result = ydl.dl(name, {**parts, 'is_ready': True})
+        if result[0] or not parts.get('is_optional'):
+            return result
+    except Exception:
+        if not parts.get('is_optional'):
+            raise
+    ydl.to_screen('[download] Going on with one connection')
+    # Nothing has failed yet.
+    ydl._download_retcode = exit_code
+    # What is there so far has no gaps. The parts after it are not needed any more.
+    folder, start = os.path.split(f'{name}.part-Frag')
+    for file in os.listdir(folder or '.'):
+        if file.startswith(start):
+            os.remove(os.path.join(folder, file))
+    if os.path.exists(f'{name}.ytdl'):
+        os.remove(f'{name}.ytdl')
+    return ydl.dl(name, {**info, 'is_ready': True})
+
+
 def _in_parts(ydl, name, info):
     \"\"\"The same download as a list of small parts, or unchanged if that is not possible\"\"\"
-    size, url = info.get('filesize'), info.get('url') or ''
+    url = info.get('url') or ''
+    is_youtube = PART_LINKS.match(url)
     other_downloader = ydl.params.get('external_downloader') or {}
-    if (not size or size < 2 * PART_SIZE or not PART_LINKS.match(url) or info.get('fragments')
-            or info.get('protocol') not in ('http', 'https')
+    if (info.get('protocol') not in ('http', 'https') or info.get('fragments')
+            or info.get('is_live') or info.get('request_data') or info.get('impersonate')
             or info.get('section_start') or info.get('section_end')
             or (ydl.params.get('concurrent_fragment_downloads') or 1) < 2
-            or isinstance(other_downloader, str) or 'http' in other_downloader
+            or isinstance(other_downloader, str) or 'http' in other_downloader and not is_youtube
             or not getattr(FragmentFD, 'NEEDS_ALL_PARTS', False)
             or not _can_go_on_in_parts(name)):
         return info
-    starts = range(0, size, PART_SIZE)
+    if is_youtube:
+        size = info.get('filesize') or int_or_none(parse_qs(url).get('clen', [None])[0])
+    else:
+        size = _size_if_parts_work(ydl, info)
+    if not size or size < 2 * PART_SIZE:
+        return info
+    ranges = [(start, min(start + PART_SIZE, size)) for start in range(0, size, PART_SIZE)]
     return {
         **info,
         'protocol': 'http_dash_segments',
+        'filesize': size,
         'downloader_options': {},
+        'is_optional': not is_youtube,
         'fragments': [{
-            'url': update_url_query(url, {'range': f'{start}-{min(start + PART_SIZE, size) - 1}'}),
-        } for start in starts],
+            'url': update_url_query(url, {'range': f'{start}-{end - 1}'}),
+            'size': end - start,
+        } if is_youtube else {
+            'url': url,
+            'byte_range': {'start': start, 'end': end},
+            'size': end - start,
+        } for start, end in ranges],
     }
+
+
+def _size_if_parts_work(ydl, info):
+    headers = {**(info.get('http_headers') or {}), 'Range': 'bytes=0-1', 'Accept-Encoding': 'identity'}
+    try:
+        with contextlib.closing(ydl.urlopen(_Request(info['url'], headers=headers))) as response:
+            start, end, size = parse_http_range(response.headers.get('Content-Range'))
+            return size if response.status == 206 and (start, end) == (0, 1) else None
+    except Exception:
+        return None
 
 
 def _can_go_on_in_parts(name):
@@ -258,7 +460,7 @@ def _add_metadata(step, info, position, files, options, metadata_file):
         options += itertools.chain(*step._get_metadata_opts(info))
     info['__merged_metadata'] = True
 '''
-ADDITIONS = {DOWNLOAD: IN_PARTS, FFMPEG: ALL_AT_ONCE}
+ADDITIONS = {DOWNLOAD: IN_PARTS, FRAGMENTS: WATCH, FFMPEG: ALL_AT_ONCE}
 EXTRACTORS = 'yt_dlp/extractor/'
 COMMON_EXTRACTORS = {
     '__init__.py', 'common.py', 'commonmistakes.py', 'commonprotocols.py', 'extractors.py',

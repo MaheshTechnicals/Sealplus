@@ -959,7 +959,8 @@ object DownloadUtil {
         //
         // PROTOCOL SCOPING: aria2c excels at contiguous HTTP(S)/FTP downloads but adds
         // little for fragmented DASH/HLS (e.g. YouTube high-res, live streams), where
-        // yt-dlp's native --concurrent-fragments is more reliable. We therefore restrict
+        // yt-dlp's native --concurrent-fragments is more reliable. The same is true for all of
+        // YouTube, see assets/fast_ytdlp.py. We therefore restrict
         // aria2c to direct protocols only and let native handle fragmented streams, so
         // both paths can run their respective parallelism (see the call site).
         //
@@ -969,6 +970,8 @@ object DownloadUtil {
         // -k 1M = minimum chunk size 1 MB (allows aggressive splitting; aria2 default 20M)
         // --file-allocation=none   = no preallocation (faster on Android / SAF temp dirs)
         // --max-tries / --retry-wait = resilience against transient network errors
+        // --timeout / --connect-timeout = a connection that hangs is replaced after seconds. With
+        //   aria2's own 60 s, a download stood at 99% for a minute
         // --console-log-level=warn = keep logs clean without breaking progress parsing
         // aria2 refuses more than 16 connections.
         val connections = ARIA2C_CONNECTIONS.getInt().coerceIn(1, 16)
@@ -984,7 +987,8 @@ object DownloadUtil {
                 "aria2c:-x $connections -s $connections -k 1M " +
                     // youtubedl-android adds these two itself only when all protocols use aria2c.
                     "--summary-interval=1 --ca-certificate=${certificates.absolutePath} " +
-                    "--file-allocation=none --max-tries=5 --retry-wait=2 --console-log-level=warn",
+                    "--file-allocation=none --timeout=15 --connect-timeout=10 --max-tries=10 " +
+                    "--retry-wait=2 --console-log-level=warn",
             )
     }
 
@@ -1116,6 +1120,10 @@ object DownloadUtil {
      * codec first, AV1 in 1080p would win over VP9 in 2160p.
      */
     @CheckResult
+    /**
+     * "proto" puts a file before a stream (HLS) of the same video. A stream comes in many small
+     * pieces and is slower. YouTube has some codecs only as a stream, so by codec the stream won.
+     */
     private fun DownloadPreferences.toVideoFormatSorter(): String {
         val resolution =
             when (videoResolution) {
@@ -1132,8 +1140,8 @@ object DownloadUtil {
             // Every device plays these. They are only a preference: without them, another one is taken.
             FORMAT_COMPATIBILITY -> "vcodec:h264,$resolution,acodec:aac"
             FORMAT_QUALITY ->
-                "$resolution,fps,vcodec:${if (supportAv1HardwareDecoding) "av01" else "vp9.2"}"
-            else -> resolution
+                "$resolution,fps,proto,vcodec:${if (supportAv1HardwareDecoding) "av01" else "vp9.2"}"
+            else -> "$resolution,fps,proto"
         }
     }
 
@@ -1482,6 +1490,8 @@ object DownloadUtil {
             request.apply {
                     addOption("--no-mtime")
                     addOption("--continue")
+                    // Hundreds of lines per second would only cost speed. The app shows five.
+                    addOption("--progress-delta", "0.1")
                     enableRetryOptions()
                     //                addOption("-v")
                     addBrowserHeaders(this@with, url)
@@ -1635,6 +1645,8 @@ object DownloadUtil {
                     for (s in request.buildCommand()) Log.d(TAG, s)
                 }
                 .runCatching {
+                    runBlocking { App.librariesReady.await() }
+                    FastYtDlp.prepare(context)
                     val dlStartTime = System.currentTimeMillis()
                     execute(request = this, processId = taskId, callback = progressCallback)
                         .also { downloadTiming[0] = dlStartTime; downloadTiming[1] = System.currentTimeMillis() }

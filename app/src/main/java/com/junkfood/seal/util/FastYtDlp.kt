@@ -42,11 +42,18 @@ object FastYtDlp {
         setYtDlp(copy.takeIf { it.isFile } ?: originalOf(context))
     }
 
-    /** Creates the copy if there is none yet, which takes some seconds. */
+    private var failedCopy: File? = null
+
+    /**
+     * Creates the copy if there is none yet, which takes some seconds. A download waits for it: only
+     * the copy loads several parts at once, so without it the first download after an update of the
+     * app or of yt-dlp was much slower than all others.
+     */
     @Synchronized
     fun prepare(context: Context) {
+        val copy = copyOf(context)
+        if (copy == failedCopy) return
         runCatching {
-                val copy = copyOf(context)
                 if (!copy.isFile) {
                     copiesOf(context).mkdirs()
                     val script = context.cacheDir.resolve(SCRIPT)
@@ -60,6 +67,7 @@ object FastYtDlp {
                 setYtDlp(copy)
             }
             .onFailure {
+                failedCopy = copy
                 Log.w(TAG, "yt-dlp stays as it is: ${it.message}")
                 setYtDlp(originalOf(context))
             }

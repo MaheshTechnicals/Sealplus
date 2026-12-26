@@ -33,7 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ⚡ Speed
 
-* **YouTube at Full Speed** — YouTube sends the start of each request fast and the rest slowly. Videos and sounds are loaded in small parts now, eight at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many, and applies to more than streams now
+* **Full Speed** — YouTube sends the start of each request fast and the rest slowly, and many other sites limit each connection. Files are loaded in small parts now, eight at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many
+* **Steady Speed** — Some videos were much slower than others. While a server is slow, the app now uses up to 24 connections, as long as that helps, and replaces a connection that hangs or is much slower than the others. YouTube formats that come as one file are preferred to slower streams, also when Aria2 is on
+* **Fast from the First Download** — The first download after an update of the app or of yt-dlp was slower than all others
+* **Screen Off** — Downloads longer than two hours no longer stall when the screen is off, and up to Android 13 the Wi-Fi keeps its full speed
 * **Merging Several Times Faster** — Video and audio were written to the file up to six times: for merging, subtitles and metadata, each time once more to move its index to the front. It is done in one go now, which took 8 seconds instead of 37 for a video of 1 GB
 * **Progress While Merging** — "Merging" and "Processing" show how many percent are done, also in the notification
 * **YouTube Info Several Times Faster** — The app keeps YouTube's player, which took most of the 10 to 20 seconds before the formats appeared. Only the first video after YouTube has changed its player still needs that time

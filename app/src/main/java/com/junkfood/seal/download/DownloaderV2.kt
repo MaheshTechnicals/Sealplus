@@ -6,7 +6,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.net.wifi.WifiManager
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshotFlow
@@ -235,20 +237,38 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             .apply { setReferenceCounted(false) }
     }
 
+    /**
+     * With the screen off, Android slows down the Wi-Fi to save power. From Android 14 on, only apps
+     * on the screen can prevent that.
+     */
+    private val wifiLock: WifiManager.WifiLock by lazy {
+        val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        @Suppress("DEPRECATION")
+        wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SealPlus::DownloadWifiLock")
+            .apply { setReferenceCounted(false) }
+    }
+
+    @Volatile private var awakeSince = 0L
+
+    /** A download that still makes progress after two hours needs the wake lock as well. */
+    private fun keepAwake() {
+        if (SystemClock.elapsedRealtime() - awakeSince > 60 * 60 * 1000L) acquireDownloadWakeLock()
+    }
+
     private fun acquireDownloadWakeLock() {
-        runCatching {
-            if (!wakeLock.isHeld) {
-                // Safety timeout (2h) in case a task gets stuck in Running without transitioning
-                // out — prevents an indefinitely-held wake lock from draining the battery.
-                wakeLock.acquire(2 * 60 * 60 * 1000L)
-            }
-        }
+        awakeSince = SystemClock.elapsedRealtime()
+        // Safety timeout (2h) in case a task gets stuck in Running without transitioning out —
+        // prevents an indefinitely-held wake lock from draining the battery. Each call starts the
+        // time again.
+        runCatching { wakeLock.acquire(2 * 60 * 60 * 1000L) }
+        runCatching { if (!wifiLock.isHeld) wifiLock.acquire() }
     }
 
     private fun releaseDownloadWakeLock() {
         runCatching {
             if (wakeLock.isHeld) wakeLock.release()
         }
+        runCatching { if (wifiLock.isHeld) wifiLock.release() }
     }
 
     companion object {
@@ -966,6 +986,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             val now = System.currentTimeMillis()
             if (isNewStage || (detail != null && now - shownAt >= PROGRESS_UI_UPDATE_THROTTLE_MS)) {
                 shownAt = now
+                keepAwake()
                 updateRunning {
                     val progress =
                         when {
