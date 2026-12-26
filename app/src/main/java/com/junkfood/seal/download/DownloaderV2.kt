@@ -990,6 +990,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 updateRunning {
                     val progress =
                         when {
+                            stage == Stage.Live -> PROGRESS_INDETERMINATE
                             detail != null -> detail!!.percent / 100
                             // After "Resume", what was reached before.
                             stage == Stage.Starting || stage == Stage.ReadingInfo -> it.progress
@@ -1026,6 +1027,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         preState: DownloadState.Cancelable,
         reason: PauseReason,
     ): Boolean {
+        // A live stream cannot go on where it was. What is recorded so far becomes the file.
+        if ((preState as? Running)?.stage == Stage.Live) return YtDlpProcess.finish(preState.taskId)
         val res = YtDlpProcess.stop(preState.taskId)
         preState.job.cancel()
         val progress = if (preState is Running) preState.progress else null

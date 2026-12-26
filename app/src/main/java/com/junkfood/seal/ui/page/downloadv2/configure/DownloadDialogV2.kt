@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,6 +82,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -183,6 +187,7 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.TEMPLATE_ID
@@ -378,8 +383,33 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
             overflow = TextOverflow.Clip,
         )
 
+        val need = remember(state) { SiteAccess.needOf(state.throwable.message) }
+        var userName by remember { mutableStateOf("") }
+        var password by remember { mutableStateOf("") }
+        if (need != null && url.isNotEmpty()) {
+            AccessFields(
+                need = need,
+                userName = userName,
+                onUserNameChange = { userName = it },
+                password = password,
+                onPasswordChange = { password = it },
+            )
+        }
+
         Row(modifier = Modifier) {
-            FilledTonalButton(onClick = { onActionPost(state.action) }) { Text(stringResource(R.string.retry)) }
+            FilledTonalButton(
+                onClick = {
+                    when {
+                        password.isEmpty() -> {}
+                        need == SiteAccess.Need.VideoPassword ->
+                            SiteAccess.setVideoPassword(url, password)
+                        userName.isNotEmpty() -> SiteAccess.setLogin(url, userName.trim(), password)
+                    }
+                    onActionPost(state.action)
+                }
+            ) {
+                Text(stringResource(R.string.retry))
+            }
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = {
@@ -395,6 +425,53 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
                 Text(stringResource(R.string.copy_error_report))
             }
         }
+    }
+}
+
+/** For a video or a site that yt-dlp can only open with a password. */
+@Composable
+private fun AccessFields(
+    need: SiteAccess.Need,
+    userName: String,
+    onUserNameChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+) {
+    val isLogin = need == SiteAccess.Need.Login
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text =
+                stringResource(if (isLogin) R.string.needs_login else R.string.needs_video_password),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (isLogin) {
+            Text(
+                text = stringResource(R.string.needs_login_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = userName,
+                onValueChange = onUserNameChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.user_name)) },
+                singleLine = true,
+                keyboardOptions =
+                    KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email),
+            )
+        }
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.password)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
     }
 }
 

@@ -173,6 +173,15 @@
     <string name="status_downloading">Downloading</string>
     <string name="status_canceled">Canceled</string>
     <string name="status_paused">Paused</string>
+    <string name="status_recording">Recording live stream…</string>
+    <string name="stop_and_save">Stop and save</string>
+    <string name="empty_list">This list is empty. Its videos may be private or deleted.</string>
+    <string name="needs_video_password">This video needs a password</string>
+    <string name="needs_login">This site needs an account</string>
+    <string name="needs_login_desc">The app forgets the account when it ends. You can also log in with the browser in Settings &gt; Network &gt; Cookies.</string>
+    <string name="needs_input_hint">Share the link again and choose \"Custom\" to enter it.</string>
+    <string name="user_name">User name</string>
+    <string name="password">Password</string>
     <string name="status_merging">Merging…</string>
     <string name="status_processing">Processing…</string>
     <string name="checking_formats">Checking formats…</string>

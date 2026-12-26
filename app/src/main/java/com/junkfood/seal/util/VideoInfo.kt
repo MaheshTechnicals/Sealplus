@@ -165,13 +165,17 @@ data class Format(
         // kbit/s to bytes: 1000 / 8
         (fileSize ?: fileSizeApprox ?: tbr?.times(durationInSeconds * 125))?.takeIf { it > 0 }
 
-    fun isAudioOnly(): Boolean = vcodec == null || vcodec == "none"
+    // yt-dlp writes "none" for a part that is missing. Without a value it does not know the codec,
+    // which is so for every format of about 150 sites. The file type then says what it is.
+    fun containsVideo(): Boolean =
+        if (vcodec != null) vcodec != "none"
+        else videoExt != "none" && ext != null && ext !in soundFileTypes
 
-    fun isVideoOnly(): Boolean = acodec == null || acodec == "none"
+    fun containsAudio(): Boolean = acodec != "none"
 
-    fun containsVideo(): Boolean = vcodec != null && vcodec != "none"
+    fun isAudioOnly(): Boolean = !containsVideo()
 
-    fun containsAudio(): Boolean = acodec != null && acodec != "none"
+    fun isVideoOnly(): Boolean = !containsAudio()
 
     /** YouTube has some videos twice in the same resolution, once with a higher bitrate. */
     val isPremium: Boolean
@@ -213,6 +217,9 @@ data class Format(
         }
     }
 }
+
+private val soundFileTypes =
+    setOf("mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "wma", "aiff", "ac3", "weba")
 
 @Serializable
 data class VideoClip(val start: Int = 0, val end: Int = 0) {
@@ -289,7 +296,7 @@ data class PlaylistResult(
 ) : YoutubeDLInfo
 
 @Serializable
-data class Thumbnail(val url: String, val height: Double = .0, val width: Double = .0)
+data class Thumbnail(val url: String = "", val height: Double = .0, val width: Double = .0)
 
 @Serializable
 data class PlaylistEntry(

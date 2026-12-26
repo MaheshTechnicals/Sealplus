@@ -37,6 +37,7 @@ import com.junkfood.seal.NotificationActionReceiver.Companion.TASK_ID_KEY
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.Stage
 import com.junkfood.seal.download.Task.DownloadState
 import com.junkfood.seal.ui.page.home.errorSummary
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -286,6 +287,7 @@ object NotificationUtil {
                     context.getString(running.stage.textId) + running.attempt?.let { " ($it)" }.orEmpty()
                 else -> context.getString(R.string.fetching_info)
             }
+        val isRecording = running?.stage == Stage.Live
         val detail = running?.detail
         val amount =
             detail?.total?.let {
@@ -294,13 +296,14 @@ object NotificationUtil {
                     sizeText(detail.done ?: 0),
                     (if (detail.isTotalEstimate) "~" else "") + sizeText(it),
                 )
-            }
+            } ?: detail?.recordedBytes?.let(::sizeText)
         val speed = detail?.speed?.takeIf { it > 0 }?.let { sizeText(it) + "/s" }
         val timeLeft =
             detail?.secondsLeft?.takeIf { it > 0 }?.let {
                 context.getString(R.string.time_left, it.toDurationText())
             }
-        val numbers = listOfNotNull(speed, timeLeft).joinToString(SEPARATOR)
+        val recordedTime = detail?.recordedSeconds?.toDurationText()
+        val numbers = listOfNotNull(speed, timeLeft, recordedTime).joinToString(SEPARATOR)
 
         val builder =
             progressBuilder(state.viewState.title)
@@ -325,6 +328,8 @@ object NotificationUtil {
         when {
             paused != null ->
                 addButton(R.drawable.outline_play_arrow_24, R.string.resume, ACTION_RESUME_TASK)
+            isRecording ->
+                addButton(R.drawable.outline_stop_24, R.string.stop_and_save, ACTION_PAUSE_TASK)
             !isCommand -> addButton(R.drawable.outline_pause_24, R.string.pause, ACTION_PAUSE_TASK)
         }
         addButton(R.drawable.outline_cancel_24, R.string.cancel, ACTION_CANCEL_TASK)

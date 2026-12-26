@@ -45,6 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Queue Without Pauses** — The next video of the queue is read while the current one downloads
 * **Large Playlists** — Every item has its own link now, so yt-dlp no longer reads the whole playlist again for each of them. Adding hundreds of items does not freeze the app
 
+### 🌍 Sites
+
+* **Passwords and Accounts** — For videos with a password and sites that need an account, the app asks for them. They are forgotten when the app ends. Before, there was only an error
+* **Live Streams** — "Stop and save" ends a recording and keeps what is there. Before, pausing or canceling threw it away. The card shows the size and the time
+* **More Sites Can Be Read** — The app could not open lists of Niconico because their data looks a little different. It copes with such differences on all sites now
+* **Unknown Codecs** — About 150 sites do not say which codecs their videos have. The app took them for sound files
+* **Finished Means Saved** — A finished download no longer fails because its cover or metadata cannot be added. Covers of songs with "%" in the name and videos of US television with old captions work now
+* **Links** — Links with brackets, or with letters of any language, are found completely in shared text
+* **Browser Only** — If yt-dlp says that an unknown site only answers browsers, the app tries again as one (64-bit ARM)
+
 ### 🔔 Notifications
 
 * **New Design** — Picture, stage, size, speed and time left, with buttons for Pause, Resume and Cancel. Failed downloads have Retry, finished ones Share

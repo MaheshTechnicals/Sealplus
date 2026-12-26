@@ -60,6 +60,15 @@ class DownloadProgressTest {
     }
 
     @Test
+    fun readsRecordings() {
+        val live = DownloadProgress.parse("[live] 12900352 35")!!
+        assertEquals(12900352L, live.done)
+        assertEquals(35, live.recordedSeconds)
+        assertNull(live.total)
+        assertEquals(Stage.Live, StageTracker(false).apply { onLine("[live] 12900352 35") }.stage)
+    }
+
+    @Test
     fun readsFfmpeg() {
         assertEquals(42.3f, DownloadProgress.parse("[Merger] 42.3%")!!.percent)
         assertNull(DownloadProgress.parse("[Merger] 42.3%")!!.total)

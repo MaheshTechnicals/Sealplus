@@ -298,7 +298,7 @@ object DownloadUtil {
     ): Result<YoutubeDLInfo> =
         runCatching {
             infoPrefetch.find(playlistURL, optionsOf(playlistURL, downloadPreferences))?.let {
-                val known = jsonFormat.decodeFromString<PlaylistResult>(it.file.readText())
+                val known = SiteJson.decode<PlaylistResult>(it.file.readText())
                 // For a video that is part of a playlist, only the video was read.
                 if (known.type == "playlist") return Result.success(known.flattened())
             }
@@ -317,6 +317,7 @@ object DownloadUtil {
                 // failing reasonably fast on genuinely dead hosts.
                 addOption("-R", "3")
                 addOption("--socket-timeout", "15")
+                addSiteAccess(playlistURL)
                 downloadPreferences.run {
                     if (extractAudio) {
                         addOption("-x")
@@ -336,10 +337,10 @@ object DownloadUtil {
                     }
                 }
             }
-            execute(request, taskKey).out.run {
-                val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
+            executeForInfo(request, taskKey).out.run {
+                val playlistInfo = SiteJson.decode<PlaylistResult>(this)
                 if (playlistInfo.type != "playlist") {
-                    jsonFormat.decodeFromString<VideoInfo>(this)
+                    SiteJson.decode<VideoInfo>(this)
                 } else playlistInfo.flattened()
             }
         }
@@ -355,16 +356,38 @@ object DownloadUtil {
         taskKey: String? = null,
     ): Result<VideoInfo> = runCatching { parseVideoInfo(readInfo(request, taskKey)) }
 
+    private const val LIKE_A_BROWSER = "generic:impersonate"
+
+    /** What the user has typed for this link, and what its site is known to need. */
+    private fun YoutubeDLRequest.addSiteAccess(url: String) {
+        SiteAccess.optionsFor(url).forEach { (option, value) -> addOption(option, value) }
+        if (SiteAccess.isBrowserOnly(url)) addOption("--extractor-args", LIKE_A_BROWSER)
+    }
+
+    /**
+     * For a site that it does not know, yt-dlp can look like a browser, but does not do so by
+     * itself. It names the option when that would help.
+     */
+    private fun executeForInfo(request: YoutubeDLRequest, taskKey: String?): YoutubeDLResponse =
+        try {
+            execute(request, taskKey)
+        } catch (error: YoutubeDLException) {
+            val url = request.buildCommand().last()
+            val wouldHelp = error.message.orEmpty().contains(LIKE_A_BROWSER)
+            if (!wouldHelp || !SiteAccess.setBrowserOnly(url)) throw error
+            execute(request.addOption("--extractor-args", LIKE_A_BROWSER), taskKey)
+        }
+
     /** The JSON text that yt-dlp prints for [request]. */
     private fun readInfo(request: YoutubeDLRequest, taskKey: String?): String {
-        val response = execute(request, taskKey)
+        val response = executeForInfo(request, taskKey)
         // Formats are missing now, without any error.
         return if (FastYtDlp.forgetBrokenPlayer(context, response.err)) execute(request, taskKey).out
         else response.out
     }
 
     private fun parseVideoInfo(json: String, url: String? = null): VideoInfo {
-        val info = jsonFormat.decodeFromString<VideoInfo>(json)
+        val info = SiteJson.decode<VideoInfo>(json)
         return (if (url != null) info.copy(originalUrl = url) else info).also {
             // Only makes the download start faster.
             runCatching { savedVideoInfo.save(it, json) }
@@ -382,6 +405,7 @@ object DownloadUtil {
         InfoOptions(
             site = {
                 addBrowserHeaders(this@infoOptions, url)
+                addSiteAccess(url)
                 if (cookies) {
                     enableCookies(userAgentString)
                 }
@@ -1495,6 +1519,7 @@ object DownloadUtil {
                     enableRetryOptions()
                     //                addOption("-v")
                     addBrowserHeaders(this@with, url)
+                    addSiteAccess(url)
                     if (cookies) {
                         // runCatching inside apply (which is inline) lets us use return
                         // to surface cookie-setup failures as Result.failure — the non-local
@@ -1642,7 +1667,7 @@ object DownloadUtil {
 
                     addOption("-o", outputBuilder.append(output).toString())
 
-                    for (s in request.buildCommand()) Log.d(TAG, s)
+                    for (s in SiteAccess.withoutSecrets(buildCommand())) Log.d(TAG, s)
                 }
                 .runCatching {
                     runBlocking { App.librariesReady.await() }

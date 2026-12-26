@@ -434,19 +434,19 @@ private fun FormatPageImpl(
 
     // Initial format separation (before validation)
     val rawVideoOnlyFormats = remember(videoInfo, mp4Only) {
-        allFormats.filter { it.vcodec != "none" && it.acodec == "none" }
+        allFormats.filter { it.containsVideo() && it.isVideoOnly() }
             .reversed()
             .keepMp4("mp4")
     }
     val rawAudioOnlyFormats = remember(videoInfo, mp4Only) {
-        allFormats.filter { it.acodec != "none" && it.vcodec == "none" }
+        allFormats.filter { it.containsAudio() && it.isAudioOnly() }
             .reversed()
             .originalSoundFirst()
             .keepMp4("m4a")
     }
     // Original video+audio combined formats (usually lower quality like 360p, 480p)
     val rawVideoAudioFormats = remember(videoInfo, mp4Only) {
-        allFormats.filter { it.acodec != "none" && it.vcodec != "none" }
+        allFormats.filter { it.containsVideo() && it.containsAudio() }
             .reversed()
             .keepMp4("mp4")
     }

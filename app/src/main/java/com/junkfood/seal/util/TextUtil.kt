@@ -92,9 +92,15 @@ fun String.isNumberInRange(start: Int, end: Int): Boolean {
     return num in start..end
 }
 
-/** Also accepts "( ) ! ; * $ '" inside a link, but not at its end, where they belong to the text. */
+private const val LETTERS = "\\p{L}\\p{M}\\p{N}_"
+
+/**
+ * Letters of all languages belong to a link, and also "( ) [ ] { } | ! ; * $ '" inside it. At its
+ * end they belong to the text around it, as do the full stops and commas of all languages.
+ */
 private const val URL_REGEX_PATTERN =
-    "(?i)https?://[\\w\\-_]+(\\.[\\w\\-_]+)+([\\w\\-.,@?^=%&:/~+#()!;*$']*[\\w\\-@?^=%&/~+#])?"
+    "(?i)https?://(?:[$LETTERS\\-.~%!$&'*+;=:]+@)?[$LETTERS\\-]+(?:\\.[$LETTERS\\-]+)+" +
+        "(?:[$LETTERS\\-.,@?^=%&:/~+#()\\[\\]{}|!;*$']*[$LETTERS\\-@?^=%&/~+#)])?"
 
 fun String.isNumberInRange(range: IntRange): Boolean = this.isNumberInRange(range.first, range.last)
 
@@ -140,13 +146,22 @@ fun findURLsFromString(input: String, firstMatchOnly: Boolean = false): List<Str
     with(pattern.matcher(input)) {
         if (!firstMatchOnly) {
             while (find()) {
-                result += group()
+                result += group().withoutLooseBracket()
             }
         } else {
-            if (find()) result += (group())
+            if (find()) result += group().withoutLooseBracket()
         }
     }
     return result
+}
+
+/** In "(see https://example.com/a)" the last bracket is not part of the link. */
+private fun String.withoutLooseBracket(): String {
+    var link = this
+    while (link.endsWith(')') && link.count { it == ')' } > link.count { it == '(' }) {
+        link = link.dropLast(1).trimEnd('.', ',', ':', ';', '!', '\'', '*', ']', '}', '|')
+    }
+    return link
 }
 
 fun connectWithDelimiter(vararg strings: String?, delimiter: String): String =

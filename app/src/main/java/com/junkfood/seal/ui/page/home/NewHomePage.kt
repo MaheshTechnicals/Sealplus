@@ -64,6 +64,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PlaylistAdd
@@ -151,6 +152,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.Stage
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.LocalGradientDarkMode
@@ -218,6 +220,7 @@ import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
 import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.shortSizeText
+import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.toDurationText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1690,20 +1693,30 @@ fun ActiveDownloadCard(
                 shortSizeText(context, detail.done ?: 0),
                 (if (detail.isTotalEstimate) "~" else "") + shortSizeText(context, it),
             )
-        }
+        } ?: detail?.recordedBytes?.let { shortSizeText(context, it) }
     val speedEtaText =
         listOfNotNull(
                 detail?.speed?.takeIf { it > 0 }?.let { shortSizeText(context, it) + "/s" },
                 detail?.secondsLeft?.takeIf { it > 0 }?.let {
                     stringResource(R.string.time_left, it.toDurationText())
                 },
+                detail?.recordedSeconds?.toDurationText(),
             )
             .joinToString(separator = "  •  ")
             .ifEmpty { null }
 
-    val errorText = remember(downloadState) {
-        (downloadState as? Task.DownloadState.Error)?.let { errorSummary(it.throwable.message) }
-    }
+    val errorMessage = (downloadState as? Task.DownloadState.Error)?.throwable?.message
+    val errorText =
+        when (SiteAccess.needOf(errorMessage)) {
+            SiteAccess.Need.VideoPassword -> R.string.needs_video_password
+            SiteAccess.Need.Login -> R.string.needs_login
+            null -> null
+        }?.let { stringResource(it) + ". " + stringResource(R.string.needs_input_hint) }
+            ?: remember(errorMessage) { errorSummary(errorMessage) }
+    // A live stream cannot be paused, only ended.
+    val isRecording = (downloadState as? Task.DownloadState.Running)?.stage == Stage.Live
+    val pauseIcon = if (isRecording) Icons.Outlined.Stop else Icons.Outlined.Pause
+    val pauseText = stringResource(if (isRecording) R.string.stop_and_save else R.string.pause)
     
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1830,8 +1843,8 @@ fun ActiveDownloadCard(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Pause,
-                            contentDescription = stringResource(R.string.pause),
+                            imageVector = pauseIcon,
+                            contentDescription = pauseText,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1871,14 +1884,14 @@ fun ActiveDownloadCard(
                         // Pause option for running downloads
                         if (downloadState is Task.DownloadState.Running) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.pause)) },
+                                text = { Text(pauseText) },
                                 onClick = {
                                     onAction(UiAction.Pause)
                                     showMenu = false
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Outlined.Pause,
+                                        imageVector = pauseIcon,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary
                                     )

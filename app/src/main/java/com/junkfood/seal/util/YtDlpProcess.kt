@@ -23,6 +23,13 @@ object YtDlpProcess {
         return wasRunning
     }
 
+    /**
+     * Ends the recording of a live stream with this [id]. yt-dlp then finishes the file as usual,
+     * so this is only for a run that is recording.
+     */
+    fun finish(id: String): Boolean =
+        runCatching { Process.sendSignal(pidOf(id), OsConstants.SIGINT) }.isSuccess
+
     /** The library keeps the processes to itself. Their text is "Process[pid=1234, …]". */
     private fun pidOf(id: String): Int {
         val field = YoutubeDL::class.java.getDeclaredField("idProcessMap").apply { isAccessible = true }

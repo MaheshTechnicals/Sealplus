@@ -8,9 +8,11 @@
    sites limit each connection. The copy asks for small parts, several at once.
 4. Some servers are far away or busy. The copy then uses more connections, as long as that helps,
    and replaces a connection that hangs or is much slower than the others.
-5. To join picture and sound, yt-dlp wrote the whole file up to six times: for the sound, the
+5. A live stream is recorded by ffmpeg, which kept to itself how much it has. The copy prints it.
+6. To join picture and sound, yt-dlp wrote the whole file up to six times: for the sound, the
    subtitles and the metadata, each time once more to move the index to the start. The copy does
    all of it at once, and says how far it is.
+7. A file that is there is not given up because its picture or its metadata cannot be added.
 
 A change that does not fit the version of yt-dlp is left out. The rest still works.
 """
@@ -24,6 +26,7 @@ DOWNLOAD = 'yt_dlp/YoutubeDL.py'
 FRAGMENTS = 'yt_dlp/downloader/fragment.py'
 DASH = 'yt_dlp/downloader/dash.py'
 HTTP = 'yt_dlp/downloader/http.py'
+EXTERNAL = 'yt_dlp/downloader/external.py'
 NETWORK = 'yt_dlp/networking/_requests.py'
 FFMPEG = 'yt_dlp/postprocessor/ffmpeg.py'
 VIDEO = 'yt_dlp/extractor/youtube/_video.py'
@@ -33,6 +36,17 @@ CHANGES = {
 ''', '''    def dl(self, name, info, subtitle=False, test=False):
         if not subtitle and not test and not info.get('is_ready'):
             return _download(self, name, info)
+''', 1),
+        ('''            if self.params.get('ignoreerrors') is True:
+                self.report_error(e)
+                return infodict
+''', '''            if self.params.get('ignoreerrors') is True:
+                self.report_error(e)
+                return infodict
+            if type(pp).__name__ in ('FFmpegMetadataPP', 'EmbedThumbnailPP', 'FFmpegEmbedSubtitlePP',
+                                     'FFmpegThumbnailsConvertorPP', 'FFmpegSubtitlesConvertorPP'):
+                self.report_warning(f'{pp.pp_key()}: {e}. The file stays without it')
+                return infodict
 ''', 1),
     ),
     HTTP: (
@@ -150,6 +164,21 @@ CHANGES = {
          "state['total_bytes' if info_dict.get('filesize') else 'total_bytes_estimate'] = progress.total",
          1),
     ),
+    EXTERNAL: (
+        ('''        with Popen(args, stdin=subprocess.PIPE, env=env) as proc:
+            if piped:
+''', '''        report = info_dict.get('is_live') and not piped and tmpfilename != '-'
+        if report:
+            args[1:1] = ['-nostats', '-stats_period', '1', '-progress', 'pipe:1']
+        with Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE if report else None,
+                   env=env) as proc:
+            if report:
+                threading.Thread(
+                    target=_report_recording, args=(proc.stdout, self.to_screen), daemon=True).start()
+            if piped:
+''', 1),
+        ('import tempfile\nimport time\n', 'import tempfile\nimport threading\nimport time\n', 1),
+    ),
     FFMPEG: (
         # Only needed to play a file while it loads from the web. For a large one it takes as long
         # as writing it a second time.
@@ -158,10 +187,21 @@ CHANGES = {
                     args += ['-movflags', '+faststart']
 ''', 1),
         ('import subprocess\nimport time\n', 'import subprocess\nimport threading\nimport time\n', 1),
+        # ffmpeg takes "100%" in the name of a picture for the place of a number.
+        ('''            if name == 'i':
+                args.append('-i')
+''', '''            if name == 'i':
+                if '%' in file and file.endswith(('.jpg', '.jpeg', '.png', '.webp')):
+                    args = ['-f', 'image2', '-pattern_type', 'none', *args]
+                args.append('-i')
+''', 1),
         ('''        _, stderr, returncode = Popen.run(
             cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.PIPE)
         if returncode not in variadic(expected_retcodes):
 ''', '''        stderr, returncode = _run_and_report(cmd, self.to_screen)
+        if returncode and 'codec not currently supported in container' in stderr and '0' in cmd:
+            # Captions of US television. They are in the picture as well.
+            stderr, returncode = _run_and_report([*cmd[:-1], '-map', '-0:s', cmd[-1]], self.to_screen)
         if returncode not in variadic(expected_retcodes):
 ''', 1),
         ('''        self.run_ffmpeg_multiple_files(info['__files_to_merge'], temp_filename, args)
@@ -460,7 +500,17 @@ def _add_metadata(step, info, position, files, options, metadata_file):
         options += itertools.chain(*step._get_metadata_opts(info))
     info['__merged_metadata'] = True
 '''
-ADDITIONS = {DOWNLOAD: IN_PARTS, FRAGMENTS: WATCH, FFMPEG: ALL_AT_ONCE}
+RECORDING = '''
+
+def _report_recording(lines, to_screen):
+    values = {}
+    for line in lines:
+        name, _, value = line.decode().strip().partition('=')
+        values[name] = int(value) if value.isdigit() else 0
+        if name == 'progress' and values.get('total_size'):
+            to_screen(f'[live] {values["total_size"]} {values.get("out_time_us", 0) // 1000000}')
+'''
+ADDITIONS = {EXTERNAL: RECORDING, DOWNLOAD: IN_PARTS, FRAGMENTS: WATCH, FFMPEG: ALL_AT_ONCE}
 EXTRACTORS = 'yt_dlp/extractor/'
 COMMON_EXTRACTORS = {
     '__init__.py', 'common.py', 'commonmistakes.py', 'commonprotocols.py', 'extractors.py',

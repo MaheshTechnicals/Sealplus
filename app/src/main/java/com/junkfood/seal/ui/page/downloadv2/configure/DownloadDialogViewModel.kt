@@ -3,6 +3,7 @@ package com.junkfood.seal.ui.page.downloadv2.configure
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.junkfood.seal.App
+import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
@@ -165,7 +166,8 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         earlyUrl = url
         // Not in the scope of this view model: a task can still wait for it when the sheet is gone.
         App.applicationScope.launch(Dispatchers.IO) {
-            DownloadUtil.prefetchVideoInfo(url, preferences)
+            // Only to save time. An error is shown when the user really wants the video.
+            runCatching { DownloadUtil.prefetchVideoInfo(url, preferences) }
         }
     }
 
@@ -252,7 +254,14 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         val audioOnly = preferences.extractAudio
         when (info) {
             is PlaylistResult ->
-                showSelection(SelectionState.PlaylistSelection(info, audioOnly = audioOnly))
+                if (info.entries.isNullOrEmpty()) {
+                    val message = App.context.getString(R.string.empty_list)
+                    mSheetStateFlow.update {
+                        SheetState.Error(Action.FetchPlaylist(url, preferences), Throwable(message))
+                    }
+                } else {
+                    showSelection(SelectionState.PlaylistSelection(info, audioOnly = audioOnly))
+                }
 
             is VideoInfo ->
                 when {

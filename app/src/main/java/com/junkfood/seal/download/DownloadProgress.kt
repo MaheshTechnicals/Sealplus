@@ -11,9 +11,12 @@ data class DownloadProgress(
     val isTotalEstimate: Boolean = false,
     val speed: Long? = null,
     val secondsLeft: Int? = null,
+    // Only for a live stream, which has no end yet.
+    val recordedBytes: Long? = null,
+    val recordedSeconds: Int? = null,
 ) {
     val done: Long?
-        get() = total?.let { (it * percent / 100).toLong() }
+        get() = recordedBytes ?: total?.let { (it * percent / 100).toLong() }
 
     private fun timeLeft(): Int? {
         val bytesLeft = (total ?: return null) - (done ?: return null)
@@ -21,6 +24,8 @@ data class DownloadProgress(
     }
 
     companion object {
+        const val NO_PERCENT = -1f
+
         // [download]  45.3% of ~  10.00MiB at    2.50MiB/s ETA 00:03 (frag 3/259)
         private val ytDlpLine = Regex("""^\[download]\s+([\d.]+)%(?: of\s+(~?)\s*([\d.]+)([KMGT]?i?B))?""")
         private val nothingFinished = Regex("""\(frag 0/(?!1\))\d+\)""")
@@ -35,10 +40,20 @@ data class DownloadProgress(
         // [Merger] 42.3%, from assets/fast_ytdlp.py
         private val ffmpegLine = Regex("""^\[\w+] ([\d.]+)%$""")
 
+        // [live] 12900352 35, from assets/fast_ytdlp.py
+        private val liveLine = Regex("""^\[live] (\d+) (\d+)$""")
+
         /** Null for all other lines. */
         fun parse(line: String): DownloadProgress? =
             parseYtDlp(line)
                 ?: parseAria2(line)
+                ?: liveLine.find(line)?.destructured?.let { (bytes, seconds) ->
+                    DownloadProgress(
+                        percent = NO_PERCENT,
+                        recordedBytes = bytes.toLong(),
+                        recordedSeconds = seconds.toInt(),
+                    )
+                }
                 ?: ffmpegLine.find(line)?.let { DownloadProgress(it.groupValues[1].toFloat()) }
 
         private fun parseYtDlp(line: String): DownloadProgress? {
@@ -97,6 +112,7 @@ enum class Stage(val textId: Int) {
     Starting(R.string.status_downloading),
     ReadingInfo(R.string.fetching_info),
     Video(R.string.status_downloading_video),
+    Live(R.string.status_recording),
     Audio(R.string.status_downloading_audio),
     Merging(R.string.status_merging),
     Processing(R.string.status_processing),
@@ -123,6 +139,7 @@ class StageTracker(private val isAudioDownload: Boolean) {
         }
         stage =
             when {
+                line.startsWith("[live] ") -> Stage.Live
                 line.startsWith("[Merger]") -> Stage.Merging
                 processors.any { line.startsWith(it) } -> Stage.Processing
                 DownloadProgress.parse(line) != null ->
