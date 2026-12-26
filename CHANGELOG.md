@@ -40,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Back on the Lock Screen** — Returns to SealPlus Extras instead of leaving it
 * **Aria2c Connections** — The setting says when it has no effect because Aria2 is off
 
+### 🌍 Blocked in Your Country
+
+* **Videos From Other Countries** — When a site says that a video is not available in your country, the app says so in plain words, names the countries where it is, and tells what helps. With a VPN app, tap Retry and it continues
+* **Your Proxies** — In SealPlus Extras you can add as many HTTP and SOCKS5 proxies as you like, or import the whole list of your provider. Each one is tested when you save it, and shown with its country and speed
+* **The Right Country by Itself** — For a blocked video, the app takes a proxy from a country where the video is available. Everything else keeps its full speed without a proxy
+* **Choose Every Time** — "Use a proxy" in the download sheet, the message about a blocked video and the menu of the in-app browser let you choose one of your proxies
+* **Blocked Sites** — Sites that cannot be reached at all are tried through a proxy as well, and the browser offers one. TikTok opens in India again, for example
+* **Without a Proxy** — For sites that only look at what the request says about its origin, the app tries that by itself
+
 ### ⚡ Speed
 
 * **Full Speed** — YouTube sends the start of each request fast and the rest slowly, and many other sites limit each connection. Files are loaded in small parts now, eight at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many

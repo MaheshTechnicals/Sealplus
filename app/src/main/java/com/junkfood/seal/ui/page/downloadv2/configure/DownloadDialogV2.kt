@@ -1,6 +1,9 @@
 package com.junkfood.seal.ui.page.downloadv2.configure
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -138,6 +141,8 @@ import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.ui.common.HapticFeedback.longPressHapticFeedback
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.motion.materialSharedAxisX
+import com.junkfood.seal.ui.page.settings.network.ProxyChips
+import com.junkfood.seal.ui.page.settings.network.ProxyEditDialog
 import com.junkfood.seal.ui.component.ButtonChip
 import com.junkfood.seal.ui.component.DrawerSheetSubtitle
 import com.junkfood.seal.ui.component.GradientCircularProgressIndicator
@@ -187,6 +192,8 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.CountryAccess
+import com.junkfood.seal.util.ProxyStore
 import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
@@ -373,20 +380,25 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 12.dp),
         )
-        Text(
-            text = state.throwable.message.toString(),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier =
-                Modifier.padding(vertical = 16.dp, horizontal = 20.dp).fillMaxWidth(),
-            maxLines = 20,
-            overflow = TextOverflow.Clip,
-        )
-
         val need = remember(state) { SiteAccess.needOf(state.throwable.message) }
+        // The app says it in its own words then.
+        if (need != SiteAccess.Need.OtherCountry) {
+            Text(
+                text = state.throwable.message.toString(),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier.padding(vertical = 16.dp, horizontal = 20.dp).fillMaxWidth(),
+                maxLines = 20,
+                overflow = TextOverflow.Clip,
+            )
+        }
+
         var userName by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
-        if (need != null && url.isNotEmpty()) {
+        if (need == SiteAccess.Need.OtherCountry || need == SiteAccess.Need.WorkingProxy) {
+            CountryFields(url = url, need = need, message = state.throwable.message)
+        } else if (need != null && url.isNotEmpty()) {
             AccessFields(
                 need = need,
                 userName = userName,
@@ -426,6 +438,97 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
             }
         }
     }
+}
+
+/** For a video that its site does not show in this country. */
+@Composable
+private fun CountryFields(url: String, need: SiteAccess.Need, message: String?) {
+    var chosenId by remember(url) { mutableStateOf(CountryAccess.proxyFor(url)?.id) }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text =
+                stringResource(
+                    if (need == SiteAccess.Need.WorkingProxy) R.string.needs_working_proxy
+                    else R.string.needs_other_country
+                ),
+            modifier = Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        CountryAccess.countriesIn(message)?.let {
+            Text(
+                text = stringResource(R.string.needs_other_country_only, it),
+                modifier = Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Text(
+            text = stringResource(R.string.needs_other_country_desc),
+            modifier = Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ProxyChips(
+            selectedId = chosenId,
+            onSelect = {
+                chosenId = it.id
+                CountryAccess.choose(url, it.id)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            errorMessage = message,
+        )
+    }
+}
+
+/** Lets the user download [urls] through a proxy from the start, for example for another country. */
+@Composable
+private fun ProxyChoice(urls: List<String>, chosenId: String?, onChoose: (String?) -> Unit) {
+    var isAdding by remember { mutableStateOf(false) }
+
+    fun choose(id: String?) {
+        urls.forEach { CountryAccess.choose(it, id) }
+        onChoose(id)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth().toggleable(value = chosenId != null, role = Role.Switch) { isOn ->
+                        if (!isOn) choose(null)
+                        else ProxyStore.default?.let { choose(it.id) } ?: run { isAdding = true }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Public,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+                Column(modifier = Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) {
+                    Text(
+                        text = stringResource(R.string.proxy_use_one),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        text = stringResource(R.string.proxy_use_one_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = chosenId != null, onCheckedChange = null)
+            }
+            if (chosenId != null) ProxyChips(selectedId = chosenId, onSelect = { choose(it.id) })
+        }
+    }
+    if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = { choose(it.id) })
 }
 
 /** For a video or a site that yt-dlp can only open with a password. */
@@ -529,6 +632,7 @@ private fun DownloadDialogContent(
                         preferences = preferences,
                         onPreferencesUpdate = onPreferencesUpdate,
                         onPresetEdit = onPresetEdit,
+                        urls = state.urlList,
                         onDismissRequest = { onActionPost(Action.HideSheet) },
                     ) {
                         onActionPost(
@@ -685,7 +789,9 @@ private fun ConfigurePage(
     val usePreset = !useFormatSelection || selectedType == Playlist
     val canProceed = selectedType in config.typeEntries
 
-    LaunchedEffect(url, selectedType, preferences) {
+    var proxyId by remember(url) { mutableStateOf(CountryAccess.proxyFor(url)?.id) }
+
+    LaunchedEffect(url, selectedType, preferences, proxyId) {
         if (selectedType != Audio && selectedType != Video) return@LaunchedEffect
         // Not for a sheet that was opened by mistake.
         delay(300)
@@ -783,6 +889,7 @@ private fun ConfigurePage(
             }
         }
         Spacer(Modifier.height(8.dp))
+        ProxyChoice(urls = listOf(url), chosenId = proxyId, onChoose = { proxyId = it })
         var expanded by remember { mutableStateOf(false) }
         ExpandableTitle(expanded = expanded, onClick = { expanded = !expanded }) {
             settingChips(selectedType)
@@ -853,6 +960,7 @@ fun ConfigurePagePlaylistVariant(
     preferences: DownloadUtil.DownloadPreferences,
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
     onPresetEdit: (DownloadType?) -> Unit = {},
+    urls: List<String> = emptyList(),
     onDismissRequest: () -> Unit,
     onDownload: (DownloadType) -> Unit,
 ) {
@@ -886,6 +994,10 @@ fun ConfigurePagePlaylistVariant(
                 onEdit = { onPresetEdit(selectedType) },
             )
             FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
+            if (urls.isNotEmpty()) {
+                var proxyId by remember(urls) { mutableStateOf(CountryAccess.proxyFor(urls.first())?.id) }
+                ProxyChoice(urls = urls, chosenId = proxyId, onChoose = { proxyId = it })
+            }
         }
         var expanded by remember { mutableStateOf(false) }
         ExpandableTitle(

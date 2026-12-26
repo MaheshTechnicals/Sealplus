@@ -72,6 +72,7 @@ import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
 import kotlinx.coroutines.launch
@@ -89,6 +90,8 @@ private sealed interface Overlay {
     data object SavedPages : Overlay
 
     data object ClearData : Overlay
+
+    data object ChooseProxy : Overlay
 
     data class LongPress(val target: LongPressTarget) : Overlay
 
@@ -143,6 +146,22 @@ fun BrowserPage(
                 if (overlay == null) overlay = Overlay.Popup(popup, url) else popup.unload()
             }
 
+            override fun offerProxy(tab: BrowserTab) {
+                if (tab !== BrowserSession.current || BrowserProxy.current != null) return
+                if (!BrowserProxy.isSupported) return
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result =
+                        snackbar.showSnackbar(
+                            message = context.getString(R.string.browser_site_blocked),
+                            actionLabel = context.getString(R.string.browser_use_proxy),
+                            duration = SnackbarDuration.Long,
+                        )
+                    if (result == SnackbarResult.ActionPerformed && overlay == null)
+                        overlay = Overlay.ChooseProxy
+                }
+            }
+
             override fun showLongPress(target: LongPressTarget) {
                 overlay = Overlay.LongPress(target)
             }
@@ -155,6 +174,7 @@ fun BrowserPage(
         }
     }
 
+    remember { BrowserProxy.applySettings() }
     val signInTab = remember {
         signInUrl?.let {
             // Douyin's login page sends mobile browsers straight to the download page of its app
@@ -218,6 +238,11 @@ fun BrowserPage(
     fun openInNewTab(url: String) {
         overlay = null
         BrowserSession.open(BrowserTab(url, opener = tab))
+    }
+
+    fun downloadThisPage() {
+        BrowserProxy.carryOver(tab.pageUrl)
+        onDownloadPage(tab.pageUrl)
     }
 
     /** The browser stays open, so several files of a page can be downloaded one after the other. */
@@ -301,6 +326,7 @@ fun BrowserPage(
                             onNewTab = { BrowserSession.open(BrowserTab(HOME_URL)) },
                             onSavedPages = { overlay = Overlay.SavedPages },
                             onFind = { isFinding = true },
+                            onChooseProxy = { overlay = Overlay.ChooseProxy },
                             onClearData = { overlay = Overlay.ClearData },
                         )
                     },
@@ -339,7 +365,7 @@ fun BrowserPage(
                     onOtherPages = onOtherPages,
                     pageTitle = tab.title.ifBlank { tab.url },
                     onDownloadPage =
-                        { onDownloadPage(tab.pageUrl) }.takeIf { tab.pageUrl.startsWith("http") },
+                        ::downloadThisPage.takeIf { tab.pageUrl.startsWith("http") },
                     onOpen = { overlay = Overlay.ConfirmMedia(it) },
                     onCopyLink = {
                         clipboard.setText(AnnotatedString(it.url))
@@ -372,6 +398,17 @@ fun BrowserPage(
                     }
                 )
             }
+        Overlay.ChooseProxy ->
+            ProxyPickerDialog(
+                selectedId = BrowserProxy.current?.id,
+                canPickNone = true,
+                problemWith = BrowserProxy::problemWith,
+                onPick = {
+                    overlay = null
+                    BrowserProxy.choose(it) { tab.openAgain() }
+                },
+                onDismiss = { overlay = null },
+            )
         Overlay.ClearData ->
             ClearDataDialog(onDismiss = { overlay = null }, onCleared = { tab.webView?.clearCache(true) })
         is Overlay.LongPress ->

@@ -11,6 +11,10 @@ object SiteAccess {
     enum class Need {
         VideoPassword,
         Login,
+        /** The site refuses the country. See [CountryAccess]. */
+        OtherCountry,
+        /** The proxy that is set does not work. */
+        WorkingProxy,
     }
 
     private class Login(val name: String, val password: String)
@@ -18,7 +22,7 @@ object SiteAccess {
     private val videoPasswords = ConcurrentHashMap<String, String>()
     private val logins = ConcurrentHashMap<String, Login>()
     private val browserOnlySites = ConcurrentHashMap.newKeySet<String>()
-    private val secretOptions = setOf("--video-password", "--username", "--password")
+    private val secretOptions = setOf("--video-password", "--username", "--password", "--proxy")
 
     /** What would help against this error of yt-dlp, or null. */
     fun needOf(message: String?): Need? =
@@ -26,6 +30,8 @@ object SiteAccess {
             message == null -> null
             message.contains("--video-password") -> Need.VideoPassword
             message.contains("--username") -> Need.Login
+            CountryAccess.isBlocked(message) -> Need.OtherCountry
+            CountryAccess.isProxyError(message) -> Need.WorkingProxy
             else -> null
         }
 

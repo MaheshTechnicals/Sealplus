@@ -67,6 +67,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Speed
@@ -220,6 +221,8 @@ import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
 import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.shortSizeText
+import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
+import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.toDurationText
 import kotlinx.coroutines.Dispatchers
@@ -937,6 +940,7 @@ fun NewHomePage(
                     // detailsTask set but detailsState still null → NPE in DownloadDetailsDialog.
                     var detailsInfo by remember { mutableStateOf<Pair<Task, Task.State>?>(null) }
                     var showActiveDeleteDialog by remember { mutableStateOf(false) }
+                    var showProxyDialog by remember { mutableStateOf(false) }
                     
                     ActiveDownloadCard(
                         task = task,
@@ -950,6 +954,7 @@ fun NewHomePage(
                                 UiAction.Delete -> showActiveDeleteDialog = true
                                 UiAction.Resume -> downloader.resume(task)
                                 UiAction.Retry -> downloader.restart(task)
+                                UiAction.ChooseProxy -> showProxyDialog = true
                                 is UiAction.CopyErrorReport -> {
                                     clipboardManager.setText(
                                         AnnotatedString(getErrorReport(action.throwable, task.url))
@@ -993,6 +998,22 @@ fun NewHomePage(
                             task = detailsSnapshot.first,
                             state = detailsSnapshot.second,
                             onDismiss = { showDetailsDialog = false }
+                        )
+                    }
+
+                    if (showProxyDialog) {
+                        ProxyPickerDialog(
+                            selectedId = CountryAccess.proxyFor(task.url)?.id,
+                            errorMessage =
+                                (state.downloadState as? Task.DownloadState.Error)?.throwable?.message,
+                            onPick = { proxy ->
+                                showProxyDialog = false
+                                CountryAccess.choose(task.url, proxy?.id)
+                                CountryAccess.copyWay(task.url, state.videoInfo?.originalUrl)
+                                CountryAccess.copyWay(task.url, state.videoInfo?.webpageUrl)
+                                downloader.restart(task)
+                            },
+                            onDismiss = { showProxyDialog = false },
                         )
                     }
 
@@ -1706,12 +1727,17 @@ fun ActiveDownloadCard(
             .ifEmpty { null }
 
     val errorMessage = (downloadState as? Task.DownloadState.Error)?.throwable?.message
+    val need = remember(errorMessage) { SiteAccess.needOf(errorMessage) }
     val errorText =
-        when (SiteAccess.needOf(errorMessage)) {
-            SiteAccess.Need.VideoPassword -> R.string.needs_video_password
-            SiteAccess.Need.Login -> R.string.needs_login
+        when (need) {
+            SiteAccess.Need.VideoPassword -> R.string.needs_video_password to R.string.needs_input_hint
+            SiteAccess.Need.Login -> R.string.needs_login to R.string.needs_input_hint
+            SiteAccess.Need.OtherCountry ->
+                R.string.needs_other_country to R.string.needs_other_country_hint
+            SiteAccess.Need.WorkingProxy ->
+                R.string.needs_working_proxy to R.string.needs_working_proxy_hint
             null -> null
-        }?.let { stringResource(it) + ". " + stringResource(R.string.needs_input_hint) }
+        }?.let { (what, hint) -> stringResource(what) + ". " + stringResource(hint) }
             ?: remember(errorMessage) { errorSummary(errorMessage) }
     // A live stream cannot be paused, only ended.
     val isRecording = (downloadState as? Task.DownloadState.Running)?.stage == Stage.Live
@@ -1836,6 +1862,20 @@ fun ActiveDownloadCard(
                     }
                 }
                 
+                if (need == SiteAccess.Need.OtherCountry || need == SiteAccess.Need.WorkingProxy) {
+                    IconButton(
+                        onClick = { onAction(UiAction.ChooseProxy) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Public,
+                            contentDescription = stringResource(R.string.proxy_choose),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
                 // Pause/Resume action button
                 if (downloadState is Task.DownloadState.Running) {
                     IconButton(

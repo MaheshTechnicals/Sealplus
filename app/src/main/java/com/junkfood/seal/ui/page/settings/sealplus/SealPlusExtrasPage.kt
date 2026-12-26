@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VolunteerActivism
@@ -83,6 +84,7 @@ fun SealPlusExtrasPage(
     onNavigateBack: () -> Unit,
     onNavigateToSecurity: () -> Unit = {},
     onNavigateToHiddenContent: () -> Unit = {},
+    onNavigateToCountryAccess: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val downloader: DownloaderV2 = koinInject()
@@ -333,6 +335,15 @@ fun SealPlusExtrasPage(
                         )
                     }
                 }
+            }
+
+            item {
+                PreferenceItem(
+                    title = stringResource(R.string.country_access),
+                    description = stringResource(R.string.country_access_desc),
+                    icon = Icons.Outlined.Public,
+                    onClick = onNavigateToCountryAccess,
+                )
             }
 
             item {

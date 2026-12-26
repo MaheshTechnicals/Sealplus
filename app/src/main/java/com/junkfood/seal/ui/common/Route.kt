@@ -25,6 +25,7 @@ object Route {
     const val DOWNLOAD_QUEUE = "queue"
     const val DOWNLOAD_FORMAT = "download_format"
     const val NETWORK_PREFERENCES = "network_preferences"
+    const val COUNTRY_ACCESS = "country_access"
     const val COOKIE_PROFILE = "cookie_profile"
     const val COOKIE_GENERATOR_WEBVIEW = "cookie_webview"
     const val SUBTITLE_PREFERENCES = "subtitle_preferences"

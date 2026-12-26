@@ -256,6 +256,8 @@ object DownloadUtil {
     private fun execute(
         request: YoutubeDLRequest,
         processId: String? = null,
+        /** The same request may be sent once more, which needs its cookies again. */
+        isLastTry: Boolean = true,
         callback: ((Float, Long, String) -> Unit)? = null,
     ): YoutubeDLResponse {
         runBlocking { App.librariesReady.await() }
@@ -263,8 +265,12 @@ object DownloadUtil {
         try {
             return YoutubeDL.getInstance().execute(request, processId, callback)
         } finally {
-            request.getOption("--cookies")?.let { File(it).delete() }
+            if (isLastTry) request.deleteCookiesFile()
         }
+    }
+
+    private fun YoutubeDLRequest.deleteCookiesFile() {
+        getOption("--cookies")?.let { File(it).delete() }
     }
 
     const val BASENAME = "%(title).200B"
@@ -339,6 +345,8 @@ object DownloadUtil {
             }
             executeForInfo(request, taskKey).out.run {
                 val playlistInfo = SiteJson.decode<PlaylistResult>(this)
+                // Its videos take the same way.
+                playlistInfo.entries?.forEach { CountryAccess.copyWay(from = playlistURL, to = it.url) }
                 if (playlistInfo.type != "playlist") {
                     SiteJson.decode<VideoInfo>(this)
                 } else playlistInfo.flattened()
@@ -354,7 +362,14 @@ object DownloadUtil {
     private fun getVideoInfo(
         request: YoutubeDLRequest,
         taskKey: String? = null,
-    ): Result<VideoInfo> = runCatching { parseVideoInfo(readInfo(request, taskKey)) }
+    ): Result<VideoInfo> = runCatching {
+        parseVideoInfo(executeForInfo(request, taskKey).out).also {
+            val url = request.buildCommand().last()
+            // The download may use another name of the same video.
+            CountryAccess.copyWay(from = url, to = it.webpageUrl)
+            CountryAccess.copyWay(from = url, to = it.originalUrl)
+        }
+    }
 
     private const val LIKE_A_BROWSER = "generic:impersonate"
 
@@ -365,25 +380,60 @@ object DownloadUtil {
     }
 
     /**
+     * Reads a link, and tries again in another way when its site refuses this app or this country.
+     *
      * For a site that it does not know, yt-dlp can look like a browser, but does not do so by
      * itself. It names the option when that would help.
      */
-    private fun executeForInfo(request: YoutubeDLRequest, taskKey: String?): YoutubeDLResponse =
+    private fun executeForInfo(request: YoutubeDLRequest, taskKey: String?): YoutubeDLResponse {
+        val url = request.buildCommand().last()
+        request.addCountryAccess(url)
         try {
-            execute(request, taskKey)
+            val response = try {
+                execute(request, taskKey, isLastTry = false)
+            } catch (error: YoutubeDLException) {
+                val message = error.message.orEmpty()
+                when {
+                    message.contains(LIKE_A_BROWSER) && SiteAccess.setBrowserOnly(url) ->
+                        execute(request.addOption("--extractor-args", LIKE_A_BROWSER), taskKey, isLastTry = false)
+                    CountryAccess.tryOtherWay(url, message, mayBeUnreachable = true) ->
+                        executeInOtherWay(request.addCountryAccess(url), url, error, taskKey)
+                    else -> throw error
+                }
+            }
+            // Formats are missing now, without any error.
+            return if (FastYtDlp.forgetBrokenPlayer(context, response.err))
+                execute(request, taskKey, isLastTry = false)
+            else response
+        } finally {
+            request.deleteCookiesFile()
+        }
+    }
+
+    /** Says what was wrong without the other way, if that does not help either. */
+    private fun executeInOtherWay(
+        request: YoutubeDLRequest,
+        url: String,
+        firstError: YoutubeDLException,
+        taskKey: String?,
+    ): YoutubeDLResponse =
+        try {
+            execute(request, taskKey, isLastTry = false)
         } catch (error: YoutubeDLException) {
-            val url = request.buildCommand().last()
-            val wouldHelp = error.message.orEmpty().contains(LIKE_A_BROWSER)
-            if (!wouldHelp || !SiteAccess.setBrowserOnly(url)) throw error
-            execute(request.addOption("--extractor-args", LIKE_A_BROWSER), taskKey)
+            CountryAccess.tryOtherWay(url, firstError.message, mayBeUnreachable = true)
+            // Without any internet, the proxy cannot be reached either. That is not its fault.
+            val isProxyToBlame =
+                CountryAccess.isRefusedByProxy(error.message) ||
+                    CountryAccess.isProxyError(error.message) && CountryAccess.isBlocked(firstError.message)
+            throw if (isProxyToBlame) error else firstError
         }
 
-    /** The JSON text that yt-dlp prints for [request]. */
-    private fun readInfo(request: YoutubeDLRequest, taskKey: String?): String {
-        val response = executeForInfo(request, taskKey)
-        // Formats are missing now, without any error.
-        return if (FastYtDlp.forgetBrokenPlayer(context, response.err)) execute(request, taskKey).out
-        else response.out
+    private fun YoutubeDLRequest.addCountryAccess(url: String) = apply {
+        CountryAccess.optionsFor(url).forEach { (option, value) ->
+            addOption(option, value)
+            // aria2 cannot use every kind of proxy. Of two such options, yt-dlp takes the last one.
+            if (option == "--proxy" && hasOption("--downloader")) addOption("--downloader", "http,ftp:native")
+        }
     }
 
     private fun parseVideoInfo(json: String, url: String? = null): VideoInfo {
@@ -457,7 +507,7 @@ object DownloadUtil {
     private fun optionsOf(url: String, preferences: DownloadPreferences): List<String> =
         YoutubeDLRequest(url)
             .apply { preferences.copy(cookies = false).infoOptions(url, null).site(this) }
-            .buildCommand() + "cookies: ${preferences.cookies}"
+            .buildCommand() + "cookies: ${preferences.cookies}" + "proxy: ${CountryAccess.choiceFor(url)}"
 
     private fun choiceOf(preferences: DownloadPreferences): List<String> =
         YoutubeDLRequest(emptyList<String>())
@@ -471,7 +521,7 @@ object DownloadUtil {
         infoPrefetch.start(url, optionsOf(url, preferences), choiceOf(preferences)) {
             val options = preferences.infoOptions(url, null)
             val request = YoutubeDLRequest(url).apply(options.site).apply(options.choice)
-            readInfo(request, prefetchKey(url)).also(::parseVideoInfo)
+            executeForInfo(request, prefetchKey(url)).out.also(::parseVideoInfo)
         }
     }
 
@@ -1610,6 +1660,7 @@ object DownloadUtil {
                         else pathBuilder.append(videoDownloadDir)
                         addOptionsForVideoDownloads(downloadPreferences, videoInfo)
                     }
+                    addCountryAccess(url)
                     youtubeArguments(avoidRefusedClient)?.let { addOption("--extractor-args", it) }
                     if (sponsorBlock) {
                         // An empty value is dropped, and yt-dlp would take the next option instead.
@@ -1719,6 +1770,19 @@ object DownloadUtil {
                             if (sdcard || videoClips.size > 1) emptyList()
                             else rescueBlockedFiles(message, tempDir)
                         }
+                    if (th !is YoutubeDL.CanceledException && isWanted() && CountryAccess.tryOtherWay(url, message)) {
+                        savedInfo?.delete()
+                        return downloadVideo(
+                            videoInfo = videoInfo,
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = this,
+                            avoidRefusedClient = avoidRefusedClient,
+                            isWanted = isWanted,
+                            progressCallback = progressCallback,
+                        )
+                    }
                     // Links can expire, or stop working when the phone changes its network. After
                     // "Pause" the saved info stays, so that the download continues at once.
                     val canUseNewLinks =
@@ -1955,6 +2019,7 @@ object DownloadUtil {
                     if (forceIpv4) {
                         addOption("-4")
                     }
+                    addCountryAccess(urlString)
                 }
             }
 
@@ -2004,6 +2069,7 @@ object DownloadUtil {
                     if (noCheckCertificate) {
                         addOption("--no-check-certificate")
                     }
+                    addCountryAccess(url)
                 }
             } catch (e: Exception) {
                 // Cookie setup or other config error — report and abort.

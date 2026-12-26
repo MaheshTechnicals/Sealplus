@@ -199,6 +199,9 @@ sealed interface UiAction {
 
     data object Retry : UiAction
 
+    /** The site refuses this country, or the proxy did not work. */
+    data object ChooseProxy : UiAction
+
     data class CopyErrorReport(val throwable: Throwable) : UiAction
 
     data object ShowDetails : UiAction
@@ -258,6 +261,8 @@ fun DownloadPageV2(
             UiAction.Pause -> downloader.pause(task)
             UiAction.Cancel -> downloader.cancel(task)
             UiAction.Retry -> downloader.restart(task)
+            // Only the cards of the home page offer it.
+            UiAction.ChooseProxy -> {}
             UiAction.Delete -> {
                 downloader.remove(task)
             }

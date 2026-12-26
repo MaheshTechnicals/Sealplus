@@ -72,6 +72,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.ui.page.settings.network.label
 import com.junkfood.seal.util.BROWSER_AD_BLOCK
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
@@ -96,6 +97,7 @@ internal fun BrowserMenu(
     onNewTab: () -> Unit,
     onSavedPages: () -> Unit,
     onFind: () -> Unit,
+    onChooseProxy: () -> Unit,
     onClearData: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -127,6 +129,21 @@ internal fun BrowserMenu(
         blockAds = !blockAds
         BROWSER_AD_BLOCK.updateBoolean(blockAds)
         tab.webView?.reload()
+    }
+    if (BrowserProxy.isSupported) {
+        DropdownMenuItem(
+            text = {
+                val proxy = BrowserProxy.current
+                Text(
+                    if (proxy == null) stringResource(R.string.browser_proxy_off)
+                    else stringResource(R.string.browser_proxy_on, "${proxy.flag} ${proxy.label()}")
+                )
+            },
+            onClick = {
+                onClose()
+                onChooseProxy()
+            },
+        )
     }
     HorizontalDivider()
     Entry(R.string.share) { context.sharePage(tab.url) }

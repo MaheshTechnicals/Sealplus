@@ -63,6 +63,7 @@ import com.junkfood.seal.ui.page.settings.format.SubtitlePreference
 import com.junkfood.seal.ui.page.settings.general.GeneralDownloadPreferences
 import com.junkfood.seal.ui.page.settings.interaction.InteractionPreferencePage
 import com.junkfood.seal.ui.page.settings.network.CookieProfilePage
+import com.junkfood.seal.ui.page.settings.network.CountryAccessPage
 import com.junkfood.seal.ui.page.settings.network.CookiesViewModel
 import com.junkfood.seal.ui.page.settings.network.NetworkPreferences
 import com.junkfood.seal.ui.page.settings.sealplus.SealPlusExtrasPage
@@ -398,6 +399,7 @@ fun NavGraphBuilder.settingsGraph(
                 onNavigateBack()
             }
         }
+        animatedComposable(Route.COUNTRY_ACCESS) { CountryAccessPage(onNavigateBack) }
         animatedComposable(Route.COOKIE_PROFILE) {
             CookieProfilePage(
                 cookiesViewModel = cookiesViewModel,
@@ -419,6 +421,7 @@ fun NavGraphBuilder.settingsGraph(
                 onNavigateBack = onNavigateBack,
                 onNavigateToSecurity = { onNavigateTo(Route.SECURITY_SETTINGS) },
                 onNavigateToHiddenContent = { onNavigateTo(Route.HIDDEN_CONTENT) },
+                onNavigateToCountryAccess = { onNavigateTo(Route.COUNTRY_ACCESS) },
             )
         }
         animatedComposable(Route.HIDDEN_CONTENT) {

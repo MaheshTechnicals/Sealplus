@@ -1,0 +1,533 @@
+package com.junkfood.seal.ui.page.settings.network
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.text.isDigitsOnly
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.junkfood.seal.R
+import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.SealDialog
+import com.junkfood.seal.util.CountryAccess
+import com.junkfood.seal.util.ProxyAddress
+import com.junkfood.seal.util.ProxyStore
+import com.junkfood.seal.util.SavedProxy
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/** "United States", or the address as long as nobody knows the country. */
+internal fun SavedProxy.label(): String = countryName.ifEmpty { address.hostAndPort }
+
+/** "1.2.3.4:8080 · HTTP · 320 ms" */
+@Composable
+internal fun SavedProxy.details(): String =
+    listOfNotNull(
+            address.hostAndPort,
+            if (address.isSocks) "SOCKS5" else "HTTP",
+            if (works) stringResource(R.string.proxy_millis, millis)
+            else stringResource(R.string.proxy_not_working),
+        )
+        .joinToString(" · ")
+
+/** Why a test failed, in words that help. */
+internal fun Context.proxyErrorText(error: Throwable): String {
+    val message = error.message.orEmpty()
+    return when {
+        message.contains("407") || message.contains("authentication", ignoreCase = true) ||
+            message.contains("SOCKS: ", ignoreCase = true) -> getString(R.string.proxy_wrong_account)
+        else -> getString(R.string.proxy_fails, message.ifEmpty { error.javaClass.simpleName })
+    }
+}
+
+/**
+ * Adds a proxy, or changes [proxy]. "Save" tests it first, which also finds its country. One that
+ * does not work can still be saved.
+ */
+@Composable
+fun ProxyEditDialog(
+    proxy: SavedProxy? = null,
+    onDismiss: () -> Unit,
+    onSaved: (SavedProxy) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isSocks by remember { mutableStateOf(proxy?.address?.isSocks ?: false) }
+    var host by remember { mutableStateOf(proxy?.address?.host.orEmpty()) }
+    var port by remember { mutableStateOf(proxy?.address?.port?.toString().orEmpty()) }
+    var user by remember { mutableStateOf(proxy?.address?.user.orEmpty()) }
+    var password by remember { mutableStateOf(proxy?.address?.password.orEmpty()) }
+    var isPasswordShown by remember { mutableStateOf(false) }
+    var isTesting by remember { mutableStateOf(false) }
+    /** The last test, and for which address it was. */
+    var tested by remember { mutableStateOf<Pair<ProxyAddress, Result<SavedProxy>>?>(null) }
+
+    val address =
+        ProxyAddress.parse("${if (host.contains(':')) "[$host]" else host.trim()}:$port")
+            ?.copy(isSocks = isSocks, user = user.trim(), password = password)
+    val result = tested?.takeIf { it.first == address }?.second
+
+    fun save(checked: SavedProxy) {
+        ProxyStore.save(checked)
+        onSaved(ProxyStore.list.firstOrNull { it.address == checked.address } ?: checked)
+        onDismiss()
+    }
+
+    fun test(isForSaving: Boolean) {
+        val current = address ?: return
+        isTesting = true
+        scope.launch {
+            val candidate = proxy?.copy(address = current) ?: SavedProxy(address = current)
+            val outcome = withContext(Dispatchers.IO) { ProxyStore.test(candidate) }
+            isTesting = false
+            tested = current to outcome
+            if (isForSaving) outcome.onSuccess(::save)
+        }
+    }
+
+    SealDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(if (proxy == null) R.string.proxy_add else R.string.proxy_edit))
+        },
+        confirmButton = {
+            val hasFailed = result?.isFailure == true
+            ConfirmButton(
+                text = stringResource(if (hasFailed) R.string.proxy_save_anyway else R.string.save),
+                enabled = address != null && !isTesting,
+            ) {
+                val checked = result?.getOrNull()
+                when {
+                    checked != null -> save(checked)
+                    hasFailed && address != null ->
+                        save(
+                            (proxy ?: SavedProxy(address = address))
+                                .copy(address = address, works = false, country = "")
+                        )
+                    else -> test(isForSaving = true)
+                }
+            }
+        },
+        dismissButton = {
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismiss)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ProxyTypeChoice(isSocks = isSocks, onChange = { isSocks = it })
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { text ->
+                        // Providers give the whole address in one piece. While it is typed letter
+                        // by letter, the port is not complete yet.
+                        val pasted = ProxyAddress.parse(text).takeIf { text.length > host.length + 1 }
+                        if (pasted == null) host = text
+                        else {
+                            host = pasted.host
+                            port = pasted.port.toString()
+                            if (text.contains("://")) isSocks = pasted.isSocks
+                            if (pasted.user.isNotEmpty()) {
+                                user = pasted.user
+                                password = pasted.password
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.proxy_host)) },
+                    singleLine = true,
+                    keyboardOptions =
+                        KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { if (it.length <= 5 && it.isDigitsOnly()) port = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.proxy_port)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.proxy_user)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.proxy_password)) },
+                    singleLine = true,
+                    visualTransformation =
+                        if (isPasswordShown) VisualTransformation.None
+                        else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { isPasswordShown = !isPasswordShown }) {
+                            Icon(
+                                imageVector =
+                                    if (isPasswordShown) Icons.Outlined.VisibilityOff
+                                    else Icons.Outlined.Visibility,
+                                contentDescription = stringResource(R.string.proxy_show_password),
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { test(isForSaving = false) },
+                        enabled = address != null && !isTesting,
+                    ) {
+                        Text(stringResource(R.string.proxy_test))
+                    }
+                    if (isTesting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    result?.let {
+                        Text(
+                            text =
+                                it.fold(
+                                    { ok -> "${ok.flag} ${ok.countryName} · ${stringResource(R.string.proxy_millis, ok.millis)}" },
+                                    { error -> context.proxyErrorText(error) },
+                                ),
+                            modifier = Modifier.padding(start = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color =
+                                if (it.isSuccess) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ProxyTypeChoice(isSocks: Boolean, onChange: (Boolean) -> Unit) =
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(false to "HTTP / HTTPS", true to "SOCKS5").forEach { (value, label) ->
+            FilterChip(
+                selected = isSocks == value,
+                onClick = { onChange(value) },
+                label = { Text(label) },
+                leadingIcon =
+                    if (isSocks == value) {
+                        { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }
+                    } else null,
+            )
+        }
+    }
+
+/** Adds many proxies at once: from the text of a provider, or from the link to such a text. */
+@Composable
+fun ProxyImportDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var isSocks by remember { mutableStateOf(false) }
+    var isRunning by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    fun import() {
+        isRunning = true
+        status = null
+        scope.launch {
+            val addresses =
+                withContext(Dispatchers.IO) {
+                    runCatching { CountryAccess.readList(downloadIfLink(text.trim()), isSocks) }
+                }
+            addresses
+                .onFailure { status = context.getString(R.string.proxy_list_not_loaded, it.message) }
+                .onSuccess { list ->
+                    if (list.isEmpty()) status = context.getString(R.string.proxy_list_empty)
+                    else {
+                        val works = testAndSave(list.map { SavedProxy(address = it) })
+                        status = context.getString(R.string.proxy_list_done, works, list.size)
+                        text = ""
+                    }
+                }
+            isRunning = false
+        }
+    }
+
+    SealDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.proxy_import)) },
+        confirmButton = {
+            ConfirmButton(
+                text = stringResource(R.string.proxy_import_button),
+                enabled = text.isNotBlank() && !isRunning,
+                onClick = ::import,
+            )
+        },
+        dismissButton = {
+            DismissButton(text = stringResource(R.string.close), onClick = onDismiss)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.proxy_import_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ProxyTypeChoice(isSocks = isSocks, onChange = { isSocks = it })
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
+                    placeholder = { Text("host:port:username:password") },
+                    minLines = 3,
+                    keyboardOptions =
+                        KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+                )
+                if (isRunning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                status?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+    )
+}
+
+private fun downloadIfLink(text: String): String {
+    if (!text.startsWith("https://") || text.lines().size > 1) return text
+    val client =
+        OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+    return client.newCall(Request.Builder().url(text).build()).execute().use {
+        check(it.isSuccessful) { "HTTP ${it.code}" }
+        it.body!!.string()
+    }
+}
+
+/** Tests all of [proxies], a few at a time, and saves each result. Returns how many work. */
+internal suspend fun testAndSave(proxies: List<SavedProxy>): Int =
+    withContext(Dispatchers.IO) {
+        val limit = Semaphore(5)
+        proxies.forEach { if (ProxyStore.find(it.id) == null) ProxyStore.save(it) }
+        proxies
+            .map { proxy ->
+                async {
+                    limit.withPermit {
+                        val result = ProxyStore.test(proxy)
+                        ProxyStore.save(result.getOrDefault(proxy.copy(works = false)))
+                        result.isSuccess
+                    }
+                }
+            }
+            .awaitAll()
+            .count { it }
+    }
+
+/** One proxy in a list to choose from. */
+@Composable
+internal fun ProxyRow(
+    proxy: SavedProxy,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+    isEnabled: Boolean = true,
+    actions: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier =
+            modifier.fillMaxWidth().clickable(enabled = isEnabled, onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = isSelected, onClick = onClick, enabled = isEnabled)
+        Text(text = proxy.flag, style = MaterialTheme.typography.titleLarge)
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                text = proxy.label(),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = note ?: proxy.details(),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (proxy.works) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        actions()
+    }
+}
+
+/**
+ * Lets the user choose one of the saved proxies, or add one. [onPick] gets null for "No proxy",
+ * which is only offered when [canPickNone]. [errorMessage] is what the site said: the proxies in
+ * countries that it allows come first.
+ */
+@Composable
+fun ProxyPickerDialog(
+    selectedId: String?,
+    onPick: (SavedProxy?) -> Unit,
+    onDismiss: () -> Unit,
+    canPickNone: Boolean = false,
+    errorMessage: String? = null,
+    /** Says why a proxy cannot be chosen here, or null when it can. */
+    problemWith: (SavedProxy) -> Int? = { null },
+) {
+    val proxies by ProxyStore.flow.collectAsStateWithLifecycle()
+    var isAdding by remember { mutableStateOf(false) }
+    val sorted =
+        remember(proxies, errorMessage) {
+            proxies.sortedWith(
+                compareByDescending<SavedProxy> { CountryAccess.isAvailableIn(it.country, errorMessage) }
+                    .thenByDescending { it.works }
+            )
+        }
+    SealDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.proxy_choose)) },
+        confirmButton = {
+            TextButton(onClick = { isAdding = true }) { Text(stringResource(R.string.proxy_add)) }
+        },
+        dismissButton = {
+            DismissButton(text = stringResource(R.string.cancel), onClick = onDismiss)
+        },
+        text = {
+            Column {
+                CountryAccess.countriesIn(errorMessage)?.let {
+                    Text(
+                        text = stringResource(R.string.needs_other_country_only, it),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                if (proxies.isEmpty()) Text(stringResource(R.string.proxy_none_yet))
+                LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                    if (canPickNone) {
+                        item {
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth().clickable { onPick(null) }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = selectedId == null, onClick = { onPick(null) })
+                                Text(stringResource(R.string.proxy_without))
+                            }
+                        }
+                    }
+                    items(sorted, key = { it.id }) { proxy ->
+                        val problem = problemWith(proxy)
+                        ProxyRow(
+                            proxy = proxy,
+                            isSelected = proxy.id == selectedId,
+                            onClick = { onPick(proxy) },
+                            note = problem?.let { stringResource(it) },
+                            isEnabled = problem == null,
+                        )
+                    }
+                }
+            }
+        },
+    )
+    if (isAdding) {
+        ProxyEditDialog(
+            onDismiss = { isAdding = false },
+            onSaved = { if (problemWith(it) == null) onPick(it) },
+        )
+    }
+}
+
+/** The saved proxies in one line, for places with little room. The last chip adds one. */
+@Composable
+fun ProxyChips(
+    selectedId: String?,
+    onSelect: (SavedProxy) -> Unit,
+    modifier: Modifier = Modifier,
+    errorMessage: String? = null,
+) {
+    val proxies by ProxyStore.flow.collectAsStateWithLifecycle()
+    var isAdding by remember { mutableStateOf(false) }
+    val sorted =
+        remember(proxies, errorMessage) {
+            proxies.sortedByDescending {
+                (if (CountryAccess.isAvailableIn(it.country, errorMessage)) 2 else 0) + (if (it.works) 1 else 0)
+            }
+        }
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        sorted.forEach { proxy ->
+            // Several in one country need something to tell them apart.
+            val isOnlyOne = proxies.count { it.country == proxy.country } == 1
+            FilterChip(
+                selected = proxy.id == selectedId,
+                onClick = { onSelect(proxy) },
+                label = {
+                    Text(
+                        "${proxy.flag} ${proxy.label()}" +
+                            if (isOnlyOne || proxy.country.isEmpty()) "" else " · ${proxy.address.host}"
+                    )
+                },
+            )
+        }
+        AssistChip(
+            onClick = { isAdding = true },
+            label = { Text(stringResource(R.string.proxy_add)) },
+            leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) },
+        )
+    }
+    if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = onSelect)
+}

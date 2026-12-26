@@ -112,6 +112,9 @@ const val EMBED_METADATA = "embed_metadata"
 const val RESTRICT_FILENAMES = "restrict_filenames"
 const val AV1_HARDWARE_ACCELERATED = "av1_hardware_accelerated"
 const val FORCE_IPV4 = "force_ipv4"
+const val PROXIES = "proxies"
+const val PROXY_DEFAULT = "proxy_default"
+const val PROXY_USE = "proxy_use"
 const val NO_CHECK_CERTIFICATE = "no_check_certificate"
 const val MERGE_OUTPUT_MKV = "merge_to_mkv"
 const val USE_CUSTOM_AUDIO_PRESET = "custom_audio_preset"
@@ -308,6 +311,7 @@ private val IntPreferenceDefaults =
         NETWORK_PAUSE_DELAY_SECONDS to 25,
         MAX_CONCURRENT_DOWNLOADS to 1,
         ARIA2C_CONNECTIONS to 16,
+        PROXY_USE to ProxyUse.WhenBlocked.id,
         SPONSOR_DIALOG_FREQUENCY to SPONSOR_FREQ_WEEKLY,
     )
 

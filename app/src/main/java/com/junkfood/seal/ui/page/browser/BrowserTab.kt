@@ -54,6 +54,9 @@ internal interface BrowserHost : PagePrompts {
 
     fun showLongPress(target: LongPressTarget)
 
+    /** The page of [tab] cannot be reached, or its site refuses this country. */
+    fun offerProxy(tab: BrowserTab)
+
     fun offerFile(file: FileToDownload)
 }
 
@@ -215,6 +218,12 @@ internal class BrowserTab(
         userAgent = view.identifyAsChrome(isDesktop)
         widePages?.remove()
         widePages = if (isDesktop) view.showWidePages() else null
+    }
+
+    /** Asks for the address again that the user opened, not for the "blocked" page it led to. */
+    fun openAgain() {
+        val view = webView ?: return
+        view.originalUrl?.let(view::loadUrl) ?: view.reload()
     }
 
     /** Saves a file that only exists in the memory of the page. */
@@ -397,6 +406,17 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
         }
     }
 
+/** How it looks when an internet provider blocks a site. It can also just be a bad connection. */
+private val unreachableErrors =
+    setOf(
+        WebViewClient.ERROR_HOST_LOOKUP,
+        WebViewClient.ERROR_CONNECT,
+        WebViewClient.ERROR_TIMEOUT,
+        WebViewClient.ERROR_IO,
+        WebViewClient.ERROR_FAILED_SSL_HANDSHAKE,
+        WebViewClient.ERROR_UNKNOWN,
+    )
+
 private class TabWebViewClient(private val tab: BrowserTab, private val host: BrowserHost) :
     WebViewClient() {
 
@@ -503,12 +523,21 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        val guess = tab.guessedUrl ?: return
         if (!request.isForMainFrame) return
+        val guess = tab.guessedUrl
         tab.guessedUrl = null
-        if (request.url.toString().removeSuffix("/") == guess.removeSuffix("/")) {
+        if (guess != null && request.url.toString().removeSuffix("/") == guess.removeSuffix("/")) {
             view.loadUrl(guess.replaceFirst("https://", "http://"))
-        }
+        } else if (error.errorCode in unreachableErrors) host.offerProxy(tab)
+    }
+
+    override fun onReceivedHttpError(
+        view: WebView,
+        request: WebResourceRequest,
+        errorResponse: WebResourceResponse,
+    ) {
+        // "Unavailable For Legal Reasons": the answer to people in the wrong country.
+        if (request.isForMainFrame && errorResponse.statusCode == 451) host.offerProxy(tab)
     }
 
     override fun onReceivedSslError(
@@ -526,7 +555,9 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
         handler: HttpAuthHandler,
         site: String,
         realm: String?,
-    ) = host.askForPassword(site, handler)
+    ) {
+        if (!BrowserProxy.signIn(site, handler)) host.askForPassword(site, handler)
+    }
 
     /** Without this, a page that crashes or needs too much memory closes the whole app. */
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
