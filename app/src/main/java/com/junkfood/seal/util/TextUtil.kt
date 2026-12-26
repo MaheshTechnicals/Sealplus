@@ -33,6 +33,19 @@ fun Number?.toFileSizeText(): String {
 }
 
 /**
+ * "~755 MB" instead of "754.62 MB" if yt-dlp only calculated the size from the bitrate. Such a size
+ * is often too large by a third.
+ */
+@Composable
+fun Number?.toFileSizeText(isEstimate: Boolean): String {
+    if (this == null || !isEstimate) return toFileSizeText()
+    val megaBytes = toFloat() / MEGA_BYTES
+    return if (megaBytes > 1000)
+        "~" + stringResource(R.string.filesize_gb).replace("%.2f", "%.1f").format(megaBytes / 1024)
+    else "~" + stringResource(R.string.filesize_mb).replace("%.2f", "%.0f").format(megaBytes)
+}
+
+/**
  * Same as [toFileSizeText] but also formats small files (under 1 MB, e.g. thumbnails) in KB
  * instead of showing a fraction like "0.08 MB". Kept as a separate function rather than
  * changing [toFileSizeText] itself, since that one is shared across many video/audio file-size

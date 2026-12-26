@@ -429,7 +429,10 @@ fun ListItemStateText(
                 is Running -> {
                     val progressText = downloadState.progressText
                     val progress = downloadState.progress
+                    val notice = downloadState.notice
                     when {
+                        notice != null -> notice
+                        downloadState.isPreparing -> stringResource(R.string.status_fetching_video_info)
                         progressText.contains("[Merger]", ignoreCase = true) ||
                         progressText.contains("Merging formats", ignoreCase = true) ->
                             stringResource(R.string.status_merging)
@@ -530,6 +533,7 @@ private fun CardItemStateText(modifier: Modifier = Modifier, downloadState: Task
                 if (downloadState.progressText.contains("[Merger]", ignoreCase = true) ||
                     downloadState.progressText.contains("Merging formats", ignoreCase = true))
                     R.string.status_merging
+                else if (downloadState.isPreparing) R.string.status_fetching_video_info
                 else R.string.status_downloading
         }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {

@@ -345,8 +345,13 @@ object DownloadUtil {
     ): Result<VideoInfo> =
         request.runCatching {
             val response: YoutubeDLResponse = execute(request, taskKey)
-            jsonFormat.decodeFromString(response.out)
+            jsonFormat.decodeFromString<VideoInfo>(response.out).also { info ->
+                // Only makes the download start faster.
+                runCatching { savedVideoInfo.save(info, response.out) }
+            }
         }
+
+    private val savedVideoInfo by lazy { SavedVideoInfo(context.cacheDir.resolve("video-info")) }
 
     @CheckResult
     fun fetchVideoInfoFromUrl(
@@ -949,13 +954,7 @@ object DownloadUtil {
                 } else {
                     applyFormatSorter(this, toFormatSorter())
                 }
-                
-                // No player_skip - format IDs selected by user are passed explicitly via -f flag
-                // This ensures correct format is downloaded regardless of client selection
-                if (downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles) {
-                    addOption("--extractor-args", "youtube:skip=translated_subs")
-                }
-                
+
                 if (downloadSubtitle) {
                     if (autoSubtitle) {
                         addOption("--write-auto-subs")
@@ -1081,12 +1080,7 @@ object DownloadUtil {
         this.apply {
             with(preferences) {
                 addOption("-x")
-                
-                // No player_skip for audio - format ID explicitly passed
-                if (downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles) {
-                    addOption("--extractor-args", "youtube:skip=translated_subs")
-                }
-                
+
                 if (downloadSubtitle) {
                     addOption("--write-subs")
 
@@ -1272,13 +1266,30 @@ object DownloadUtil {
             )
         }
 
-    private fun computeAvgSpeed(videoInfo: VideoInfo, timing: LongArray): Long {
-        val elapsed = if (timing[0] > 0L) timing[1] - timing[0] else -1L
-        if (elapsed <= 0L) return -1L
-        val fileSize = ((videoInfo.fileSize ?: videoInfo.fileSizeApprox) ?: 0.0).toLong()
-        return if (fileSize > 0L) fileSize * 1000L / elapsed else -1L
-    }
+    /** Bytes per second, or -1. [oldBytes] were already there from before a pause. */
+    internal fun averageSpeed(newBytes: Long, oldBytes: Long, millis: Long): Long =
+        if (millis > 0 && newBytes > oldBytes) (newBytes - oldBytes) * 1000 / millis else -1L
 
+    private fun File.sizeOfAllFiles(): Long =
+        walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    /**
+     * Options for YouTube only. yt-dlp keeps just the last "--extractor-args" of a site, so all of
+     * them have to be in one text.
+     *
+     * YouTube refuses some links of the "visionos" client at random (yt-dlp issue 18323). With
+     * [avoidRefusedClient], yt-dlp gets the links from its other clients.
+     */
+    internal fun DownloadPreferences.youtubeArguments(avoidRefusedClient: Boolean): String? =
+        listOfNotNull(
+                "skip=translated_subs"
+                    .takeIf { downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles },
+                "player_client=default,-visionos".takeIf { avoidRefusedClient },
+            )
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(separator = ";", prefix = "youtube:")
+
+    /** @param isWanted false once the user has paused or canceled the download */
     @CheckResult
     fun downloadVideo(
         videoInfo: VideoInfo? = null,
@@ -1286,6 +1297,8 @@ object DownloadUtil {
         playlistItem: Int = 0,
         taskId: String,
         downloadPreferences: DownloadPreferences,
+        avoidRefusedClient: Boolean = false,
+        isWanted: () -> Boolean = { true },
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): Result<List<String>> {
         if (videoInfo == null)
@@ -1307,11 +1320,26 @@ object DownloadUtil {
             val tempDir = FileUtil.getTaskTempDir(taskId)
             // yt-dlp writes the final path of each saved file here.
             val savedPaths = File(context.cacheDir, "saved-${tempDir.name}.txt").apply { delete() }
-            val request = YoutubeDLRequest(url)
+            val savedInfo =
+                if (needsPlaylistUrl || avoidRefusedClient) null else savedVideoInfo.find(videoInfo)
+            val request =
+                if (savedInfo == null) YoutubeDLRequest(url)
+                else
+                    YoutubeDLRequest(emptyList<String>())
+                        .addOption("--load-info-json", savedInfo.absolutePath)
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
             // Index 0 = start time ms, index 1 = end time ms
             val downloadTiming = LongArray(2)
+            // What an earlier run has left. "Resume" does not download it again.
+            val oldBytes = tempDir.sizeOfAllFiles()
+            fun averageSpeedOf(savedFiles: List<File>) =
+                averageSpeed(
+                    newBytes =
+                        if (sdcard) tempDir.sizeOfAllFiles() else savedFiles.sumOf { it.length() },
+                    oldBytes = oldBytes,
+                    millis = downloadTiming[1] - downloadTiming[0],
+                )
 
             request.apply {
                     addOption("--no-mtime")
@@ -1400,6 +1428,7 @@ object DownloadUtil {
                         else pathBuilder.append(videoDownloadDir)
                         addOptionsForVideoDownloads(downloadPreferences, videoInfo)
                     }
+                    youtubeArguments(avoidRefusedClient)?.let { addOption("--extractor-args", it) }
                     if (sponsorBlock) {
                         // An empty value is dropped, and yt-dlp would take the next option instead.
                         addOption("--sponsorblock-remove", sponsorBlockCategory.ifBlank { "default" })
@@ -1474,6 +1503,8 @@ object DownloadUtil {
                             playlistItem = playlistItem,
                             taskId = taskId,
                             downloadPreferences = copy(sponsorBlock = false),
+                            avoidRefusedClient = avoidRefusedClient,
+                            isWanted = isWanted,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1485,6 +1516,8 @@ object DownloadUtil {
                             playlistItem = playlistItem,
                             taskId = taskId,
                             downloadPreferences = copy(outputTemplate = newTemplate),
+                            avoidRefusedClient = avoidRefusedClient,
+                            isWanted = isWanted,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1492,6 +1525,25 @@ object DownloadUtil {
                     val rescuedFiles =
                         if (sdcard || videoClips.size > 1) emptyList()
                         else rescueBlockedFiles(message, tempDir)
+                    // Links can expire, or stop working when the phone changes its network. After
+                    // "Pause" the saved info stays, so that the download continues at once.
+                    if (
+                        rescuedFiles.isEmpty() &&
+                            th !is YoutubeDL.CanceledException &&
+                            savedInfo?.delete() == true &&
+                            !message.contains("Postprocessing") &&
+                            isWanted()
+                    ) {
+                        return downloadVideo(
+                            videoInfo = videoInfo,
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = this,
+                            isWanted = isWanted,
+                            progressCallback = progressCallback,
+                        )
+                    }
                     if (rescuedFiles.isEmpty()) return Result.failure(th)
                     th.printStackTrace()
                     return onFinishDownloading(
@@ -1502,18 +1554,20 @@ object DownloadUtil {
                         downloadPath = pathBuilder.toString(),
                         sdcardUri = sdcardUri,
                         downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
-                        averageSpeedBytesPerSec = computeAvgSpeed(videoInfo, downloadTiming),
+                        averageSpeedBytesPerSec = averageSpeedOf(rescuedFiles),
                     )
                 }
+            savedInfo?.delete()
+            val savedFiles = readSavedFiles(savedPaths)
             return onFinishDownloading(
                 preferences = this,
                 videoInfo = videoInfo,
                 taskId = taskId,
-                savedFiles = readSavedFiles(savedPaths),
+                savedFiles = savedFiles,
                 downloadPath = pathBuilder.toString(),
                 sdcardUri = sdcardUri,
                 downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
-                averageSpeedBytesPerSec = computeAvgSpeed(videoInfo, downloadTiming),
+                averageSpeedBytesPerSec = averageSpeedOf(savedFiles),
             )
         }
     }

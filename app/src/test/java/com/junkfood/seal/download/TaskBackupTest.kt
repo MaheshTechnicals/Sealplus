@@ -50,4 +50,28 @@ class TaskBackupTest {
         assertTrue(!isTransientError("ERROR: [youtube] x: Private video"))
         assertTrue(!isTransientError(null))
     }
+
+    @Test
+    fun aRunningTaskSaysWhatItIsDoing() {
+        fun running(text: String, progress: Float = -0.01f) =
+            DownloadState.Running(taskId = "1", progress = progress, progressText = text)
+        assertTrue(running("[youtube] abc: Downloading webpage").isPreparing)
+        assertTrue(!running("[info] abc: Downloading 1 format(s): 249").isPreparing)
+        assertTrue(!running("[hlsnative] Downloading m3u8 manifest").isPreparing)
+        assertTrue(!running("[youtube] abc: Downloading webpage", progress = 0.5f).isPreparing)
+        assertTrue(!running("").isPreparing)
+        assertEquals("Retrying (1/2)...", running("Retrying (1/2)...").notice)
+        assertEquals(null, running("45.3% of 10.00MiB at 2.50MiB/s ETA 00:03").notice)
+    }
+
+    @Test
+    fun refusedDownloadsAreRecognized() {
+        assertTrue(isDownloadRefused("ERROR: unable to download video data: HTTP Error 403: Forbidden"))
+        assertTrue(isDownloadRefused("ERROR: aria2c exited with code 22"))
+        assertTrue(isDownloadRefused("Error opening input: Server returned 403 Forbidden (access denied)"))
+        // The page itself is blocked. A new link does not help.
+        assertTrue(!isDownloadRefused("ERROR: [generic] Unable to download webpage: HTTP Error 403: Forbidden"))
+        assertTrue(!isDownloadRefused("ERROR: unable to download video data: HTTP Error 404: Not Found"))
+        assertTrue(!isDownloadRefused(null))
+    }
 }

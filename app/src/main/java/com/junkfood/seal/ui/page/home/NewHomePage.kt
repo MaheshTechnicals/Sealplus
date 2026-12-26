@@ -211,6 +211,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1605,100 +1607,27 @@ fun ActiveDownloadCard(
         else -> 0f
     }
     
-    // Parse progress text to determine download phase
     val progressText = if (downloadState is Task.DownloadState.Running) downloadState.progressText else ""
-    val context = androidx.compose.ui.platform.LocalContext.current
-    
-    // Track download state: format info -> video download -> audio download -> merging
-    var hasSeenFormatInfo by remember { mutableStateOf(false) }
-    var hasSeenVideoComplete by remember { mutableStateOf(false) }
-    var currentPhase by remember { mutableStateOf("downloading") }
-    
-    // Determine phase based on progressText patterns
-    // NOTE: DownloaderV2 strips the "[download] " prefix before storing progressText,
-    // so download progress lines look like "45.3% of 10.00MiB at 2.50MiB/s ETA 00:03"
-    // or "100% of 10.00MiB in 00:04". We detect them by looking for the % sign with digits.
-    val downloadPhase = when {
-        // Merging phase — [Merger] prefix is NOT stripped
-        progressText.contains("[Merger]", ignoreCase = true) ||
-        progressText.contains("Merging formats", ignoreCase = true) -> {
-            currentPhase = "merging"
-            hasSeenVideoComplete = false
-            hasSeenFormatInfo = false
-            "merging"
-        }
-        // Format info line — [info] prefix is NOT stripped
-        progressText.contains("[info]", ignoreCase = true) && progressText.contains("format", ignoreCase = true) -> {
-            hasSeenFormatInfo = true
-            hasSeenVideoComplete = false
-            currentPhase = "downloading"
-            "downloading"
-        }
-        // Download progress lines — "[download]" prefix stripped; match % pattern instead
-        progressText.matches(Regex("""^\d+(\.\d+)?%.*""")) || progressText.contains("% of ") -> {
-            when {
-                // 100% completion — video stream done, audio stream is next
-                (progressText.startsWith("100%") || progressText.contains("100% of ")) && !hasSeenVideoComplete -> {
-                    hasSeenVideoComplete = true
-                    currentPhase = "video"
-                    "video"
-                }
-                // After video complete, any download progress is the audio stream
-                hasSeenVideoComplete -> {
-                    currentPhase = "audio"
-                    "audio"
-                }
-                // Before any 100% seen, first stream is always video
-                hasSeenFormatInfo -> {
-                    currentPhase = "video"
-                    "video"
-                }
-                else -> {
-                    currentPhase = "downloading"
-                    "downloading"
-                }
-            }
-        }
-        // Post-download file operations — maintain current phase
-        progressText.contains("Deleting original file", ignoreCase = true) ||
-        progressText.contains("[Metadata]", ignoreCase = true) ||
-        progressText.contains("[MoveFiles]", ignoreCase = true) -> {
-            currentPhase
-        }
-        // yt-dlp re-outputs [youtube] / "Downloading webpage" lines between streams.
-        // In Running state we are always downloading (FetchingInfo state handles the fetch phase).
-        progressText.contains("[youtube]", ignoreCase = true) ||
-        progressText.contains("Downloading webpage", ignoreCase = true) ||
-        progressText.contains("Downloading player", ignoreCase = true) -> {
-            if (hasSeenVideoComplete) {
-                // yt-dlp is initializing the second (audio) stream
-                currentPhase = "audio"
-                "audio"
-            } else {
-                currentPhase  // Maintain current phase — never show "fetching" while running
-            }
-        }
-        else -> currentPhase
-    }
-    
+
     val statusText = when (downloadState) {
-        is Task.DownloadState.Running -> {
-            val pct = if (progress >= 0) " ${(progress * 100).toInt()}%" else ""
-            when (downloadPhase) {
-                "merging" -> stringResource(R.string.status_merging)
-                // The phases above assume video first. An audio download has only audio.
-                "video"   ->
-                    if (task.preferences.extractAudio) stringResource(R.string.status_downloading_audio) + pct
-                    else stringResource(R.string.status_downloading_video) + pct
-                "audio"   -> stringResource(R.string.status_downloading_audio) + pct
-                "fetching" -> stringResource(R.string.fetching_info)
-                else -> stringResource(R.string.status_downloading) + pct
-            }
-        }
-        is Task.DownloadState.Paused -> if (progress >= 0) stringResource(R.string.status_paused) + " ${(progress * 100).toInt()}%" else stringResource(R.string.status_paused)
+        is Task.DownloadState.Running ->
+            downloadState.notice
+                ?: stringResource(
+                    when {
+                        downloadState.isPreparing -> R.string.fetching_info
+                        progressText.contains("[Merger]", ignoreCase = true) ||
+                            progressText.contains("Merging formats", ignoreCase = true) ->
+                            R.string.status_merging
+                        progress < 0 -> R.string.status_downloading
+                        downloadState.isSoundPart || task.preferences.extractAudio ->
+                            R.string.status_downloading_audio
+                        else -> R.string.status_downloading_video
+                    }
+                )
+        is Task.DownloadState.Paused -> stringResource(R.string.status_paused)
         is Task.DownloadState.Canceled -> stringResource(R.string.status_canceled)
         is Task.DownloadState.Error -> stringResource(R.string.download_error)
-        is Task.DownloadState.Completed -> stringResource(R.string.completed) + " 100%"
+        is Task.DownloadState.Completed -> stringResource(R.string.completed)
         is Task.DownloadState.FetchingInfo -> stringResource(R.string.fetching_info)
         // Idle = waiting for a download slot to open; ReadyWithInfo = info fetched, waiting to start
         Task.DownloadState.Idle,
@@ -1706,6 +1635,17 @@ fun ActiveDownloadCard(
         else -> ""
     }
     
+    val percentText = when (downloadState) {
+        is Task.DownloadState.Running ->
+            "${(progress * 100).toInt()}%".takeIf {
+                progress >= 0 && downloadState.notice == null &&
+                    !progressText.contains("[Merger]", ignoreCase = true)
+            }
+        is Task.DownloadState.Paused -> "${(progress * 100).toInt()}%".takeIf { progress >= 0 }
+        is Task.DownloadState.Completed -> "100%"
+        else -> null
+    }
+
     val statusColor = when (downloadState) {
         is Task.DownloadState.Running -> if (isGradientDark && isDarkTheme) {
             GradientDarkColors.GradientPrimaryStart
@@ -1798,12 +1738,29 @@ fun ActiveDownloadCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusColor,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row {
+                        Text(
+                            // "Downloading video 45%", but "Downloading video…" without a number.
+                            text = if (percentText != null) statusText.removeSuffix("…") else statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = statusColor,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(10.sp, 12.sp, 0.5.sp),
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        // Never cut off or wrapped, however long the text before it is.
+                        if (percentText != null) {
+                            Text(
+                                text = " $percentText",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = statusColor,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
 
                     if (errorText != null) {
                         Text(

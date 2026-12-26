@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -142,6 +143,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
 import org.koin.compose.koinInject
 
 private const val TAG = "FormatPage"
@@ -410,9 +413,10 @@ private fun FormatPageImpl(
     // AV1 live in mp4, VP9/Opus live in webm. We filter on the display side by `ext`.
     // SAFETY: if a site exposes no MP4 formats in a category, we keep the unfiltered
     // list for that category so the user is never left with an empty selection.
+    // An audio download has nothing to do with MP4. There the filter only hid the Opus formats.
     var mp4Only by remember { mutableStateOf(FORMAT_MP4_ONLY.getBoolean()) }
     fun List<Format>.keepMp4(wantedExt: String): List<Format> {
-        if (!mp4Only) return this
+        if (!mp4Only || audioOnly) return this
         val filtered = filter { it.ext.equals(wantedExt, ignoreCase = true) }
         return if (filtered.isNotEmpty()) filtered else this
     }
@@ -507,7 +511,8 @@ private fun FormatPageImpl(
     var isListView by remember { mutableStateOf(FORMAT_LIST_VIEW.getBoolean()) }
 
     var videoOnlyItemLimit by remember { mutableIntStateOf(6) }
-    var audioOnlyItemLimit by remember { mutableIntStateOf(6) }
+    // For an audio download this is the only list.
+    var audioOnlyItemLimit by remember { mutableIntStateOf(if (audioOnly) Int.MAX_VALUE else 6) }
     // Show all video formats by default (including merged high-quality ones)
     var videoAudioItemLimit by remember { mutableIntStateOf(Int.MAX_VALUE) }
 
@@ -745,79 +750,152 @@ private fun FormatPageImpl(
                 }
             }
 
-            // MP4-only filter + grid/list layout toggle
+            // MP4-only filter + grid/list layout toggle, and below it what the user has chosen. All in
+            // one item: an item of its own leaves a gap in the list even while it shows nothing.
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    VideoFilterChip(
-                        selected = mp4Only,
-                        onClick = {
-                            mp4Only = !mp4Only
-                            FORMAT_MP4_ONLY.updateBoolean(mp4Only)
-                            // Selections are positions in the lists, and the lists change now.
-                            selectedVideoAudioFormat = NOT_SELECTED
-                            selectedVideoOnlyFormat = NOT_SELECTED
-                            selectedAudioOnlyFormats.clear()
-                        },
-                        label = stringResource(R.string.mp4_only),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    LayoutToggleButton(
-                        isListView = isListView,
-                        onToggle = {
-                            isListView = !isListView
-                            FORMAT_LIST_VIEW.updateBoolean(isListView)
-                        },
-                    )
-                }
-            }
-
-            // Live summary of the current selection — updates instantly as the user taps
-            // through formats, so it's always clear what will actually be downloaded.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val hasAnySelection =
-                    isSuggestedFormatSelected ||
-                        selectedVideoAudioFormat != NOT_SELECTED ||
-                        selectedVideoOnlyFormat != NOT_SELECTED ||
-                        selectedAudioOnlyFormats.isNotEmpty()
-                val isMerging = selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty()
-
-                AnimatedVisibility(
-                    visible = hasAnySelection,
-                    enter = fadeIn() + androidx.compose.animation.expandVertically(),
-                    exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
-                ) {
-                    val resolutionText =
-                        remember(formatList) {
-                            formatList.firstNotNullOfOrNull { extractResolution(it) }
-                                ?.let { (w, h) -> "${w}\u00d7${h}" }
+                Column {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (!audioOnly) {
+                            VideoFilterChip(
+                                selected = mp4Only,
+                                onClick = {
+                                    mp4Only = !mp4Only
+                                    FORMAT_MP4_ONLY.updateBoolean(mp4Only)
+                                    // Selections are positions in the lists, and the lists change now.
+                                    selectedVideoAudioFormat = NOT_SELECTED
+                                    selectedVideoOnlyFormat = NOT_SELECTED
+                                    selectedAudioOnlyFormats.clear()
+                                },
+                                label = stringResource(R.string.mp4_only),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            )
                         }
-                    val totalSize =
-                        remember(formatList, duration) {
-                            formatList.sumOf { f ->
-                                f.fileSize ?: f.fileSizeApprox ?: (f.tbr?.times(duration * 125) ?: 0.0)
+                        Spacer(modifier = Modifier.weight(1f))
+                        LayoutToggleButton(
+                            isListView = isListView,
+                            onToggle = {
+                                isListView = !isListView
+                                FORMAT_LIST_VIEW.updateBoolean(isListView)
+                            },
+                        )
+                    }
+
+                    // Live summary of the current selection — updates instantly as the user taps
+                    // through formats, so it's always clear what will actually be downloaded.
+                    val hasAnySelection =
+                        isSuggestedFormatSelected ||
+                            selectedVideoAudioFormat != NOT_SELECTED ||
+                            selectedVideoOnlyFormat != NOT_SELECTED ||
+                            selectedAudioOnlyFormats.isNotEmpty()
+                    val isMerging = selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty()
+
+                    AnimatedVisibility(
+                        visible = hasAnySelection,
+                        enter = fadeIn() + androidx.compose.animation.expandVertically(),
+                        exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
+                    ) {
+                        val resolutionText =
+                            remember(formatList) {
+                                formatList.firstNotNullOfOrNull { extractResolution(it) }
+                                    ?.let { (w, h) -> "${w}\u00d7${h}" }
+                            }
+                        val totalSize =
+                            remember(formatList, duration) {
+                                formatList.sumOf { f ->
+                                    f.fileSize ?: f.fileSizeApprox ?: (f.tbr?.times(duration * 125) ?: 0.0)
+                                }
+                            }
+                        val totalSizeText = totalSize.toFileSizeText(isEstimate = formatList.any { it.fileSize == null })
+                        val extText = remember(formatList) { formatList.firstOrNull()?.ext?.uppercase() }
+
+                        SelectionSummaryCard(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            resolutionOrLabel = resolutionText ?: if (audioOnly) stringResource(R.string.audio) else stringResource(R.string.video),
+                            formatExt = extText,
+                            sizeText = totalSizeText,
+                            isMerging = isMerging,
+                            audioTrackCount = selectedAudioOnlyFormats.size,
+                        )
+                    }
+
+                    var shouldUpdateClipDuration by remember { mutableStateOf(false) }
+
+                    Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        AnimatedVisibility(
+                            visible = isClippingVideo,
+                            enter = fadeIn() + androidx.compose.animation.expandVertically(),
+                            exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
+                        ) {
+                            Surface(
+                                modifier = Modifier.padding(top = 8.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                val state =
+                                    remember(isClippingVideo, showVideoClipDialog) {
+                                        RangeSliderState(
+                                            activeRangeStart = videoClipDuration.start,
+                                            activeRangeEnd = videoClipDuration.endInclusive,
+                                            valueRange = videoDurationRange,
+                                            onValueChangeFinished = { shouldUpdateClipDuration = true },
+                                        )
+                                    }
+                                DisposableEffect(shouldUpdateClipDuration) {
+                                    videoClipDuration = state.activeRangeStart..state.activeRangeEnd
+                                    onDispose { shouldUpdateClipDuration = false }
+                                }
+
+                                VideoSelectionSlider(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    state = state,
+                                    onDiscard = { isClippingVideo = false },
+                                    onDurationClick = { showVideoClipDialog = true },
+                                )
                             }
                         }
-                    val totalSizeText = totalSize.toFileSizeText()
-                    val extText = remember(formatList) { formatList.firstOrNull()?.ext?.uppercase() }
 
-                    SelectionSummaryCard(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        resolutionOrLabel = resolutionText ?: if (audioOnly) stringResource(R.string.audio) else stringResource(R.string.video),
-                        formatExt = extText,
-                        sizeText = totalSizeText,
-                        isMerging = isMerging,
-                        audioTrackCount = selectedAudioOnlyFormats.size,
-                    )
+                        AnimatedVisibility(
+                            visible = isSplittingVideo,
+                            enter = fadeIn() + androidx.compose.animation.expandVertically(),
+                            exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
+                        ) {
+                            Surface(
+                                modifier = Modifier.padding(top = 8.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                id = R.string.split_video_msg,
+                                                videoInfo.chapters?.size ?: 0,
+                                            ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    TextButtonWithIcon(
+                                        onClick = { isSplittingVideo = false },
+                                        icon = Icons.Outlined.Delete,
+                                        text = stringResource(id = R.string.discard),
+                                        contentColor = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -839,79 +917,6 @@ private fun FormatPageImpl(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                }
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                var shouldUpdateClipDuration by remember { mutableStateOf(false) }
-
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AnimatedVisibility(
-                        visible = isClippingVideo,
-                        enter = fadeIn() + androidx.compose.animation.expandVertically(),
-                        exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            val state =
-                                remember(isClippingVideo, showVideoClipDialog) {
-                                    RangeSliderState(
-                                        activeRangeStart = videoClipDuration.start,
-                                        activeRangeEnd = videoClipDuration.endInclusive,
-                                        valueRange = videoDurationRange,
-                                        onValueChangeFinished = { shouldUpdateClipDuration = true },
-                                    )
-                                }
-                            DisposableEffect(shouldUpdateClipDuration) {
-                                videoClipDuration = state.activeRangeStart..state.activeRangeEnd
-                                onDispose { shouldUpdateClipDuration = false }
-                            }
-
-                            VideoSelectionSlider(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                state = state,
-                                onDiscard = { isClippingVideo = false },
-                                onDurationClick = { showVideoClipDialog = true },
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = isSplittingVideo,
-                        enter = fadeIn() + androidx.compose.animation.expandVertically(),
-                        exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text =
-                                        stringResource(
-                                            id = R.string.split_video_msg,
-                                            videoInfo.chapters?.size ?: 0,
-                                        ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                TextButtonWithIcon(
-                                    onClick = { isSplittingVideo = false },
-                                    icon = Icons.Outlined.Delete,
-                                    text = stringResource(id = R.string.discard),
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -970,17 +975,7 @@ private fun FormatPageImpl(
 
             if (isSuggestedFormatAvailable) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier.padding(top = 20.dp).padding(horizontal = 12.dp),
-                    ) {
-                        FormatSubtitle(
-                            text = stringResource(R.string.suggested),
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            showDivider = true,
-                        )
-                    }
+                    FormatSectionHeader(text = stringResource(R.string.suggested))
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     val onClick = {
@@ -1061,23 +1056,13 @@ private fun FormatPageImpl(
             // SECTION 1: Video (with audio) - Now includes high-quality merged formats
             if (allVideoFormats.isNotEmpty() && !isValidatingFormats) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 20.dp).padding(horizontal = 12.dp),
+                    FormatSectionHeader(
+                        text = stringResource(R.string.video),
+                        count = allVideoFormats.size,
+                        isShortened = videoAudioItemLimit < allVideoFormats.size,
                     ) {
-                        FormatSubtitle(
-                            text = stringResource(R.string.video),
-                            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                            showDivider = true,
-                            count = allVideoFormats.size,
-                        )
-                        ClickableTextAction(
-                            visible = videoAudioItemLimit < allVideoFormats.size,
-                            text = stringResource(R.string.show_all_items, allVideoFormats.size),
-                        ) {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            videoAudioItemLimit = Int.MAX_VALUE
-                        }
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        videoAudioItemLimit = Int.MAX_VALUE
                     }
                 }
                 itemsIndexed(
@@ -1105,25 +1090,14 @@ private fun FormatPageImpl(
             // SECTION 2: Audio
             if (audioOnlyFormats.isNotEmpty() && !isValidatingFormats) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 20.dp).padding(horizontal = 12.dp),
+                    FormatSectionHeader(
+                        text = stringResource(R.string.audio),
+                        color = MaterialTheme.colorScheme.secondary,
+                        count = audioOnlyFormats.size,
+                        isShortened = audioOnlyItemLimit < audioOnlyFormats.size,
                     ) {
-                        FormatSubtitle(
-                            text = stringResource(R.string.audio),
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                            showDivider = true,
-                            count = audioOnlyFormats.size,
-                        )
-
-                        ClickableTextAction(
-                            visible = audioOnlyItemLimit < audioOnlyFormats.size,
-                            text = stringResource(R.string.show_all_items, audioOnlyFormats.size),
-                        ) {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            audioOnlyItemLimit = Int.MAX_VALUE
-                        }
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        audioOnlyItemLimit = Int.MAX_VALUE
                     }
                 }
 
@@ -1163,26 +1137,14 @@ private fun FormatPageImpl(
             if (!audioOnly && !isValidatingFormats) {
                 if (videoOnlyFormats.isNotEmpty())
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 20.dp).padding(horizontal = 12.dp),
+                        FormatSectionHeader(
+                            text = stringResource(R.string.video_only),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            count = videoOnlyFormats.size,
+                            isShortened = videoOnlyItemLimit < videoOnlyFormats.size,
                         ) {
-                            FormatSubtitle(
-                                text = stringResource(R.string.video_only),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                                showDivider = true,
-                                count = videoOnlyFormats.size,
-                            )
-
-                            ClickableTextAction(
-                                visible = videoOnlyItemLimit < videoOnlyFormats.size,
-                                text =
-                                    stringResource(R.string.show_all_items, videoOnlyFormats.size),
-                            ) {
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                videoOnlyItemLimit = Int.MAX_VALUE
-                            }
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            videoOnlyItemLimit = Int.MAX_VALUE
                         }
                     }
                 itemsIndexed(
@@ -1223,7 +1185,8 @@ private fun FormatPageImpl(
                         applyPaddings = false,
                     )
                 }
-            item { Spacer(modifier = Modifier.height(64.dp)) }
+            // The last format can be scrolled above the download button.
+            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(modifier = Modifier.height(88.dp)) }
         }
     }
     if (showVideoClipDialog)
@@ -1665,6 +1628,31 @@ private fun GradientExtendedFab(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Title of a part of the format list. The line above it is as wide as the list. */
+@Composable
+private fun FormatSectionHeader(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.primary,
+    count: Int? = null,
+    isShortened: Boolean = false,
+    onShowAll: () -> Unit = {},
+) {
+    Column(modifier = Modifier.padding(top = 8.dp).padding(horizontal = 12.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        Row(
+            modifier = Modifier.padding(top = 8.dp).heightIn(min = 36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FormatSubtitle(text = text, color = color, count = count, modifier = Modifier.weight(1f))
+            ClickableTextAction(
+                visible = isShortened,
+                text = stringResource(R.string.show_all_items, count ?: 0),
+                onClick = onShowAll,
+            )
         }
     }
 }

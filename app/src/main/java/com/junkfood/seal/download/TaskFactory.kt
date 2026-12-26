@@ -30,7 +30,9 @@ object TaskFactory {
     ): TaskWithState {
         val fileSize =
             formatList.fold(.0) { acc, format ->
-                acc + (format.fileSize ?: format.fileSizeApprox ?: .0)
+                // kbit/s to bytes: 1000 / 8
+                val fromBitrate = format.tbr?.times((videoInfo.duration ?: .0) * 125)
+                acc + (format.fileSize ?: format.fileSizeApprox ?: fromBitrate ?: .0)
             }
 
         val info =

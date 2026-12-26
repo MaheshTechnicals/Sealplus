@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🔧 Other
 
+* **Downloads Start at Once** — After choosing a format, the app asked YouTube for everything a second time, which showed "Downloading" for up to 20 seconds with no progress. It now uses what it already knows
+* **Audio Formats** — "MP4 only" no longer hides the Opus formats of an audio download, all formats are listed, and the cards say "WEBM (OPUS)" instead of "WEBM (NONE OPUS)"
+* **Format Names and Sizes** — Codecs have their usual names (H264, H265, VP9, AV1, AAC), and a size that is only an estimate starts with "~"
+* **Clear Status** — Cards show "Fetching video info…" and "Retrying (1/2)…" instead of "Downloading" while nothing is downloaded yet, and "Downloading audio…" for the sound of a video
+* **Average Speed** — The details of a download counted only its sound and showed, for example, 314 KB/s instead of 8 MB/s
+* **Format Page and Download Sheet** — Tidier headings without large gaps, and only one handle on the sheet
+* **YouTube 403 Errors** — YouTube refuses some download links at random ("HTTP Error 403: Forbidden"). The app now gets a new link and tries again by itself, first in another way and then as usual (#50)
 * **Update Dialog** — Tapping "Update" shows the progress at once instead of nothing until GitHub answers, tapping again no longer starts a second download of the same file, and closing the dialog stops the download
 
 ## [3.2.0] - 2026-12-25

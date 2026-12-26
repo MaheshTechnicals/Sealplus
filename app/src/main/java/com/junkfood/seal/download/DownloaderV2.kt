@@ -13,6 +13,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import com.junkfood.seal.App
 import com.junkfood.seal.R
+import com.junkfood.seal.download.Task.Companion.NOTICE_NO_NETWORK
+import com.junkfood.seal.download.Task.Companion.NOTICE_RETRYING
 import com.junkfood.seal.download.Task.DownloadState
 import com.junkfood.seal.download.Task.DownloadState.Canceled
 import com.junkfood.seal.download.Task.DownloadState.Completed
@@ -47,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 
@@ -155,6 +158,18 @@ internal fun isTransientError(message: String?): Boolean {
 }
 
 /**
+ * True when the site gave a link but then refused to send the file. YouTube does that at random. A
+ * new run of yt-dlp gets a new link, which often works.
+ */
+internal fun isDownloadRefused(message: String?): Boolean =
+    message != null &&
+        (message.contains("unable to download video data: HTTP Error 403") ||
+            // aria2c only tells yt-dlp that the answer was not the file.
+            message.contains("aria2c exited with code 22") ||
+            // ffmpeg downloads the clips.
+            message.contains("Server returned 403 Forbidden"))
+
+/**
  * TODO:
  *     - Notification
  *     - Custom commands
@@ -168,6 +183,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     // Tracks how many auto-retries have been attempted for each task (keyed by task ID).
     // Cleared on success or after MAX_AUTO_RETRIES exhausted.
     private val retryCountMap = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Tasks whose last download was refused. Their next run asks YouTube in another way. */
+    private val refusedTasks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val serviceLock = Any()
     private val stateLock = Any()
 
@@ -212,6 +230,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
 
     companion object {
         private const val MAX_AUTO_RETRIES = 3
+        /** One run with another YouTube client and one more as usual. */
+        private const val MAX_REFUSED_RETRIES = 2
         private const val RETRY_DELAY_MS = 5_000L
 
         // yt-dlp emits a progress line on essentially every stdout flush, which on a fast
@@ -443,6 +463,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     override fun remove(task: Task): Boolean {
         val state = taskStateMap[task]?.downloadState ?: return false
         if (state is DownloadState.Cancelable) task.cancelImpl()
+        refusedTasks -= task.id
         synchronized(stateLock) { taskStateMap.remove(task) }
         NotificationUtil.cancelNotification(task.notificationId)
         App.applicationScope.launch(Dispatchers.IO) { FileUtil.deleteTempFilesForTask(task.id) }
@@ -753,13 +774,18 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 var lastNotifiedAtMs = 0L
                 var lastNotifiedProgress = -1
                 App.librariesReady.join()
+                val avoidRefusedClient = refusedTasks.remove(id)
+                val part = DownloadedPart()
                 DownloadUtil.downloadVideo(
                         videoInfo = info,
                         playlistUrl = if (type is TypeInfo.Playlist) url else "",
                         playlistItem = (type as? TypeInfo.Playlist)?.index ?: 0,
                         taskId = id,
                         downloadPreferences = preferences,
+                        avoidRefusedClient = avoidRefusedClient,
+                        isWanted = { isActive },
                         progressCallback = { progressPercentage, _, text ->
+                            part.onLine(text)
                             val progress = progressPercentage / 100f
                             val progressInt = progressPercentage.toInt()
                             // Strip yt-dlp's "[download] " prefix so progressText stored
@@ -781,7 +807,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                     if (now - lastUiUpdateAtMs >= PROGRESS_UI_UPDATE_THROTTLE_MS) {
                                         lastUiUpdateAtMs = now
                                         updateRunning {
-                                            it.copy(progress = progress, progressText = cleanText)
+                                            it.copy(
+                                                progress = progress,
+                                                progressText = cleanText,
+                                                isSoundPart = part.isSound,
+                                            )
                                         }
                                     }
                                     // Throttle notification updates independently (and more
@@ -844,14 +874,22 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             return@onFailure
                         }
                         val retries = retryCountMap.getOrDefault(id, 0)
-                        val isNetworkError = isTransientError(throwable.message)
+                        val isRefused = isDownloadRefused(throwable.message)
+                        if (isRefused && !avoidRefusedClient) refusedTasks += id
+                        val maxRetries =
+                            when {
+                                isTransientError(throwable.message) -> MAX_AUTO_RETRIES
+                                // The other client may not have the chosen format.
+                                isRefused || avoidRefusedClient -> MAX_REFUSED_RETRIES
+                                else -> 0
+                            }
                         val networkUnavailable = !PreferenceUtil.isNetworkAvailableForDownload()
                         if (networkUnavailable) {
                             ensureNetworkDegradedStart()
                             retryCountMap.remove(id)
                             if (isWithinNetworkGracePeriod()) {
                                 waitingForNetwork[id] = Download
-                                updateRunning { it.copy(progressText = "Waiting for network...") }
+                                updateRunning { it.copy(progressText = "$NOTICE_NO_NETWORK...") }
                                 delay(2_000L)
                                 // Requeue even if the network is already back. This job has ended, so
                                 // the task would otherwise stay in Running and hold its slot.
@@ -876,13 +914,13 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 }
                                 else -> {}
                             }
-                        } else if (isNetworkError && retries < MAX_AUTO_RETRIES) {
+                        } else if (retries < maxRetries) {
                             val attempt = retries + 1
                             retryCountMap[id] = attempt
-                            Log.d(TAG, "Network error — retrying ($attempt/$MAX_AUTO_RETRIES) in ${RETRY_DELAY_MS}ms: ${throwable.message}")
+                            Log.d(TAG, "Retrying ($attempt/$maxRetries) in ${RETRY_DELAY_MS}ms: ${throwable.message}")
                             // Show retrying status in the running card
                             updateRunning {
-                                it.copy(progressText = "Retrying ($attempt/$MAX_AUTO_RETRIES)...")
+                                it.copy(progressText = "$NOTICE_RETRYING ($attempt/$maxRetries)...")
                             }
                             delay(RETRY_DELAY_MS)
                             // Only retry if still in Running state (user didn't cancel)

@@ -96,8 +96,23 @@ data class Task(
             override val taskId: String,
             val progress: Float = PROGRESS_INDETERMINATE,
             val progressText: String = "",
+            val isSoundPart: Boolean = false,
         ) : DownloadState, Cancelable {
             override val action: RestartableAction = RestartableAction.Download
+
+            /** Nothing is downloaded yet. yt-dlp still asks the site: "[youtube] x: Downloading …". */
+            val isPreparing: Boolean
+                get() =
+                    progress < 0 &&
+                        progressText.startsWith("[") &&
+                        downloadSteps.none { progressText.startsWith(it) }
+
+            /** What the app itself does at the moment, like "Retrying (1/2)...". */
+            val notice: String?
+                get() =
+                    progressText.takeIf {
+                        it.startsWith(NOTICE_RETRYING) || it.startsWith(NOTICE_NO_NETWORK)
+                    }
         }
 
         @Serializable
@@ -184,5 +199,10 @@ data class Task(
 
     companion object {
         private const val PROGRESS_INDETERMINATE = -1f
+        /** These lines come after the questions to the site. */
+        private val downloadSteps =
+            listOf("[info]", "[hlsnative]", "[dashsegments]", "[ffmpeg]", "[Merger]")
+        internal const val NOTICE_RETRYING = "Retrying"
+        internal const val NOTICE_NO_NETWORK = "Waiting for network"
     }
 }

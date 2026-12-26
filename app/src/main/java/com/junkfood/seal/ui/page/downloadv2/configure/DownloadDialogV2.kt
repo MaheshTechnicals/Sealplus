@@ -483,6 +483,12 @@ private fun DownloadDialogContent(
                             modifier = Modifier.size(52.dp),
                         )
                     }
+                    Text(
+                        text = stringResource(R.string.fetching_info),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 24.dp),
+                    )
                 }
             }
 
@@ -1149,17 +1155,6 @@ internal fun Header(
         )
 
     Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 8.dp, bottom = 12.dp)
-                .width(36.dp)
-                .height(4.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                    shape = CircleShape,
-                )
-        )
         if (icon != null) {
             Box(
                 modifier = Modifier

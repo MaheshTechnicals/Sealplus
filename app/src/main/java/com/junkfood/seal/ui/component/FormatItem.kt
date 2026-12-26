@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCut
@@ -74,11 +75,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.VideoInfo
-import com.junkfood.seal.util.connectWithBlank
 import com.junkfood.seal.util.connectWithDelimiter
 import com.junkfood.seal.util.toBitrateText
 import com.junkfood.seal.util.toDurationText
@@ -297,7 +298,8 @@ fun SuggestedFormatItem(
                 (format.fileSize ?: format.fileSizeApprox ?: (duration * (format.tbr ?: 0.0) * 125))
             // kbps -> bytes 1000/8
         }
-    val fileSizeText = totalFileSize.toFileSizeText()
+    val fileSizeText =
+        totalFileSize.toFileSizeText(isEstimate = requestedFormats.any { it.fileSize == null })
 
     val totalTbr =
         requestedFormats.fold(initial = 0.0) { acc: Double, format: Format ->
@@ -308,11 +310,11 @@ fun SuggestedFormatItem(
 
     val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
 
-    val vcodecText = (overrideFormats?.firstOrNull()?.vcodec ?: videoInfo.vcodec)?.substringBefore(delimiter = ".") ?: ""
-    val acodecText = (overrideFormats?.lastOrNull()?.acodec ?: videoInfo.acodec)?.substringBefore(delimiter = ".") ?: ""
-
     val codecText =
-        connectWithBlank(vcodecText, acodecText).run { if (isNotBlank()) "($this)" else this }
+        codecText(
+            vcodec = overrideFormats?.firstOrNull()?.vcodec ?: videoInfo.vcodec,
+            acodec = overrideFormats?.lastOrNull()?.acodec ?: videoInfo.acodec,
+        )
 
     val secondLineText = connectWithDelimiter(
         (overrideFormats?.firstOrNull()?.ext ?: videoInfo.ext), 
@@ -332,6 +334,31 @@ fun SuggestedFormatItem(
     )
 }
 
+/** Slightly smaller on narrow phones, so that "MP4 (H264 AAC)" fits next to two icons. */
+private val detailTextSize =
+    TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+
+private val codecNames =
+    mapOf(
+        "avc1" to "H264",
+        "avc3" to "H264",
+        "hev1" to "H265",
+        "hvc1" to "H265",
+        "vp09" to "VP9",
+        "vp08" to "VP8",
+        "av01" to "AV1",
+        "mp4a" to "AAC",
+    )
+
+/** "(H264 AAC)", or "(opus)" for a sound file. yt-dlp calls the codec of a missing part "none". */
+internal fun codecText(vcodec: String?, acodec: String?): String =
+    listOfNotNull(vcodec, acodec)
+        .map { it.substringBefore(delimiter = ".") }
+        .filter { it.isNotBlank() && it != "none" }
+        .map { codecNames[it.lowercase()] ?: it }
+        .joinToString(separator = " ")
+        .let { if (it.isEmpty()) "" else "($it)" }
+
 @Composable
 fun FormatItem(
     modifier: Modifier = Modifier,
@@ -346,11 +373,7 @@ fun FormatItem(
 ) {
 
     with(formatInfo) {
-        val vcodecText = vcodec?.substringBefore(delimiter = ".") ?: ""
-        val acodecText = acodec?.substringBefore(delimiter = ".") ?: ""
-
-        val codec =
-            connectWithBlank(vcodecText, acodecText).run { if (isNotBlank()) "($this)" else this }
+        val codec = codecText(vcodec = vcodec, acodec = acodec)
 
         val tbrText =
             when {
@@ -361,7 +384,7 @@ fun FormatItem(
             }
 
         val fileSize = fileSize ?: fileSizeApprox ?: (tbr?.times(duration * 125))
-        val fileSizeText = fileSize.toFileSizeText()
+        val fileSizeText = fileSize.toFileSizeText(isEstimate = formatInfo.fileSize == null)
 
         val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
 
@@ -654,15 +677,19 @@ fun FormatItem(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 10.dp),
                     color = animatedFirstLineColor,
-                    maxLines = 2,
+                    maxLines = 1,
+                    autoSize = detailTextSize,
                 )
 
                 Text(
                     text = secondLineText,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 4.dp),
+                    // Leaves room for the icons in the corner.
+                    modifier = Modifier.padding(top = 4.dp, end = if (containsVideo) 34.dp else 14.dp),
                     color = animatedSecondLineColor,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = detailTextSize,
                 )
             }
             Row(
@@ -825,16 +852,9 @@ fun FormatSubtitle(
     modifier: Modifier = Modifier,
     text: String,
     color: Color = MaterialTheme.colorScheme.primary,
-    showDivider: Boolean = false,
     count: Int? = null,
 ) {
     Column(modifier = modifier) {
-        if (showDivider) {
-            androidx.compose.material3.HorizontalDivider(
-                modifier = Modifier.padding(bottom = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-            )
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier.size(4.dp).background(color = color, shape = CircleShape)
