@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ⚡ Speed
 
+* **YouTube at Full Speed** — YouTube sends the start of each request fast and the rest slowly. Videos and sounds are loaded in small parts now, eight at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many, and applies to more than streams now
+* **Merging Several Times Faster** — Video and audio were written to the file up to six times: for merging, subtitles and metadata, each time once more to move its index to the front. It is done in one go now, which took 8 seconds instead of 37 for a video of 1 GB
+* **Progress While Merging** — "Merging" and "Processing" show how many percent are done, also in the notification
 * **YouTube Info Several Times Faster** — The app keeps YouTube's player, which took most of the 10 to 20 seconds before the formats appeared. Only the first video after YouTube has changed its player still needs that time
 * **Read While You Choose** — A link is already read while the "Configure before download" sheet is open
 * **Faster Start of yt-dlp** — It is prepared once after each update, and then needs less than half of the work to start
@@ -50,7 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Original Sound** — Videos with dubbed tracks are downloaded with their original sound. Dubbed tracks can still be picked in the format list
 * **Best Quality** — "Quality" took a lower resolution when only that had the preferred codec, for example 1080p instead of 4K. "Legacy" could take 360p instead of 1080p
 * **Playlists** — A video that is added or removed while a playlist is waiting no longer shifts all others. Channel links list all videos of the channel, private videos are left out, and one that fails does not fail the others
-* **True Sizes** — Videos with separate sound show the size of both parts, and clips only the size of the clip
+* **True Sizes** — Videos with separate sound show the size of both parts, and clips only the size of the clip. YouTube formats are listed with their exact size where there is one, instead of an estimate that could be more than twice as high
+* **No Live Chat as Subtitle** — The chat of a former live stream is no longer offered as a subtitle, and "all languages" does not download it any more
 * **MP3 Quality** — Converted files have about 190 kbit/s instead of 130
 * **Rate Limit** — It also holds with several threads
 * **Settings Cannot Break Downloads** — Mistakes in format sorting, file names, subtitle languages and SponsorBlock categories are found before they are saved
@@ -66,10 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Downloads Start at Once** — After choosing a format, the app asked YouTube for everything a second time, which showed "Downloading" for up to 20 seconds with no progress. It now uses what it already knows
 * **Audio Formats** — "MP4 only" no longer hides the Opus formats of an audio download, all formats are listed, and the cards say "WEBM (OPUS)" instead of "WEBM (NONE OPUS)"
 * **Format Names and Sizes** — Codecs have their usual names (H264, H265, VP9, AV1, AAC), and a size that is only an estimate starts with "~"
-* **Clear Status** — Cards show "Fetching video info…" and "Retrying (1/2)…" instead of "Downloading" while nothing is downloaded yet, and "Downloading audio…" for the sound of a video
+* **Clear Status** — Cards show "Fetching video info…" and "Retrying (1/2)…" instead of "Downloading" while nothing is downloaded yet, and "Downloading audio…" for the sound of a video. Streams no longer begin with "100% of 0.0 MB", and their size stays about the same while they download
 * **Average Speed** — The details of a download counted only its sound and showed, for example, 314 KB/s instead of 8 MB/s
 * **Format Page and Download Sheet** — Tidier headings without large gaps, and only one handle on the sheet
+* **New Videos** — YouTube lists some formats of a new video before they work, and choosing one ended with "Requested format is not available". They are tried first now and only listed if they work. If a chosen format is refused all the same, another one with the same resolution and the same sound is downloaded
 * **YouTube 403 Errors** — YouTube refuses some download links at random ("HTTP Error 403: Forbidden"). The app now gets a new link and tries again by itself, first in another way and then as usual (#50)
+* **Smooth Format List after Sharing** — When a link was shared from YouTube, that app went on drawing behind the format list, which made scrolling slow and let the page flicker. It is stopped now while the list is open. The cards also need much less work, and the next ones are ready before they are scrolled to
+* **Straight to Home** — Tapping a notification opens the app without the start animation
 * **Update Dialog** — Tapping "Update" shows the progress at once instead of nothing until GitHub answers, tapping again no longer starts a second download of the same file, and closing the dialog stops the download
 
 ## [3.2.0] - 2026-12-25

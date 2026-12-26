@@ -123,8 +123,8 @@
     <string name="battery_settings_desc_samsung">"On your device, also go to Settings > Battery and device care > Background usage limits, remove this app from \"Sleeping apps\"/\"Deep sleeping apps\", and set its Battery usage to \"Unrestricted\"."
     </string>
     <string name="concurrent_download">Multi-threaded download</string>
-    <string name="concurrent_download_desc">Download more parts of M3U8/MPD videos in parallel</string>
-    <string name="concurrent_download_num">%d thread(s) would be used to download DASH/HLS native video concurrently.</string>
+    <string name="concurrent_download_desc">Download several parts of a video at once, which is much faster</string>
+    <string name="concurrent_download_num">Downloads up to %d part(s) of a video at the same time. Has no effect while a speed limit is set.</string>
     <string name="options">Options</string>
     <string name="additional_settings">Additional settings</string>
     <string name="share_fail_msg">Unable to match URL from shared content</string>
@@ -173,7 +173,7 @@
     <string name="status_downloading">Downloading</string>
     <string name="status_canceled">Canceled</string>
     <string name="status_paused">Paused</string>
-    <string name="status_merging">Merging...</string>
+    <string name="status_merging">Merging…</string>
     <string name="status_processing">Processing…</string>
     <string name="checking_formats">Checking formats…</string>
     <string name="formats_left_out">Formats left out: %1$d (protected or without a link)</string>

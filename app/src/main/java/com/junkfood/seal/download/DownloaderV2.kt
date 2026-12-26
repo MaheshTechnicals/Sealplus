@@ -940,6 +940,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 // Restore progress if this download was resumed from a paused state
                 val initialProgress = resumedProgressMap.remove(id) ?: -1f
                 downloadState = Running(job = job, taskId = id, progress = initialProgress)
+                // yt-dlp prints nothing in its first second.
+                showNotification()
             }
     }
 
@@ -959,11 +961,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             tracker.onLine(line)
             val isNewStage = tracker.stage != stage
             stage = tracker.stage
-            if (stage == Stage.Video || stage == Stage.Audio) {
-                DownloadProgress.parse(line)?.let { detail = it }
-            } else {
-                detail = null
-            }
+            if (isNewStage) detail = null
+            DownloadProgress.parse(line)?.let { detail = it }
             val now = System.currentTimeMillis()
             if (isNewStage || (detail != null && now - shownAt >= PROGRESS_UI_UPDATE_THROTTLE_MS)) {
                 shownAt = now

@@ -162,4 +162,38 @@ class DownloadUtilTest {
         assertEquals(listOf("Https://example.com/a"), findURLsFromString("(Https://example.com/a)"))
         assertEquals("1:00:00", 3600.toDurationText())
     }
+
+    @Test
+    fun liveChatIsOnlyDownloadedWhenAskedFor() {
+        assertEquals("en.*,ja,-live_chat", DownloadUtil.withoutLiveChat("en.*,ja"))
+        assertEquals("all,-live_chat", DownloadUtil.withoutLiveChat("all"))
+        assertEquals("en,live_chat", DownloadUtil.withoutLiveChat("en,live_chat"))
+    }
+
+    @Test
+    fun aRefusedFormatIsReplacedByAnotherOne() {
+        val picture = Format(formatId = "229", ext = "mp4", height = 240.0, vcodec = "avc1")
+        val sound = Format(formatId = "140-0", language = "en-US", vcodec = "none", acodec = "mp4a")
+        val sounds = "ba[language=en-US]/ba[language_preference>=10]/ba[language_preference>=5]/ba"
+        val pictures = "bv[height=240][ext=mp4]/bv[height=240]/bv[height<=240]"
+        assertEquals(
+            "229+140-0/($pictures)+140-0/(229/$pictures)+($sounds)/b[height<=240]/b",
+            DownloadUtil.formatSelector(listOf(picture, sound)),
+        )
+        assertEquals("140-0/$sounds/b", DownloadUtil.formatSelector(listOf(sound)))
+        assertEquals("", DownloadUtil.formatSelector(emptyList()))
+    }
+
+    @Test
+    fun onlyMarkedFormatsAreTested() {
+        val info =
+            VideoInfo(
+                formats = listOf(Format(formatId = "229", needsTesting = true), Format(formatId = "133"))
+            )
+        with(DownloadUtil) {
+            assertTrue(info.isUntested("229+140/(229/bv)+ba"))
+            assertFalse(info.isUntested("133+140/(229/bv)+ba"))
+            assertFalse(info.isUntested(""))
+        }
+    }
 }

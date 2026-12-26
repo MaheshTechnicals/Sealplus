@@ -15,9 +15,15 @@ data class DownloadProgress(
     val done: Long?
         get() = total?.let { (it * percent / 100).toLong() }
 
+    private fun timeLeft(): Int? {
+        val bytesLeft = (total ?: return null) - (done ?: return null)
+        return speed?.takeIf { it > 0 }?.let { (bytesLeft / it).toInt() }
+    }
+
     companion object {
         // [download]  45.3% of ~  10.00MiB at    2.50MiB/s ETA 00:03 (frag 3/259)
         private val ytDlpLine = Regex("""^\[download]\s+([\d.]+)%(?: of\s+(~?)\s*([\d.]+)([KMGT]?i?B))?""")
+        private val nothingFinished = Regex("""\(frag 0/(?!1\))\d+\)""")
         private val ytDlpSpeed = Regex("""at\s+([\d.]+)([KMGT]?i?B)/s""")
         private val ytDlpTime = Regex("""ETA\s+(\d+(?::\d+)*)""")
 
@@ -26,21 +32,39 @@ data class DownloadProgress(
         private val aria2Speed = Regex("""DL:([\d.]+)([KMGT]?i?B)""")
         private val aria2Time = Regex("""ETA:(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?""")
 
+        // [Merger] 42.3%, from assets/fast_ytdlp.py
+        private val ffmpegLine = Regex("""^\[\w+] ([\d.]+)%$""")
+
         /** Null for all other lines. */
-        fun parse(line: String): DownloadProgress? = parseYtDlp(line) ?: parseAria2(line)
+        fun parse(line: String): DownloadProgress? =
+            parseYtDlp(line)
+                ?: parseAria2(line)
+                ?: ffmpegLine.find(line)?.let { DownloadProgress(it.groupValues[1].toFloat()) }
 
         private fun parseYtDlp(line: String): DownloadProgress? {
             val (percent, estimate, size, unit) = ytDlpLine.find(line)?.destructured ?: return null
-            return DownloadProgress(
-                percent = percent.toFloatOrNull() ?: return null,
-                total = bytes(size, unit),
-                isTotalEstimate = estimate.isNotEmpty(),
-                speed = ytDlpSpeed.find(line)?.destructured?.let { (n, unit) -> bytes(n, unit) },
-                secondsLeft =
-                    ytDlpTime.find(line)?.groupValues?.get(1)?.split(':')?.fold(0) { sum, part ->
-                        sum * 60 + part.toInt()
-                    },
-            )
+            // Until the first part is there, yt-dlp takes what it has for the whole: "100% of 1KiB".
+            if (estimate.isNotEmpty() && nothingFinished.containsMatchIn(line)) {
+                return DownloadProgress(percent = 0f)
+            }
+            val progress =
+                DownloadProgress(
+                    percent = percent.toFloatOrNull() ?: return null,
+                    total = bytes(size, unit),
+                    isTotalEstimate = estimate.isNotEmpty(),
+                    speed = ytDlpSpeed.find(line)?.destructured?.let { (n, unit) -> bytes(n, unit) },
+                    secondsLeft =
+                        ytDlpTime.find(line)?.groupValues?.get(1)?.split(':')?.fold(0) { sum, part ->
+                            sum * 60 + part.toInt()
+                        },
+                )
+            return when {
+                !line.contains("(frag ") -> progress
+                // In the first second, the speed is that of the first kilobyte.
+                progress.secondsLeft == null -> progress.copy(speed = null)
+                // yt-dlp corrects its first guess so slowly that it says "12 hours" for a while.
+                else -> progress.copy(secondsLeft = progress.timeLeft())
+            }
         }
 
         private fun parseAria2(line: String): DownloadProgress? {
@@ -99,10 +123,10 @@ class StageTracker(private val isAudioDownload: Boolean) {
         }
         stage =
             when {
-                DownloadProgress.parse(line) != null ->
-                    if (isAudioDownload || isSoundPart) Stage.Audio else Stage.Video
                 line.startsWith("[Merger]") -> Stage.Merging
                 processors.any { line.startsWith(it) } -> Stage.Processing
+                DownloadProgress.parse(line) != null ->
+                    if (isAudioDownload || isSoundPart) Stage.Audio else Stage.Video
                 // "[info] x: Downloading 1 format(s): 137+251": now it begins.
                 line.startsWith("[info]") && line.contains("format(s)") -> Stage.Starting
                 // "[youtube] x: Downloading webpage". Later on, such lines do not matter.

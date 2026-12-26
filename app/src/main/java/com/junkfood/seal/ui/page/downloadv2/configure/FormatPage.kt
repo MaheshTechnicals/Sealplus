@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -120,6 +121,7 @@ import com.junkfood.seal.util.FORMAT_LIST_VIEW
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FORMAT_MP4_ONLY
 import com.junkfood.seal.util.Format
+import com.junkfood.seal.util.LIVE_CHAT
 import com.junkfood.seal.util.FormatValidator
 import com.junkfood.seal.util.MERGE_MULTI_AUDIO_STREAM
 import com.junkfood.seal.util.PreferenceUtil
@@ -311,6 +313,9 @@ fun FormatPage(
 
 private const val NOT_SELECTED = -1
 
+/** Cards that leave the screen are used again for new cards, which is less work while scrolling. */
+private const val FORMAT_CARD = "format"
+
 @Preview
 @Composable
 fun FormatPagePreview() {
@@ -386,7 +391,7 @@ fun FormatPagePreview() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun FormatPageImpl(
     modifier: Modifier = Modifier,
@@ -428,20 +433,23 @@ private fun FormatPageImpl(
     }
 
     // Initial format separation (before validation)
-    val rawVideoOnlyFormats =
+    val rawVideoOnlyFormats = remember(videoInfo, mp4Only) {
         allFormats.filter { it.vcodec != "none" && it.acodec == "none" }
             .reversed()
             .keepMp4("mp4")
-    val rawAudioOnlyFormats =
+    }
+    val rawAudioOnlyFormats = remember(videoInfo, mp4Only) {
         allFormats.filter { it.acodec != "none" && it.vcodec == "none" }
             .reversed()
             .originalSoundFirst()
             .keepMp4("m4a")
+    }
     // Original video+audio combined formats (usually lower quality like 360p, 480p)
-    val rawVideoAudioFormats =
+    val rawVideoAudioFormats = remember(videoInfo, mp4Only) {
         allFormats.filter { it.acodec != "none" && it.vcodec != "none" }
             .reversed()
             .keepMp4("mp4")
+    }
     
     // Validate and filter formats on composition
     LaunchedEffect(videoInfo, mp4Only) {
@@ -456,6 +464,10 @@ private fun FormatPageImpl(
                     validatedVideoOnlyFormats.size -
                     validatedAudioOnlyFormats.size -
                     validatedVideoAudioFormats.size
+
+            validatedVideoOnlyFormats = FormatValidator.withoutBrokenStreams(validatedVideoOnlyFormats)
+            validatedAudioOnlyFormats = FormatValidator.withoutBrokenStreams(validatedAudioOnlyFormats)
+            validatedVideoAudioFormats = FormatValidator.withoutBrokenStreams(validatedVideoAudioFormats)
 
             // Deduplicate by resolution to avoid showing multiple formats for same resolution
             validatedVideoOnlyFormats = FormatValidator.deduplicateByResolution(validatedVideoOnlyFormats)
@@ -568,18 +580,25 @@ private fun FormatPageImpl(
     var videoTitle by remember { mutableStateOf("") }
 
     val suggestedSubtitleMap: Map<String, List<SubtitleFormat>> =
-        videoInfo.subtitles.takeIf { it.isNotEmpty() }
-            ?: videoInfo.automaticCaptions.filterKeys { it.endsWith("-orig") }
+        remember(videoInfo) {
+            (videoInfo.subtitles - LIVE_CHAT).takeIf { it.isNotEmpty() }
+                ?: videoInfo.automaticCaptions.filterKeys { it.endsWith("-orig") }
+        }
 
+    // Often more than 150 languages.
     val otherSubtitleMap: Map<String, List<SubtitleFormat>> =
-        videoInfo.subtitles + videoInfo.automaticCaptions - suggestedSubtitleMap.keys
+        remember(videoInfo) {
+            videoInfo.subtitles + videoInfo.automaticCaptions - suggestedSubtitleMap.keys - LIVE_CHAT
+        }
 
     LaunchedEffect(isClippingVideo) {
         delay(200)
         videoClipDuration = videoDurationRange
     }
 
-    val lazyGridState = rememberLazyGridState()
+    // The cards of the next screen are made before anyone scrolls there, and those of the last one
+    // are kept.
+    val lazyGridState = rememberLazyGridState(LazyLayoutCacheWindow(1f, 1f))
 
     // FIX: Pass format lists as keys so derivedStateOf is recreated with fresh closures
     // after LaunchedEffect finishes validation. Without keys, the lambda captured the
@@ -1079,7 +1098,8 @@ private fun FormatPageImpl(
                     }
                 }
                 itemsIndexed(
-                    allVideoFormats.subList(0, min(videoAudioItemLimit, allVideoFormats.size))
+                    allVideoFormats.subList(0, min(videoAudioItemLimit, allVideoFormats.size)),
+                    contentType = { _, _ -> FORMAT_CARD },
                 ) { index, formatInfo ->
                     FormatItem(
                         formatInfo = formatInfo,
@@ -1120,7 +1140,8 @@ private fun FormatPageImpl(
                     audioOnlyFormats.subList(
                         fromIndex = 0,
                         toIndex = min(audioOnlyItemLimit, audioOnlyFormats.size),
-                    )
+                    ),
+                    contentType = { _, _ -> FORMAT_CARD },
                 ) { index, formatInfo ->
                     FormatItem(
                         formatInfo = formatInfo,
@@ -1162,7 +1183,8 @@ private fun FormatPageImpl(
                         }
                     }
                 itemsIndexed(
-                    videoOnlyFormats.subList(0, min(videoOnlyItemLimit, videoOnlyFormats.size))
+                    videoOnlyFormats.subList(0, min(videoOnlyItemLimit, videoOnlyFormats.size)),
+                    contentType = { _, _ -> FORMAT_CARD },
                 ) { index, formatInfo ->
                     FormatItem(
                         formatInfo = formatInfo,
@@ -1706,6 +1728,7 @@ internal fun VideoInfo.subtitlesInLanguages(
     includeAutoCaptions: Boolean,
 ): Set<String> =
     (if (includeAutoCaptions) subtitles.keys + automaticCaptions.keys else subtitles.keys)
+        .minus(LIVE_CHAT)
         .filterWithRegex(languages)
 
 @Composable

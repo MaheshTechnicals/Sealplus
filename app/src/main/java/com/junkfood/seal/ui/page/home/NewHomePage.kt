@@ -1770,7 +1770,7 @@ fun ActiveDownloadCard(
                     Row {
                         Text(
                             // "Downloading video 45%", but "Downloading video…" without a number.
-                            text = if (percentText != null) statusText.removeSuffix("…") else statusText,
+                            text = if (percentText != null) statusText.trimEnd('…', '.') else statusText,
                             style = MaterialTheme.typography.bodySmall,
                             color = statusColor,
                             fontWeight = FontWeight.Medium,

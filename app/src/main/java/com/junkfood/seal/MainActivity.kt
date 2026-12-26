@@ -62,7 +62,10 @@ class MainActivity : AppCompatActivity() {
         setContent {
             KoinContext {
                 val windowSizeClass = calculateWindowSizeClass(this)
-                var showSplash by rememberSaveable { mutableStateOf(true) }
+                // Someone who taps a notification or shares a link wants to see that at once.
+                var showSplash by rememberSaveable {
+                    mutableStateOf(intent.hasCategory(Intent.CATEGORY_LAUNCHER))
+                }
                 var showOnboarding by remember { mutableStateOf(!ONBOARDING_COMPLETED.getBoolean()) }
                 // Read before the first frame, so the app is never shown before the lock screen.
                 var isLocked by remember {

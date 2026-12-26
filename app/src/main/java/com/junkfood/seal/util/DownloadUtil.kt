@@ -989,6 +989,12 @@ object DownloadUtil {
     }
 
     /**
+     * "All languages" would include the chat of a live stream, which takes longer than the video.
+     */
+    internal fun withoutLiveChat(languages: String): String =
+        if (languages.contains(LIVE_CHAT)) languages else "$languages,-$LIVE_CHAT"
+
+    /**
      * Resilience options applied to actual downloads so a single transient failure
      * (network blip, slow extractor, busy storage, rate-limit) retries instead of
      * aborting. Reliable downloads across the many sites yt-dlp supports.
@@ -1038,7 +1044,7 @@ object DownloadUtil {
                     }
                     subtitleLanguage
                         .takeIf { it.isNotEmpty() }
-                        ?.let { addOption("--sub-langs", it) }
+                        ?.let { addOption("--sub-langs", withoutLiveChat(it)) }
                     // Without this, turning on automatic captions would leave out the real ones.
                     addOption("--write-subs")
                     if (embedSubtitle) {
@@ -1138,6 +1144,45 @@ object DownloadUtil {
     private const val VIDEO_WITH_ORIGINAL_SOUND =
         "bv*+ba[language_preference>=10]/bv*+ba[language_preference>=5]/bv*+ba/b"
 
+    /**
+     * The formats that the user has picked. A site can refuse one of them although it is in its
+     * list. Then another one with the same picture size and the same sound is taken.
+     */
+    internal fun formatSelector(formats: List<Format>): String {
+        val picked = formats.joinToString(separator = "+") { it.formatId.toString() }
+        val video = formats.firstOrNull { it.containsVideo() }
+        val sounds = formats.filter { it.isAudioOnly() }
+        val sound =
+            listOfNotNull(
+                    sounds.firstOrNull()?.language?.takeIf(languageCode::matches)?.let {
+                        "ba[language=$it]"
+                    },
+                    "ba[language_preference>=10]",
+                    "ba[language_preference>=5]",
+                    "ba",
+                )
+                .joinToString(separator = "/")
+        if (formats.isEmpty()) return picked
+        if (video == null) return "$picked/$sound/b"
+        val height = video.height?.toInt() ?: return "$picked/$VIDEO_WITH_ORIGINAL_SOUND"
+        val pictures = "bv[height=$height][ext=${video.ext}]/bv[height=$height]/bv[height<=$height]"
+        val whole = "b[height<=$height]/b"
+        // It has its own sound, or the user wants none.
+        if (sounds.isEmpty())
+            return if (video.containsAudio()) "$picked/$whole/($pictures)+($sound)"
+            else "$picked/$pictures/$whole"
+        val pickedSounds = sounds.joinToString(separator = "+") { it.formatId.toString() }
+        return "$picked/($pictures)+$pickedSounds/(${video.formatId}/$pictures)+($sound)/$whole"
+    }
+
+    /** True if one of the picked formats may not work yet. See [Format.needsTesting]. */
+    internal fun VideoInfo.isUntested(formatSelector: String): Boolean {
+        val picked = formatSelector.substringBefore('/').split('+')
+        return formats.orEmpty().any { it.needsTesting == true && it.formatId in picked }
+    }
+
+    private val languageCode = Regex("[A-Za-z0-9-]+")
+
     /** Which format yt-dlp takes when the user has not picked one. */
     private fun YoutubeDLRequest.chooseFormat(preferences: DownloadPreferences) =
         with(preferences) {
@@ -1170,7 +1215,7 @@ object DownloadUtil {
                     }
                     subtitleLanguage
                         .takeIf { it.isNotEmpty() }
-                        ?.let { addOption("--sub-langs", it) }
+                        ?.let { addOption("--sub-langs", withoutLiveChat(it)) }
                     when (convertSubtitle) {
                         CONVERT_ASS -> addOption("--convert-subs", "ass")
                         CONVERT_SRT -> addOption("--convert-subs", "srt")
@@ -1409,6 +1454,10 @@ object DownloadUtil {
                 else
                     YoutubeDLRequest(emptyList<String>())
                         .addOption("--load-info-json", savedInfo.absolutePath)
+                        .apply {
+                            // yt-dlp drops the marks of streams that may not work when it loads.
+                            if (videoInfo.isUntested(formatIdString)) addOption("--check-formats")
+                        }
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
             // Index 0 = start time ms, index 1 = end time ms

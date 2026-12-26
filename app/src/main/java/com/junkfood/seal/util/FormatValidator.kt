@@ -6,8 +6,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.net.HttpURLConnection
 import java.util.concurrent.TimeUnit
 
@@ -29,6 +32,8 @@ object FormatValidator {
         .readTimeout(5, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    private val missingCodes = setOf(403, 404, 410)
 
     // Known unsupported codecs that may cause issues
     private val unsupportedVideoCodecs = setOf<String>(
@@ -205,9 +210,73 @@ object FormatValidator {
                 formatsAtResolution
             } else {
                 // Pick the best quality format for this resolution
-                listOf(selectBestFormat(formatsAtResolution))
+                formatsAtResolution
+                    .partition { it.isPremium }
+                    .toList()
+                    .filter { it.isNotEmpty() }
+                    .map { selectBestFormat(it.withoutNeedlessStreams()) }
             }
         }.flatten()
+    }
+
+    /**
+     * Leaves out a stream if the same video is there as one file. The size of a file is known, and
+     * it loads faster. By bitrate alone the stream would win, because it states its highest one.
+     */
+    private fun List<Format>.withoutNeedlessStreams(): List<Format> {
+        val bestFile = filter { !it.isStream && it.fileSize != null }.maxOfOrNull { it.fps ?: 0.0 }
+        return filter {
+            !it.isStream || it.isPremium || bestFile == null || (it.fps ?: 0.0) > bestFile
+        }
+    }
+
+    /**
+     * What is worth listing: no stream that is also there as a file, and none that the site names
+     * but does not have. Only streams that yt-dlp has marked are tried.
+     */
+    suspend fun withoutBrokenStreams(formats: List<Format>): List<Format> = coroutineScope {
+        formats
+            .groupBy(::extractResolutionKey)
+            .flatMap { (resolution, same) ->
+                if (resolution == null) same else same.withoutNeedlessStreams()
+            }
+            .map { format ->
+                async(Dispatchers.IO) {
+                    format.takeUnless { it.needsTesting == true && isStreamMissing(it.url) }
+                }
+            }
+            .awaitAll()
+            .filterNotNull()
+            .sortedBy(formats::indexOf)
+    }
+
+    /** Asks for the playlist and its first piece. Without a clear answer, the stream stays. */
+    private fun isStreamMissing(url: String?): Boolean {
+        fun ask(request: Request.Builder, read: (Response) -> Boolean) =
+            httpClient
+                .newBuilder()
+                .callTimeout(4, TimeUnit.SECONDS)
+                .build()
+                .newCall(request.build())
+                .execute()
+                .use { it.code in missingCodes || read(it) }
+        return runCatching {
+                val playlistUrl = url!!.toHttpUrl()
+                var firstPiece: HttpUrl? = null
+                ask(Request.Builder().url(playlistUrl)) { response ->
+                    val lines = response.body?.string().orEmpty().lines().map { it.trim() }
+                    firstPiece =
+                        lines
+                            .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                            ?.let(playlistUrl::resolve)
+                    response.isSuccessful && firstPiece == null
+                } ||
+                    firstPiece != null &&
+                        ask(Request.Builder().url(firstPiece!!).header("Range", "bytes=0-99")) {
+                            false
+                        }
+            }
+            .getOrDefault(false)
     }
 
     /**

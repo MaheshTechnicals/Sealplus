@@ -310,7 +310,7 @@ object NotificationUtil {
         if (paused == null) builder.setGroup(NOTIFICATION_GROUP_ID)
         // The line next to the app name.
         builder.setSubText(
-            if (percent != null) stage.removeSuffix("…") + SEPARATOR + "$percent%" else stage
+            if (percent != null) stage.trimEnd('…', '.') + SEPARATOR + "$percent%" else stage
         )
         val text = listOfNotNull(amount, numbers.ifEmpty { null }).joinToString(SEPARATOR)
         if (text.isNotEmpty()) builder.setContentText(text)

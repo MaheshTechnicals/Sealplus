@@ -1,18 +1,10 @@
 package com.junkfood.seal.ui.component
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +30,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCut
@@ -68,15 +59,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.lerp
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.Format
@@ -102,7 +95,9 @@ private fun Format.toDisplayTitle(): String {
     // 1. Explicit dimensions
     val w = width?.toInt()
     val h = height?.toInt()
-    if (w != null && h != null && w > 0 && h > 0) return "${w}\u00d7${h}"
+    if (w != null && h != null && w > 0 && h > 0) {
+        return "${w}\u00d7${h}" + if (isPremium) " Premium" else ""
+    }
 
     // 2. resolution field
     val res = resolution?.trim()
@@ -114,11 +109,16 @@ private fun Format.toDisplayTitle(): String {
     if (match != null) return "${match.groupValues[1]}\u00d7${match.groupValues[2]}"
 
     // 4. Audio-only
-    if (isAudioOnly()) return formatNote?.takeIf { it.isNotBlank() } ?: stringResource(R.string.audio)
+    if (isAudioOnly())
+        return soundTitle(formatNote)?.takeIf { it.isNotBlank() } ?: stringResource(R.string.audio)
 
     // 5. Fallback
     return formatId ?: raw.ifBlank { stringResource(R.string.unknown) }
 }
+
+/** "English (US) original (default), medium" is too long for a card. */
+internal fun soundTitle(formatNote: String?): String? =
+    formatNote?.replace("original (default)", "original")
 
 @Composable
 fun FormatVideoPreview(
@@ -331,9 +331,31 @@ fun SuggestedFormatItem(
     )
 }
 
-/** Slightly smaller on narrow phones, so that "MP4 (H264 AAC)" fits next to two icons. */
-private val detailTextSize =
-    TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+private const val SMALLEST_TEXT = 0.7f
+
+/**
+ * Draws a line of text slightly smaller on narrow phones, so that "MP4 (H264 AAC)" fits next to two
+ * icons. TextAutoSize does the same, but lays out the text again for every size that it tries.
+ */
+private fun Modifier.shrinkToFit() = layout { measurable, constraints ->
+    val text =
+        measurable.measure(
+            constraints.copy(
+                minWidth = 0,
+                maxWidth = (constraints.maxWidth / SMALLEST_TEXT).toInt(),
+            )
+        )
+    val scale = (constraints.maxWidth / text.width.coerceAtLeast(1).toFloat()).coerceAtMost(1f)
+    layout(minOf(text.width, constraints.maxWidth), text.height) {
+        if (scale == 1f) text.placeRelative(0, 0)
+        else
+            text.placeRelativeWithLayer(0, 0) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+    }
+}
 
 private val codecNames =
     mapOf(
@@ -430,47 +452,26 @@ fun FormatItem(
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
-    val animatedTitleColor by
-        animateColorAsState(
-            if (selected) selectedTextColor else MaterialTheme.colorScheme.onSurface,
-            animationSpec = tween(150),
-            label = "",
+    // One animation for the whole card. With one for each colour, a new card was so much work that the
+    // list got stuck while it scrolled.
+    val selection by
+        animateFloatAsState(if (selected) 1f else 0f, tween(150), label = "formatItemSelection")
+    val titleColor = lerp(MaterialTheme.colorScheme.onSurface, selectedTextColor, selection)
+    val detailColor =
+        lerp(
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedTextColor.copy(alpha = 0.8f),
+            selection,
         )
-
-    val animatedFirstLineColor by
-        animateColorAsState(
-            if (selected) selectedTextColor else MaterialTheme.colorScheme.onSurface,
-            animationSpec = tween(150),
-            label = "",
+    val iconColor = lerp(outlineColor, selectedTextColor, selection)
+    val cardColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, containerColor, selection)
+    val borderColor =
+        lerp(
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            outlineColor,
+            selection,
         )
-
-    val animatedSecondLineColor by
-        animateColorAsState(
-            if (selected) selectedTextColor.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
-            animationSpec = tween(150),
-            label = "",
-        )
-
-    val animatedIconColor by
-        animateColorAsState(
-            if (selected) selectedTextColor else outlineColor,
-            animationSpec = tween(150),
-            label = "",
-        )
-
-    val animatedContainerColor by
-        animateColorAsState(
-            if (selected) containerColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-            animationSpec = tween(150),
-            label = "",
-        )
-
-    val animatedOutlineColor by
-        animateColorAsState(
-            targetValue = if (selected) outlineColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            animationSpec = tween(150),
-            label = "",
-        )
+    val cardShape = RoundedCornerShape(lerp(16.dp, 20.dp, selection))
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -482,23 +483,19 @@ fun FormatItem(
             label = "formatItemScale",
         )
 
-    val cardShapeRadius by
-        animateDpAsState(
-            targetValue = if (selected) 20.dp else 16.dp,
-            animationSpec = spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = Dp.VisibilityThreshold),
-            label = "formatItemCorner",
-        )
-    val cardShape = RoundedCornerShape(cardShapeRadius)
-
     val checkBadge: @Composable BoxScope.() -> Unit = {
-        AnimatedVisibility(
-            visible = selected,
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-            enter = scaleIn(initialScale = 0.5f) + fadeIn(),
-            exit = scaleOut(targetScale = 0.5f) + fadeOut(),
-        ) {
+        if (selection > 0f) {
             Box(
-                modifier = Modifier.size(20.dp).background(outlineColor, CircleShape),
+                modifier =
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .graphicsLayer {
+                            alpha = selection
+                            scaleX = 0.5f + selection / 2
+                            scaleY = scaleX
+                        }
+                        .size(20.dp)
+                        .background(outlineColor, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -520,21 +517,21 @@ fun FormatItem(
             if (containsVideo)
                 Icon(
                     imageVector = Icons.Rounded.Videocam,
-                    tint = animatedIconColor,
+                    tint = iconColor,
                     contentDescription = stringResource(id = R.string.video),
                     modifier = Modifier.size(18.dp),
                 )
             if (containsAudio)
                 Icon(
                     imageVector = Icons.Rounded.Audiotrack,
-                    tint = animatedIconColor,
+                    tint = iconColor,
                     contentDescription = stringResource(id = R.string.audio),
                     modifier = Modifier.size(18.dp),
                 )
             if (!containsVideo && !containsAudio) {
                 Icon(
                     imageVector = Icons.Rounded.QuestionMark,
-                    tint = animatedIconColor,
+                    tint = iconColor,
                     contentDescription = stringResource(id = R.string.unknown),
                     modifier = Modifier.size(18.dp),
                 )
@@ -560,10 +557,10 @@ fun FormatItem(
                 )
                 .border(
                     width = if (selected) 2.dp else 1.dp,
-                    color = animatedOutlineColor,
+                    color = borderColor,
                     shape = cardShape,
                 )
-                .background(animatedContainerColor)
+                .background(cardColor)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -575,7 +572,7 @@ fun FormatItem(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = animatedTitleColor,
+                    color = titleColor,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -595,7 +592,7 @@ fun FormatItem(
                         Text(
                             text = middleText,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = animatedSecondLineColor,
+                            color = detailColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -614,7 +611,7 @@ fun FormatItem(
                         Text(
                             text = bottomLeft,
                             style = MaterialTheme.typography.bodySmall,
-                            color = animatedSecondLineColor,
+                            color = detailColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -622,7 +619,7 @@ fun FormatItem(
                             Text(
                                 text = bottomRight,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = animatedSecondLineColor,
+                                color = detailColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -650,10 +647,10 @@ fun FormatItem(
                     )
                     .border(
                         width = if (selected) 2.dp else 1.dp,
-                        color = animatedOutlineColor,
+                        color = borderColor,
                         shape = cardShape,
                     )
-                    .background(animatedContainerColor)
+                    .background(cardColor)
         ) {
             Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.Start) {
                 Text(
@@ -661,28 +658,28 @@ fun FormatItem(
                     style = MaterialTheme.typography.titleMedium,
                     minLines = 2,
                     maxLines = 2,
-                    color = animatedTitleColor,
+                    color = titleColor,
                     overflow = TextOverflow.Clip,
                 )
 
                 Text(
                     text = firstLineText,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 10.dp),
-                    color = animatedFirstLineColor,
+                    modifier = Modifier.padding(top = 10.dp).shrinkToFit(),
+                    color = titleColor,
                     maxLines = 1,
-                    autoSize = detailTextSize,
                 )
 
                 Text(
                     text = secondLineText,
                     style = MaterialTheme.typography.bodyMedium,
                     // Leaves room for the icons in the corner.
-                    modifier = Modifier.padding(top = 4.dp, end = if (containsVideo) 34.dp else 14.dp),
-                    color = animatedSecondLineColor,
+                    modifier =
+                        Modifier.padding(top = 4.dp, end = if (containsVideo) 34.dp else 14.dp)
+                            .shrinkToFit(),
+                    color = detailColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    autoSize = detailTextSize,
                 )
             }
             Row(
@@ -692,21 +689,21 @@ fun FormatItem(
                 if (containsVideo)
                     Icon(
                         imageVector = Icons.Rounded.Videocam,
-                        tint = animatedIconColor,
+                        tint = iconColor,
                         contentDescription = stringResource(id = R.string.video),
                         modifier = Modifier.size(18.dp),
                     )
                 if (containsAudio)
                     Icon(
                         imageVector = Icons.Rounded.Audiotrack,
-                        tint = animatedIconColor,
+                        tint = iconColor,
                         contentDescription = stringResource(id = R.string.audio),
                         modifier = Modifier.size(18.dp),
                     )
                 if (!containsVideo && !containsAudio) {
                     Icon(
                         imageVector = Icons.Rounded.QuestionMark,
-                        tint = animatedIconColor,
+                        tint = iconColor,
                         contentDescription = stringResource(id = R.string.unknown),
                         modifier = Modifier.size(18.dp),
                     )

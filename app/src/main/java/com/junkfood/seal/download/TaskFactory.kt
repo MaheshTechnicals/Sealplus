@@ -45,12 +45,10 @@ object TaskFactory {
         val videoFormats = formatList.filter { it.containsVideo() }
         val audioOnly = isAudioOnlyDownload ?: (audioOnlyFormats.isNotEmpty() && videoFormats.isEmpty())
         val mergeAudioStream = audioOnlyFormats.size > 1
-        val formatId = formatList.joinToString(separator = "+") { it.formatId.toString() }
-
         val preferences =
             (overridePreferences ?: DownloadPreferences.createFromPreferences())
                 .copy(
-                    formatIdString = formatId,
+                    formatIdString = DownloadUtil.formatSelector(formatList),
                     videoClips = videoClips,
                     splitByChapter = splitByChapter,
                     newTitle = newTitle,

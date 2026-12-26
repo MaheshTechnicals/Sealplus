@@ -130,6 +130,9 @@ data class Comment(
     val isReply: Boolean get() = parent != "root"
 }
 
+/** What a site lists with the subtitles although it is the chat of a live stream. */
+const val LIVE_CHAT = "live_chat"
+
 @Serializable
 data class Format(
     @SerialName("format_id") val formatId: String? = null,
@@ -150,9 +153,12 @@ data class Format(
     val tbr: Double? = null,
     @SerialName("filesize") val fileSize: Double? = null,
     @SerialName("filesize_approx") val fileSizeApprox: Double? = null,
+    val protocol: String? = null,
     val language: String? = null,
     // 10 is the original sound of a video, -1 a dubbed one, -10 a description for the blind.
     @SerialName("language_preference") val languagePreference: Int? = null,
+    /** YouTube lists the streams of a new video before they work, for about two days. */
+    @SerialName("__needs_testing") val needsTesting: Boolean? = null,
 ) {
     /** In bytes, or null if nothing is known about it. */
     fun sizeOf(durationInSeconds: Double): Double? =
@@ -166,6 +172,14 @@ data class Format(
     fun containsVideo(): Boolean = vcodec != null && vcodec != "none"
 
     fun containsAudio(): Boolean = acodec != null && acodec != "none"
+
+    /** YouTube has some videos twice in the same resolution, once with a higher bitrate. */
+    val isPremium: Boolean
+        get() = formatNote.orEmpty().contains("Premium")
+
+    /** A stream (HLS) states its highest bitrate, which can be more than twice the real one. */
+    val isStream: Boolean
+        get() = protocol.orEmpty().startsWith("m3u8")
     
     /**
      * Check if format appears to be DRM-protected based on format string

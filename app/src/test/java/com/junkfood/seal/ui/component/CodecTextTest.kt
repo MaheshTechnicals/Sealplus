@@ -17,4 +17,11 @@ class CodecTextTest {
         assertEquals("(VP9)", codecText(vcodec = "vp09.00.40.08", acodec = "none"))
         assertEquals("(AV1 opus)", codecText(vcodec = "av01.0.08M.08", acodec = "opus"))
     }
+
+    @Test
+    fun soundTitleFitsOnACard() {
+        assertEquals("English (US) original, medium", soundTitle("English (US) original (default), medium"))
+        assertEquals("Spanish, low", soundTitle("Spanish, low"))
+        assertEquals(null, soundTitle(null))
+    }
 }

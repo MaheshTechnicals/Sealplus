@@ -1,12 +1,15 @@
 package com.junkfood.seal
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -15,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.SettingsProvider
@@ -126,6 +131,10 @@ class QuickDownloadActivity : AppCompatActivity() {
 
                     var showDialog by remember { mutableStateOf(false) }
 
+                    val isFullPage = selectionState != SelectionState.Idle
+                    val pageColor = MaterialTheme.colorScheme.background.toArgb()
+                    LaunchedEffect(isFullPage) { hideAppBehind(isFullPage, pageColor) }
+
                     LaunchedEffect(sheetValue, selectionState) {
                         if (sheetValue == DownloadDialogViewModel.SheetValue.Expanded) {
                             showDialog = true
@@ -180,6 +189,18 @@ class QuickDownloadActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * This window is transparent, so that the sheet opens above the app that shared the link. That
+     * app then goes on drawing, for example a video. Under a full page nobody sees it, and it made
+     * the page slow and let it flicker.
+     */
+    private fun hideAppBehind(isFullPage: Boolean, pageColor: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || isFinishing) return
+        window.setBackgroundDrawable((if (isFullPage) pageColor else Color.TRANSPARENT).toDrawable())
+        window.setFormat(if (isFullPage) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT)
+        setTranslucent(!isFullPage)
     }
 
     /** Another link was shared while this window was open. */
