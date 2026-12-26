@@ -35,6 +35,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 object UpdateUtil {
 
@@ -77,13 +78,19 @@ object UpdateUtil {
 
             // The native libraries are unpacked in the background at app start.
             App.librariesReady.await()
-            YoutubeDL.getInstance()
-                .updateYoutubeDL(appContext = context, updateChannel = channel)
+            runCatching {
+                    YoutubeDL.getInstance()
+                        .updateYoutubeDL(appContext = context, updateChannel = channel)
+                }
+                // Also after a failed update, which can bring back the version of the app.
+                .also { FastYtDlp.use(context) }
+                .getOrThrow()
                 .also {
                     if (it == YoutubeDL.UpdateStatus.DONE) {
                         YoutubeDL.getInstance().version(context)?.let {
                             PreferenceUtil.encodeString(YT_DLP_VERSION, it)
                         }
+                        App.applicationScope.launch(Dispatchers.IO) { FastYtDlp.prepare(context) }
                     }
                     val now = System.currentTimeMillis()
                     YT_DLP_UPDATE_TIME.updateLong(now)

@@ -8,6 +8,82 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadUtilTest {
+    private fun sorterOf(change: DownloadUtil.DownloadPreferences.() -> DownloadUtil.DownloadPreferences) =
+        with(DownloadUtil) { DownloadUtil.DownloadPreferences.EMPTY.change().toFormatSorter() }
+
+    @Test
+    fun videoPreset_resolutionComesBeforeTheCodec() {
+        assertEquals("res,fps,vcodec:vp9.2", sorterOf { copy(videoFormat = FORMAT_QUALITY) })
+        assertEquals(
+            "res:1080,fps,vcodec:av01",
+            sorterOf {
+                copy(videoFormat = FORMAT_QUALITY, videoResolution = 3, supportAv1HardwareDecoding = true)
+            },
+        )
+        assertEquals(
+            "vcodec:h264,res:720,acodec:aac",
+            sorterOf { copy(videoFormat = FORMAT_COMPATIBILITY, videoResolution = 4) },
+        )
+    }
+
+    @Test
+    fun audioPreset_originalLanguageComesBeforeTheBitrate() {
+        assertEquals("lang", sorterOf { copy(extractAudio = true) })
+        assertEquals(
+            "lang,acodec:aac,abr~128",
+            sorterOf {
+                copy(
+                    extractAudio = true,
+                    useCustomAudioPreset = true,
+                    audioFormat = M4A,
+                    audioQuality = MEDIUM,
+                )
+            },
+        )
+        // The dialog hides format and quality while converting, so they must not count.
+        assertEquals(
+            "lang",
+            sorterOf {
+                copy(
+                    extractAudio = true,
+                    useCustomAudioPreset = true,
+                    convertAudio = true,
+                    audioConvertFormat = CONVERT_MP3,
+                    audioQuality = LOW,
+                )
+            },
+        )
+    }
+
+    @Test
+    fun formatList_originalSoundIsFirst() {
+        val dubbed = Format(formatId = "251-1", languagePreference = -1)
+        val original = Format(formatId = "140-0", languagePreference = 10)
+        val described = Format(formatId = "251-2", languagePreference = -10)
+        assertEquals(
+            listOf(original, dubbed, described),
+            listOf(dubbed, described, original).originalSoundFirst(),
+        )
+        val single = listOf(Format(formatId = "251"), Format(formatId = "140"))
+        assertEquals(single, single.originalSoundFirst())
+    }
+
+    @Test
+    fun totalSize_isUnknownWhenOnePartIs() {
+        val picture = Format(tbr = 800.0)
+        assertEquals(10_000_000.0, listOf(picture).totalSize(100.0))
+        assertEquals(12_000_000.0, listOf(picture, Format(fileSize = 2_000_000.0)).totalSize(100.0))
+        assertEquals(null, listOf(picture, Format()).totalSize(100.0))
+        assertEquals(null, listOf(picture).totalSize(0.0))
+    }
+
+    @Test
+    fun playlistEntries_ofAChannelAreAllItsVideos() {
+        val video = PlaylistEntry(type = "url", url = "https://youtu.be/a")
+        val tab = PlaylistEntry(type = "playlist", entries = listOf(video, video.copy(url = "x:1")))
+        assertEquals(listOf("https://youtu.be/a", null, "https://youtu.be/a"), listOf(tab, video).flattened().map { it.ownLink })
+    }
+
     @Test
     fun averageSpeed_countsOnlyWhatThisRunHasDownloaded() {
         assertEquals(8_000_000, DownloadUtil.averageSpeed(560_000_000, 0, 70_000))

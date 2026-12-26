@@ -189,6 +189,7 @@ import com.junkfood.seal.util.TEMPLATE_ID
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.VIDEO_FORMAT
 import com.junkfood.seal.util.VIDEO_QUALITY
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -607,6 +608,15 @@ private fun ConfigurePage(
     val usePreset = !useFormatSelection || selectedType == Playlist
     val canProceed = selectedType in config.typeEntries
 
+    LaunchedEffect(url, selectedType, preferences) {
+        if (selectedType != Audio && selectedType != Video) return@LaunchedEffect
+        // Not for a sheet that was opened by mistake.
+        delay(300)
+        onActionPost(
+            Action.ReadEarly(url, preferences.copy(extractAudio = selectedType == Audio))
+        )
+    }
+
     var showTemplateSelectionDialog by remember { mutableStateOf(false) }
     var showTemplateCreatorDialog by remember { mutableStateOf(false) }
     var showTemplateEditorDialog by remember { mutableStateOf(false) }
@@ -638,10 +648,7 @@ private fun ConfigurePage(
         DownloadTypeSelectionGroup(
             typeEntries = config.typeEntries,
             selectedType = selectedType,
-            onSelect = {
-                selectedType = it
-                EXTRACT_AUDIO.updateBoolean(it == Audio)
-            },
+            onSelect = { selectedType = it },
         )
         Spacer(Modifier.height(4.dp))
         if (selectedType != Command) {
@@ -710,6 +717,7 @@ private fun ConfigurePage(
             useFormatSelection = !usePreset,
             onCancel = { onActionPost(Action.HideSheet) },
             onDownload = {
+                EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
                 onConfigSave(
                     config.copy(
                         useFormatSelection = useFormatSelection,
@@ -724,6 +732,7 @@ private fun ConfigurePage(
                 )
             },
             onFetchInfo = {
+                if (selectedType != Playlist) EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
                 onConfigSave(
                     config.copy(
                         useFormatSelection = useFormatSelection,
@@ -732,10 +741,8 @@ private fun ConfigurePage(
                 )
                 if (selectedType == Playlist) {
                     onActionPost(
-                        Action.FetchPlaylist(
-                            url = url,
-                            preferences = preferences.copy(extractAudio = false),
-                        )
+                        // The next page offers the type that was used last.
+                        Action.FetchPlaylist(url = url, preferences = preferences)
                     )
                 } else {
                     onActionPost(
@@ -804,7 +811,9 @@ fun ConfigurePagePlaylistVariant(
             FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
         }
         var expanded by remember { mutableStateOf(false) }
-        ExpandableTitle(expanded = expanded, onClick = { expanded = !expanded }) {
+        ExpandableTitle(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            expanded = expanded, onClick = { expanded = !expanded }) {
             AdditionalSettings(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 isQuickDownload = false,

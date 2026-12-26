@@ -27,8 +27,24 @@ fun Number?.toFileSizeText(): String {
     if (this == null) return stringResource(id = R.string.unknown)
 
     return this.toFloat().run {
-        if (this > GIGA_BYTES) stringResource(R.string.filesize_gb).format(this / GIGA_BYTES)
-        else stringResource(R.string.filesize_mb).format(this / MEGA_BYTES)
+        when {
+            this > GIGA_BYTES -> stringResource(R.string.filesize_gb).format(this / GIGA_BYTES)
+            // "0.03 MB" says less than "31 KB".
+            this < MEGA_BYTES / 10 -> stringResource(R.string.filesize_kb).format(this / KILO_BYTES)
+            else -> stringResource(R.string.filesize_mb).format(this / MEGA_BYTES)
+        }
+    }
+}
+
+/** Short, for numbers that change all the time: "8.2 MB", "560 MB", "1.35 GB". */
+fun shortSizeText(context: Context, bytes: Long): String {
+    val megaBytes = bytes / MEGA_BYTES
+    fun text(id: Int, value: Float, digits: Int) =
+        context.getString(id).replace("%.2f", "%.${digits}f").format(value)
+    return when {
+        megaBytes >= 1000 -> text(R.string.filesize_gb, megaBytes / 1024, 2)
+        megaBytes >= 100 -> text(R.string.filesize_mb, megaBytes, 0)
+        else -> text(R.string.filesize_mb, megaBytes, 1)
     }
 }
 
@@ -108,9 +124,9 @@ fun Number?.toBitrateText(): String {
     val br = this?.toFloat() ?: return ""
     return when {
         br <= 0f -> "" // i don't care
-        br < 1024f -> "%.1f Kbps".format(br)
+        br < 1000f -> "%.1f Kbps".format(br)
 
-        else -> "%.2f Mbps".format(br / 1024f)
+        else -> "%.2f Mbps".format(br / 1000f)
     }
 }
 

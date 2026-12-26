@@ -77,6 +77,8 @@ import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.VIDEO_FORMAT
 import com.junkfood.seal.util.VIDEO_QUALITY
+import com.junkfood.seal.util.toDurationText
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -93,7 +95,15 @@ fun PlaylistSelectionPage(
     var showVideoPresetDialog by remember { mutableStateOf(false) }
     var showAudioPresetDialog by remember { mutableStateOf(false) }
 
-    var taskList by remember { mutableStateOf(emptyList<TaskFactory.TaskWithState>()) }
+    var selection by remember { mutableStateOf(emptyList<Int>()) }
+
+    fun createTasks(preferences: DownloadUtil.DownloadPreferences) =
+        TaskFactory.createWithPlaylistResult(
+            playlistUrl = state.result.originalUrl ?: state.result.webpageUrl.toString(),
+            indexList = selection,
+            playlistResult = state.result,
+            preferences = preferences,
+        )
 
     val sheetState =
         androidx.compose.material.rememberModalBottomSheetState(
@@ -129,7 +139,7 @@ fun PlaylistSelectionPage(
 
     SealModalBottomSheetM2Variant(sheetState = sheetState, sheetGesturesEnabled = false) {
         PlaylistSelectionPageImpl(result = state.result, onDismissRequest = onBack) {
-            taskList = it
+            selection = it
             showConfigurationSheet = true
         }
     }
@@ -162,11 +172,9 @@ fun PlaylistSelectionPage(
                 onDismissRequest = onDismissConfigurationSheet,
                 onDownload = {
                     val preferences = preferences.copy(extractAudio = it == Audio)
-                    taskList
-                        .map { it.copy(task = it.task.copy(preferences = preferences)) }
-                        .forEach(downloader::enqueue)
+                    downloader.enqueueAll(createTasks(preferences))
                     // The sheet can still be tapped while it slides out.
-                    taskList = emptyList()
+                    selection = emptyList()
                     onDismissConfigurationSheet()
                     onBack()
                 },
@@ -232,7 +240,7 @@ fun PlaylistSelectionPage(
 fun PlaylistSelectionPageImpl(
     result: PlaylistResult,
     onDismissRequest: () -> Unit = {},
-    onConfirmSelection: (List<TaskFactory.TaskWithState>) -> Unit,
+    onConfirmSelection: (List<Int>) -> Unit,
 ) {
     val view = LocalView.current
 
@@ -281,19 +289,7 @@ fun PlaylistSelectionPageImpl(
                         modifier = Modifier.padding(end = 8.dp),
                         onClick = {
                             view.slightHapticFeedback()
-                            onConfirmSelection(
-                                TaskFactory.createWithPlaylistResult(
-                                    playlistUrl =
-                                        result.originalUrl ?: result.webpageUrl.toString(),
-                                    indexList = selectedItems,
-                                    playlistResult = result,
-                                    // Use createFromPreferences() instead of EMPTY so the user's
-                                    // global settings (audio format, video quality, cookies, etc.)
-                                    // are applied to playlist downloads started directly without
-                                    // going through the per-item configure sheet.
-                                    preferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
-                                )
-                            )
+                            onConfirmSelection(selectedItems.toList())
                         },
                         enabled = selectedItems.isNotEmpty(),
                     ) {
@@ -363,12 +359,16 @@ fun PlaylistSelectionPageImpl(
                     Text(
                         modifier = Modifier.padding(16.dp),
                         text =
-                            stringResource(R.string.download_selection_desc).format(result.title),
+                            stringResource(R.string.download_selection_desc)
+                                .format(result.title ?: result.webpageUrl.orEmpty()),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
 
-                itemsIndexed(items = result.entries ?: emptyList()) { indexFromZero, entry ->
+                itemsIndexed(
+                    items = result.entries ?: emptyList(),
+                    contentType = { _, _ -> "video" },
+                ) { indexFromZero, entry ->
                     val index = indexFromZero + 1
                     TooltipBox(
                         state = rememberTooltipState(),
@@ -377,13 +377,15 @@ fun PlaylistSelectionPageImpl(
                     ) {
                         PlaylistItem(
                             modifier = Modifier.padding(horizontal = 12.dp),
-                            imageModel = entry.thumbnails?.lastOrNull()?.url ?: "",
+                            imageModel = entry.thumbnailUrl,
                             title = entry.title ?: index.toString(),
                             author =
                                 entry.channel
                                     ?: entry.uploader
                                     ?: result.channel
                                     ?: result.uploader,
+                            duration =
+                                entry.duration?.takeIf { it > 0 }?.roundToInt()?.toDurationText(),
                             selected = selectedItems.contains(index),
                             onClick = {
                                 if (selectedItems.contains(index)) selectedItems.remove(index)

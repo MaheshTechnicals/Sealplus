@@ -8,25 +8,42 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
+import android.util.LruCache
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
+import com.junkfood.seal.App
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.MainActivity
 import com.junkfood.seal.NotificationActionReceiver
 import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_CANCEL_TASK
 import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_ERROR_REPORT
 import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_KEY
+import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_PAUSE_TASK
+import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_RESUME_TASK
+import com.junkfood.seal.NotificationActionReceiver.Companion.ACTION_RETRY_TASK
 import com.junkfood.seal.NotificationActionReceiver.Companion.ERROR_REPORT_KEY
 import com.junkfood.seal.NotificationActionReceiver.Companion.NOTIFICATION_ID_KEY
 import com.junkfood.seal.NotificationActionReceiver.Companion.TASK_ID_KEY
 import com.junkfood.seal.R
+import com.junkfood.seal.download.DownloaderV2
+import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.Task.DownloadState
 import com.junkfood.seal.ui.page.home.errorSummary
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 private const val TAG = "NotificationUtil"
 
@@ -80,6 +97,10 @@ object NotificationUtil {
     private const val NOTIFICATION_GROUP_ID = "seal.download.notification"
     private const val DEFAULT_NOTIFICATION_ID = 100
     const val SERVICE_NOTIFICATION_ID = 123
+    private const val SEPARATOR = " · "
+    private const val THUMBNAIL_SIZE = 256
+    /** The violet of the app icon. */
+    private const val ACCENT_COLOR = 0xFF8B5CF6.toInt()
     private lateinit var serviceNotification: Notification
 
     private fun applySmartNotificationSettings(
@@ -203,6 +224,7 @@ object NotificationUtil {
                 PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+    /** For the old downloader, which only runs custom commands from other apps. */
     fun notifyProgress(
         title: String,
         notificationId: Int = DEFAULT_NOTIFICATION_ID,
@@ -211,58 +233,233 @@ object NotificationUtil {
         text: String? = null,
     ) {
         if (!NOTIFICATION.getBoolean()) return
-        val pendingIntent =
-            taskId?.let { buttonIntent(notificationId, ACTION_CANCEL_TASK, TASK_ID_KEY, it) }
+        val builder =
+            progressBuilder(title)
+                .setProgress(PROGRESS_MAX, progress, progress < 0)
+                .setContentText(text?.removePrefix("[download]")?.trim())
+        taskId?.let {
+            builder.addAction(
+                R.drawable.outline_cancel_24,
+                context.getString(R.string.cancel),
+                buttonIntent(notificationId, ACTION_CANCEL_TASK, TASK_ID_KEY, it),
+            )
+        }
+        notificationManager.notify(notificationId, builder.build())
+    }
 
-        // FIX 1: Use progress < 0 (not <= 0) as indeterminate threshold.
-        // progressPercentage.toInt() truncates 0.1%–0.9% to 0, so the old
-        // "progress <= 0" made the bar show an indeterminate spinner for the
-        // first ~1% of every download. Only -1 truly means "unknown progress".
-        val isIndeterminate = progress < 0
+    private fun openAppIntent(notificationId: Int): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            notificationId,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
-        // FIX 2: Strip the "[download] " prefix that yt-dlp adds to every progress
-        // line. Showing raw yt-dlp log output in a notification is noisy. After
-        // stripping we get clean text like "45.2% of 128.00MiB at 8.24MiB/s ETA 00:30".
-        val displayText = text
-            ?.removePrefix("[download] ")
-            ?.removePrefix("[download]")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-
-        val builder = NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
+    private fun progressBuilder(title: String) =
+        NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_seal)
+            .setColor(ACCENT_COLOR)
             .setContentTitle(title)
-            .setProgress(PROGRESS_MAX, progress, isIndeterminate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(displayText))
-        
-        pendingIntent?.let {
-            builder.addAction(R.drawable.outline_cancel_24, context.getString(R.string.cancel), it)
-        }
-        
-        applySmartNotificationSettings(builder)
-        
-        notificationManager.notify(notificationId, builder.build())
-    }
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
 
-    fun updateNotification(
-        notificationId: Int = DEFAULT_NOTIFICATION_ID,
-        title: String? = null,
-        text: String? = null,
-    ) {
+    /** Shows a task that is running, reads its info or is paused. */
+    fun showTask(notificationId: Int, task: Task, state: Task.State) {
         if (!NOTIFICATION.getBoolean()) return
+        val downloadState = state.downloadState
+        val running = downloadState as? DownloadState.Running
+        val paused = downloadState as? DownloadState.Paused
+        if (running == null && paused == null && downloadState !is DownloadState.FetchingInfo) return
+
+        val progress = (running?.progress ?: paused?.progress ?: -1f).takeIf { it >= 0 }
+        val percent = progress?.let { (it * PROGRESS_MAX).toInt().coerceIn(0, PROGRESS_MAX) }
+        val stage =
+            when {
+                paused?.reason == Task.PauseReason.Network ->
+                    context.getString(R.string.status_waiting_for_network)
+                paused != null -> context.getString(R.string.status_paused)
+                running != null ->
+                    context.getString(running.stage.textId) + running.attempt?.let { " ($it)" }.orEmpty()
+                else -> context.getString(R.string.fetching_info)
+            }
+        val detail = running?.detail
+        val amount =
+            detail?.total?.let {
+                context.getString(
+                    R.string.amount_of_total,
+                    sizeText(detail.done ?: 0),
+                    (if (detail.isTotalEstimate) "~" else "") + sizeText(it),
+                )
+            }
+        val speed = detail?.speed?.takeIf { it > 0 }?.let { sizeText(it) + "/s" }
+        val timeLeft =
+            detail?.secondsLeft?.takeIf { it > 0 }?.let {
+                context.getString(R.string.time_left, it.toDurationText())
+            }
+        val numbers = listOfNotNull(speed, timeLeft).joinToString(SEPARATOR)
 
         val builder =
-            NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
+            progressBuilder(state.viewState.title)
+                .setContentIntent(openAppIntent(notificationId))
+                .setLargeIcon(thumbnailOf(state.viewState.thumbnailUrl) { showTaskAgain(task) })
+                .setOngoing(paused == null)
+        if (paused == null) builder.setGroup(NOTIFICATION_GROUP_ID)
+        // The line next to the app name.
+        builder.setSubText(
+            if (percent != null) stage.removeSuffix("…") + SEPARATOR + "$percent%" else stage
+        )
+        val text = listOfNotNull(amount, numbers.ifEmpty { null }).joinToString(SEPARATOR)
+        if (text.isNotEmpty()) builder.setContentText(text)
+
+        fun addButton(icon: Int, textId: Int, action: Int) =
+            builder.addAction(
+                icon,
+                context.getString(textId),
+                buttonIntent(notificationId, action, TASK_ID_KEY, task.id),
+            )
+        val isCommand = task.type is Task.TypeInfo.CustomCommand
+        when {
+            paused != null ->
+                addButton(R.drawable.outline_play_arrow_24, R.string.resume, ACTION_RESUME_TASK)
+            !isCommand -> addButton(R.drawable.outline_pause_24, R.string.pause, ACTION_PAUSE_TASK)
+        }
+        addButton(R.drawable.outline_cancel_24, R.string.cancel, ACTION_CANCEL_TASK)
+
+        if (Build.VERSION.SDK_INT >= 36 && paused == null) {
+            // A "live update": Android shows it first, on the lock screen and in the status bar.
+            builder
+                .setStyle(
+                    NotificationCompat.ProgressStyle()
+                        .setProgressIndeterminate(percent == null)
+                        .setProgressSegments(
+                            listOf(
+                                NotificationCompat.ProgressStyle.Segment(PROGRESS_MAX)
+                                    .setColor(ACCENT_COLOR)
+                            )
+                        )
+                        .setProgress(percent ?: 0)
+                )
+                .setRequestPromotedOngoing(true)
+                .setShortCriticalText(percent?.let { "$it%" })
+        } else if (paused == null || percent != null) {
+            builder.setProgress(PROGRESS_MAX, percent ?: 0, percent == null)
+        }
+        if (paused != null) {
+            notificationManager.cancel(notificationId)
+            notificationManager.notify(pausedId(notificationId), builder.build())
+        } else {
+            notificationManager.cancel(pausedId(notificationId))
+            notificationManager.notify(notificationId, builder.build())
+        }
+    }
+
+    /**
+     * When the service ends, Android removes its notification with the whole group, and that takes
+     * effect after the task has left the group. A paused task has to stay, with its button to go on,
+     * so it is another notification.
+     */
+    private fun pausedId(notificationId: Int) = notificationId xor 0x40000000
+
+    /** Called when the picture of a task has arrived. */
+    private fun showTaskAgain(task: Task) {
+        val state = GlobalContext.getOrNull()?.get<DownloaderV2>()?.getTaskStateMap()?.get(task)
+        if (state != null) showTask(task.id.hashCode(), task, state)
+    }
+
+    private val thumbnails = LruCache<String, Bitmap>(8)
+    private val loadingThumbnails = ConcurrentHashMap.newKeySet<String>()
+
+    /** Null while the picture is loading. [onLoaded] is called when it is there. */
+    private fun thumbnailOf(url: String?, onLoaded: () -> Unit): Bitmap? {
+        if (url.isNullOrBlank()) return null
+        thumbnails[url]?.let { return it }
+        // Once is enough, also when it fails.
+        if (!loadingThumbnails.add(url)) return null
+        App.applicationScope.launch(Dispatchers.IO) {
+            val request =
+                ImageRequest.Builder(context)
+                    .data(url.toHttpsUrl())
+                    .size(THUMBNAIL_SIZE)
+                    // A notification needs the pixels in memory.
+                    .allowHardware(false)
+                    .build()
+            val bitmap = context.imageLoader.execute(request).image?.toBitmap() ?: return@launch
+            thumbnails.put(url, bitmap.centerSquare())
+            onLoaded()
+        }
+        return null
+    }
+
+    private fun Bitmap.centerSquare(): Bitmap {
+        val side = minOf(width, height)
+        return Bitmap.createBitmap(this, (width - side) / 2, (height - side) / 2, side, side)
+    }
+
+    private fun sizeText(bytes: Long) = shortSizeText(context, bytes)
+
+    fun showFinished(notificationId: Int, title: String, path: String?, thumbnailUrl: String?) {
+        cancelNotification(notificationId)
+        if (!NOTIFICATION.getBoolean()) return
+        val alert = currentAlert(isError = false)
+        val size = path?.let { runCatching { with(FileUtil) { it.getFileSize() } }.getOrNull() }
+        val text =
+            listOfNotNull(
+                    context.getString(R.string.status_completed),
+                    size?.takeIf { it > 0 }?.let(::sizeText),
+                )
+                .joinToString(SEPARATOR)
+        val builder =
+            NotificationCompat.Builder(context, alert.channelId)
                 .setSmallIcon(R.drawable.ic_stat_seal)
+                .setColor(ACCENT_COLOR)
+                .setContentTitle(title)
                 .setContentText(text)
-                .setOngoing(false)
                 .setAutoCancel(true)
-        title?.let { builder.setContentTitle(title) }
-        applySmartNotificationSettings(builder)
+                .setLargeIcon(thumbnails[thumbnailUrl.orEmpty()])
+                .setContentIntent(openAppIntent(notificationId))
+        FileUtil.createIntentForOpeningFile(path)?.let {
+            builder.setContentIntent(fileIntent(notificationId, it))
+        }
+        FileUtil.createIntentForSharingFile(path)?.let {
+            val chooser = Intent.createChooser(it, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            builder.addAction(
+                R.drawable.outline_share_24,
+                context.getString(R.string.share),
+                fileIntent(notificationId + 1, chooser),
+            )
+        }
+        applySmartNotificationSettings(builder, alert)
         notificationManager.notify(notificationId, builder.build())
     }
+
+    private fun fileIntent(requestCode: Int, intent: Intent): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    /** The notification of the service. It holds those of the single downloads together. */
+    fun updateSummary(running: Int, waiting: Int) {
+        if (!::serviceNotification.isInitialized) return
+        val text =
+            if (waiting > 0) context.getString(R.string.downloads_running_waiting, running, waiting)
+            else context.getString(R.string.downloads_running, running)
+        if (text == summaryText) return
+        summaryText = text
+        // Not a new one: when the service has just ended, nothing would remove it again.
+        if (notificationManager.activeNotifications.none { it.id == SERVICE_NOTIFICATION_ID }) return
+        serviceNotification =
+            NotificationCompat.Builder(context, serviceNotification).setContentText(text).build()
+        notificationManager.notify(SERVICE_NOTIFICATION_ID, serviceNotification)
+    }
+
+    private var summaryText: String? = null
 
     fun finishNotification(
         notificationId: Int = DEFAULT_NOTIFICATION_ID,
@@ -313,9 +510,13 @@ object NotificationUtil {
             NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_seal)
                 .setContentTitle(context.getString(R.string.service_title))
-                .setContentText(text)
+                .setContentText(text ?: summaryText)
                 .setOngoing(true)
                 .setContentIntent(intent)
+                .setColor(ACCENT_COLOR)
+                .setShowWhen(false)
+                .setGroup(NOTIFICATION_GROUP_ID)
+                .setGroupSummary(true)
                 .setForegroundServiceBehavior(FOREGROUND_SERVICE_IMMEDIATE)
                 .build()
         return serviceNotification
@@ -331,6 +532,7 @@ object NotificationUtil {
 
     fun cancelNotification(notificationId: Int) {
         notificationManager.cancel(notificationId)
+        notificationManager.cancel(pausedId(notificationId))
     }
 
     fun notifyError(
@@ -338,19 +540,12 @@ object NotificationUtil {
         textId: Int = R.string.download_error_msg,
         notificationId: Int,
         report: String,
+        taskId: String? = null,
     ) {
         if (!NOTIFICATION.getBoolean()) return
 
         val pendingIntent =
             buttonIntent(notificationId, ACTION_ERROR_REPORT, ERROR_REPORT_KEY, report)
-        val openAppIntent =
-            PendingIntent.getActivity(
-                context,
-                notificationId,
-                Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
         val text = context.getString(textId)
         val alert = currentAlert(isError = true)
         NotificationCompat.Builder(context, alert.channelId)
@@ -361,9 +556,19 @@ object NotificationUtil {
                 NotificationCompat.BigTextStyle()
                     .bigText(listOfNotNull(text, errorSummary(report)).joinToString("\n"))
             )
-            .setContentIntent(openAppIntent)
+            .setContentIntent(openAppIntent(notificationId))
             .setAutoCancel(true)
             .setOngoing(false)
+            .setColor(ACCENT_COLOR)
+            .apply {
+                if (taskId != null) {
+                    addAction(
+                        R.drawable.outline_refresh_24,
+                        context.getString(R.string.retry),
+                        buttonIntent(notificationId, ACTION_RETRY_TASK, TASK_ID_KEY, taskId),
+                    )
+                }
+            }
             .addAction(
                 R.drawable.outline_content_copy_24,
                 context.getString(R.string.copy_error_report),

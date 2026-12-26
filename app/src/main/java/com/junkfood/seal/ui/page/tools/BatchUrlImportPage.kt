@@ -280,16 +280,11 @@ fun BatchUrlImportPage(
                                 return@Button
                             }
                             requestStoragePermission {
-                                detectedUrls.forEach { url ->
-                                    downloader.enqueue(
-                                        Task(
-                                            url = url,
-                                            preferences = preferences.copy(
-                                                extractAudio = selectedType == DownloadType.Audio,
-                                            ),
-                                        )
+                                val chosen =
+                                    preferences.copy(
+                                        extractAudio = selectedType == DownloadType.Audio
                                     )
-                                }
+                                downloader.enqueueUrls(detectedUrls, chosen)
                                 context.makeToast(context.getString(R.string.task_added))
                                 onNavigateBack()
                             }

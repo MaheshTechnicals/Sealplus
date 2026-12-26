@@ -52,16 +52,22 @@ class TaskBackupTest {
     }
 
     @Test
-    fun aRunningTaskSaysWhatItIsDoing() {
-        fun running(text: String, progress: Float = -0.01f) =
-            DownloadState.Running(taskId = "1", progress = progress, progressText = text)
-        assertTrue(running("[youtube] abc: Downloading webpage").isPreparing)
-        assertTrue(!running("[info] abc: Downloading 1 format(s): 249").isPreparing)
-        assertTrue(!running("[hlsnative] Downloading m3u8 manifest").isPreparing)
-        assertTrue(!running("[youtube] abc: Downloading webpage", progress = 0.5f).isPreparing)
-        assertTrue(!running("").isPreparing)
-        assertEquals("Retrying (1/2)...", running("Retrying (1/2)...").notice)
-        assertEquals(null, running("45.3% of 10.00MiB at 2.50MiB/s ETA 00:03").notice)
+    fun aQueueFromAnOlderVersionCanBeRead() {
+        // 3.2.0 saved the last line of yt-dlp with a running task, and no link kind of a playlist item.
+        val running = mapOf(entry(1, DownloadState.Running(taskId = "1", progress = 0.5f)))
+        val old =
+            encodeTaskList(running)
+                .replace("\"progress\":0.5", "\"progress\":0.5,\"progressText\":\"50% of 10MiB\"")
+        assertTrue(old.contains("progressText"))
+        val state = decodeTaskList(old).values.single().downloadState as DownloadState.Running
+        assertEquals(0.5f, state.progress)
+        assertEquals(Stage.Starting, state.stage)
+    }
+
+    @Test
+    fun tasksKeepTheOrderInWhichTheyWereAdded() {
+        val tasks = List(100) { Task(url = "https://example.com/$it", preferences = DownloadPreferences.EMPTY) }
+        assertEquals(tasks, tasks.shuffled().sorted())
     }
 
     @Test

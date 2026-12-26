@@ -2,6 +2,7 @@ package com.junkfood.seal.ui.page.settings.sealplus
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
+import com.junkfood.seal.download.MAX_DOWNLOADS
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
@@ -147,6 +150,13 @@ fun SealPlusExtrasPage(
         return
     }
 
+    // The default colour of the empty part is as strong as that of the filled one.
+    val sliderColors =
+        SliderDefaults.colors(
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+        )
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -170,13 +180,19 @@ fun SealPlusExtrasPage(
             
             item {
                 var maxConcurrentDownloads by remember { 
-                    mutableStateOf(MAX_CONCURRENT_DOWNLOADS.getInt()) 
+                    // 0 was "unlimited".
+                    mutableStateOf(
+                        MAX_CONCURRENT_DOWNLOADS.getInt().takeIf { it in 1..MAX_DOWNLOADS }
+                            ?: MAX_DOWNLOADS
+                    )
                 }
                 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        // Like the other settings on this page.
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -190,17 +206,17 @@ fun SealPlusExtrasPage(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (maxConcurrentDownloads == 0) {
-                                    stringResource(R.string.unlimited_concurrent)
-                                } else {
-                                    stringResource(R.string.concurrent_downloads_desc, maxConcurrentDownloads)
-                                },
+                                text =
+                                    stringResource(
+                                        R.string.concurrent_downloads_desc,
+                                        maxConcurrentDownloads,
+                                    ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Text(
-                            text = if (maxConcurrentDownloads == 0) "∞" else maxConcurrentDownloads.toString(),
+                            text = maxConcurrentDownloads.toString(),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -208,6 +224,7 @@ fun SealPlusExtrasPage(
                     }
                     
                     androidx.compose.material3.Slider(
+                        colors = sliderColors,
                         value = maxConcurrentDownloads.toFloat(),
                         onValueChange = { newValue ->
                             maxConcurrentDownloads = newValue.roundToInt()
@@ -216,8 +233,8 @@ fun SealPlusExtrasPage(
                             MAX_CONCURRENT_DOWNLOADS.updateInt(maxConcurrentDownloads)
                             downloader.applySettings()
                         },
-                        valueRange = 0f..5f,
-                        steps = 4,
+                        valueRange = 1f..MAX_DOWNLOADS.toFloat(),
+                        steps = MAX_DOWNLOADS - 2,
                         modifier = Modifier.fillMaxWidth()
                     )
                     
@@ -226,12 +243,12 @@ fun SealPlusExtrasPage(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "0 (${stringResource(R.string.unlimited)})",
+                            text = "1",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "5",
+                            text = MAX_DOWNLOADS.toString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -252,7 +269,9 @@ fun SealPlusExtrasPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        // Like the other settings on this page.
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -283,6 +302,7 @@ fun SealPlusExtrasPage(
                     }
 
                     androidx.compose.material3.Slider(
+                        colors = sliderColors,
                         value = aria2cSliderIndex.toFloat(),
                         enabled = isAria2cOn,
                         onValueChange = { newValue ->
@@ -394,7 +414,8 @@ fun SealPlusExtrasPage(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -426,6 +447,7 @@ fun SealPlusExtrasPage(
                     }
 
                     androidx.compose.material3.Slider(
+                        colors = sliderColors,
                         value = networkPauseDelaySeconds.toFloat(),
                         onValueChange = { newValue ->
                             networkPauseDelaySeconds = newValue.roundToInt().coerceIn(5, 120)

@@ -47,6 +47,7 @@ import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
 import com.junkfood.seal.util.AUDIO_CONVERT
 import com.junkfood.seal.util.CROP_ARTWORK
+import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.DownloadUtil.toFormatSorter
 import com.junkfood.seal.util.EMBED_METADATA
@@ -104,6 +105,8 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
     var convertAudio by AUDIO_CONVERT.booleanState
     var useCustomAudioPreset by USE_CUSTOM_AUDIO_PRESET.booleanState
     var isFormatSortingEnabled by FORMAT_SORTING.booleanState
+    // Without any fields, the format and quality below still count.
+    val isSortingUsed = isFormatSortingEnabled && sortingFields.isNotBlank()
     //    val audioQuality by remember(showAudioQualityDialog) {
     // mutableStateOf(PreferenceStrings.getAudioQualityDesc()) }
     var isVideoClipEnabled by VIDEO_CLIP.booleanState
@@ -132,6 +135,10 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         onClick = {
                             audioSwitch = !audioSwitch
                             PreferenceUtil.updateValue(EXTRACT_AUDIO, audioSwitch)
+                            // The sheet before a download starts with this type.
+                            PreferenceUtil.updateDownloadType(
+                                if (audioSwitch) DownloadType.Audio else DownloadType.Video
+                            )
                         },
                     )
                 }
@@ -203,7 +210,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(R.string.video_format_preference),
                         description = PreferenceStrings.getVideoFormatLabel(videoFormat),
                         icon = Icons.Outlined.VideoFile,
-                        enabled = !audioSwitch && !isFormatSortingEnabled,
+                        enabled = !audioSwitch && !isSortingUsed,
                     ) {
                         showVideoFormatDialog = true
                     }
@@ -213,7 +220,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         title = stringResource(id = R.string.video_quality),
                         description = PreferenceStrings.getVideoResolutionDesc(videoQuality),
                         icon = Icons.Outlined.HighQuality,
-                        enabled = !audioSwitch && !isFormatSortingEnabled,
+                        enabled = !audioSwitch && !isSortingUsed,
                     ) {
                         showVideoQualityDialog = true
                     }

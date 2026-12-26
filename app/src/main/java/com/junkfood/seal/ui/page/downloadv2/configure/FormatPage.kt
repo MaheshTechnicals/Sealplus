@@ -145,6 +145,8 @@ import kotlinx.coroutines.withContext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.Color
+import com.junkfood.seal.util.originalSoundFirst
+import com.junkfood.seal.util.totalSize
 import org.koin.compose.koinInject
 
 private const val TAG = "FormatPage"
@@ -418,7 +420,11 @@ private fun FormatPageImpl(
     fun List<Format>.keepMp4(wantedExt: String): List<Format> {
         if (!mp4Only || audioOnly) return this
         val filtered = filter { it.ext.equals(wantedExt, ignoreCase = true) }
-        return if (filtered.isNotEmpty()) filtered else this
+        // A video can have its original sound only as Opus, next to a dubbed one as M4A.
+        val losesOriginalSound =
+            filtered.maxOfOrNull { it.languagePreference ?: -1 } !=
+                maxOfOrNull { it.languagePreference ?: -1 }
+        return if (filtered.isEmpty() || losesOriginalSound) this else filtered
     }
 
     // Initial format separation (before validation)
@@ -429,6 +435,7 @@ private fun FormatPageImpl(
     val rawAudioOnlyFormats =
         allFormats.filter { it.acodec != "none" && it.vcodec == "none" }
             .reversed()
+            .originalSoundFirst()
             .keepMp4("m4a")
     // Original video+audio combined formats (usually lower quality like 360p, 480p)
     val rawVideoAudioFormats =
@@ -591,9 +598,6 @@ private fun FormatPageImpl(
                 if (isSuggestedFormatSelected) {
                     addAll(suggestedFormats)
                 } else {
-                    selectedAudioOnlyFormats.forEach { index ->
-                        audioOnlyFormats.getOrNull(index)?.let { add(it) }
-                    }
                     // Handle merged video formats (video-only + audio)
                     allVideoFormats.getOrNull(selectedVideoAudioFormat)?.let { selectedFormat ->
                         // Check if this is a merged format by checking if it exists in mergedVideoFormats
@@ -616,6 +620,10 @@ private fun FormatPageImpl(
                         }
                     }
                     videoOnlyFormats.getOrNull(selectedVideoOnlyFormat)?.let { add(it) }
+                    // After the picture: yt-dlp downloads them in this order.
+                    selectedAudioOnlyFormats.forEach { index ->
+                        audioOnlyFormats.getOrNull(index)?.let { add(it) }
+                    }
                 }
             }
         }
@@ -706,8 +714,7 @@ private fun FormatPageImpl(
                     },
                     text = {
                         Text(
-                            if (isValidatingFormats) "Validating..."
-                            else if (selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty())
+                            if (selectedVideoOnlyFormat != NOT_SELECTED && selectedAudioOnlyFormats.isNotEmpty())
                                 stringResource(R.string.download_and_merge)
                             else stringResource(R.string.start_download)
                         )
@@ -808,13 +815,19 @@ private fun FormatPageImpl(
                                 formatList.firstNotNullOfOrNull { extractResolution(it) }
                                     ?.let { (w, h) -> "${w}\u00d7${h}" }
                             }
-                        val totalSize =
-                            remember(formatList, duration) {
-                                formatList.sumOf { f ->
-                                    f.fileSize ?: f.fileSizeApprox ?: (f.tbr?.times(duration * 125) ?: 0.0)
-                                }
-                            }
-                        val totalSizeText = totalSize.toFileSizeText(isEstimate = formatList.any { it.fileSize == null })
+                        // Only the chosen part of the video is downloaded.
+                        val clipShare =
+                            if (isClippingVideo && duration > 0)
+                                (videoClipDuration.endInclusive - videoClipDuration.start) / duration
+                            else 1.0
+                        val totalSizeText =
+                            formatList
+                                .totalSize(duration)
+                                ?.times(clipShare)
+                                .toFileSizeText(
+                                    isEstimate =
+                                        clipShare < 1 || formatList.any { it.fileSize == null }
+                                )
                         val extText = remember(formatList) { formatList.firstOrNull()?.ext?.uppercase() }
 
                         SelectionSummaryCard(
@@ -913,7 +926,7 @@ private fun FormatPageImpl(
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Validating formats...",
+                            text = stringResource(R.string.checking_formats),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1014,7 +1027,7 @@ private fun FormatPageImpl(
                         ) {
                             PreferenceInfo(
                                 modifier = Modifier.fillMaxWidth(),
-                                text = "$invalidFormatCount format(s) filtered out (DRM-protected, unsupported codec, or invalid URL)",
+                                text = stringResource(R.string.formats_left_out, invalidFormatCount),
                                 applyPaddings = true,
                             )
                         }
@@ -1036,13 +1049,13 @@ private fun FormatPageImpl(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "⚠️ All formats were filtered",
+                                text = stringResource(R.string.no_usable_formats),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.error
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "All available formats are either DRM-protected, have unsupported codecs, or lack valid download URLs. Please try a different video or use custom command mode.",
+                                text = stringResource(R.string.no_usable_formats_desc),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -1070,6 +1083,7 @@ private fun FormatPageImpl(
                 ) { index, formatInfo ->
                     FormatItem(
                         formatInfo = formatInfo,
+                        soundFormat = bestAudioFormat.takeIf { formatInfo.isVideoOnly() },
                         duration = duration,
                         selected = selectedVideoAudioFormat == index,
                         listView = isListView,
@@ -1538,11 +1552,12 @@ private fun SelectionSummaryCard(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                val audioText = stringResource(R.string.audio)
                 val details =
                     buildList {
                             formatExt?.takeIf { it.isNotBlank() }?.let { add(it) }
                             add(sizeText)
-                            if (isMerging) add("merged" + if (audioTrackCount > 1) " ×$audioTrackCount" else "")
+                            if (audioTrackCount > 1) add("$audioText ×$audioTrackCount")
                         }
                         .joinToString(separator = " · ")
                 Text(

@@ -31,6 +31,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Back on the Lock Screen** — Returns to SealPlus Extras instead of leaving it
 * **Aria2c Connections** — The setting says when it has no effect because Aria2 is off
 
+### ⚡ Speed
+
+* **YouTube Info Several Times Faster** — The app keeps YouTube's player, which took most of the 10 to 20 seconds before the formats appeared. Only the first video after YouTube has changed its player still needs that time
+* **Read While You Choose** — A link is already read while the "Configure before download" sheet is open
+* **Faster Start of yt-dlp** — It is prepared once after each update, and then needs less than half of the work to start
+* **Queue Without Pauses** — The next video of the queue is read while the current one downloads
+* **Large Playlists** — Every item has its own link now, so yt-dlp no longer reads the whole playlist again for each of them. Adding hundreds of items does not freeze the app
+
+### 🔔 Notifications
+
+* **New Design** — Picture, stage, size, speed and time left, with buttons for Pause, Resume and Cancel. Failed downloads have Retry, finished ones Share
+* **Live Progress** — On Android 16 and later, downloads are in the status bar and on the lock screen
+* **One Group** — Several downloads are held together, with the number of running and waiting ones
+
+### 🎯 The Right File
+
+* **Original Sound** — Videos with dubbed tracks are downloaded with their original sound. Dubbed tracks can still be picked in the format list
+* **Best Quality** — "Quality" took a lower resolution when only that had the preferred codec, for example 1080p instead of 4K. "Legacy" could take 360p instead of 1080p
+* **Playlists** — A video that is added or removed while a playlist is waiting no longer shifts all others. Channel links list all videos of the channel, private videos are left out, and one that fails does not fail the others
+* **True Sizes** — Videos with separate sound show the size of both parts, and clips only the size of the clip
+* **MP3 Quality** — Converted files have about 190 kbit/s instead of 130
+* **Rate Limit** — It also holds with several threads
+* **Settings Cannot Break Downloads** — Mistakes in format sorting, file names, subtitle languages and SponsorBlock categories are found before they are saved
+
+### 📋 Lists
+
+* **Clear Stages** — Cards say what happens: reading, downloading video or audio, merging, processing, retrying, or waiting for Wi-Fi. Speed and time left are shown with Aria2 as well
+* **History** — A video that is downloaded again shows its new time and speed. Subtitles and thumbnails on an SD card are no longer listed as downloads
+* **Files of Other Apps** — The app says so when Android does not let it hide or delete a file
+
 ### 🔧 Other
 
 * **Downloads Start at Once** — After choosing a format, the app asked YouTube for everything a second time, which showed "Downloading" for up to 20 seconds with no progress. It now uses what it already knows

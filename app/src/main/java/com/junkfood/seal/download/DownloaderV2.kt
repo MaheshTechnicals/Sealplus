@@ -13,8 +13,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import com.junkfood.seal.App
 import com.junkfood.seal.R
-import com.junkfood.seal.download.Task.Companion.NOTICE_NO_NETWORK
-import com.junkfood.seal.download.Task.Companion.NOTICE_RETRYING
+import com.junkfood.seal.download.Task.Companion.PROGRESS_INDETERMINATE
 import com.junkfood.seal.download.Task.DownloadState
 import com.junkfood.seal.download.Task.DownloadState.Canceled
 import com.junkfood.seal.download.Task.DownloadState.Completed
@@ -47,6 +46,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -78,10 +78,27 @@ interface DownloaderV2 {
 
     fun restart(task: Task)
 
+    fun restart(taskId: String) {
+        getTaskStateMap().keys.find { it.id == taskId }?.let(::restart)
+    }
+
     /** Enqueue a [Task] with an empty [Task.State] */
     fun enqueue(task: Task)
 
     fun enqueue(task: Task, state: Task.State)
+
+    /** Adds many tasks at once. One by one would check the network and the service each time. */
+    fun enqueueAll(tasks: List<TaskFactory.TaskWithState>) = tasks.forEach(::enqueue)
+
+    fun enqueueUrls(urls: List<String>, preferences: DownloadUtil.DownloadPreferences) =
+        enqueueAll(
+            urls.map { url ->
+                TaskFactory.TaskWithState(
+                    task = Task(url = url, preferences = preferences),
+                    state = Task.State(Idle, null, Task.ViewState(url = url, title = url)),
+                )
+            }
+        )
 
     fun enqueue(taskWithState: TaskFactory.TaskWithState) {
         val (task, state) = taskWithState
@@ -146,6 +163,12 @@ private val transientErrors =
         "Temporary failure in name resolution", "Failed to establish", "RemoteDisconnected",
         "IncompleteRead", "EOF occurred", "SSLError", "TLS connect error", "curl: (",
     )
+
+/**
+ * The most downloads at once. Each one is a process of its own that needs 100 MB or more, and
+ * Android ends an app that takes too much.
+ */
+const val MAX_DOWNLOADS = 8
 
 /** True for errors that often go away by themselves, so the task is worth another try. */
 internal fun isTransientError(message: String?): Boolean {
@@ -245,7 +268,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         // Capping both to a bounded cadence keeps the UI/notification smooth while freeing up
         // the main thread to service input in between updates.
         private const val PROGRESS_UI_UPDATE_THROTTLE_MS = 200L
-        private const val PROGRESS_NOTIFICATION_THROTTLE_MS = 750L
+        private const val BACKUP_INTERVAL_MS = 2_000L
+        private const val PROGRESS_NOTIFICATION_THROTTLE_MS = 1_000L
     }
     private val snapshotFlow = snapshotFlow { taskStateMap.toMap() }
 
@@ -337,7 +361,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             new[task]?.let { it.downloadState::class == state.downloadState::class } == true
                         }
                 }
-                .collect { PreferenceUtil.encodeTaskListBackup(it) }
+                .conflate()
+                .collect {
+                    PreferenceUtil.encodeTaskListBackup(it)
+                    // A long queue is a large text, and with small files it changes all the time.
+                    delay(BACKUP_INTERVAL_MS)
+                }
         }
     }
 
@@ -369,11 +398,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     val downloadState =
                         when (preState) {
                             is FetchingInfo -> {
-                                // FetchingInfo had a live coroutine job that died with the
-                                // process — the job reference is @Transient and not restored,
-                                // so this state is invalid. Mark as Canceled so the user can
-                                // tap Retry to re-fetch info.
-                                Canceled(action = FetchInfo)
+                                // Its job has died with the process. Nothing is lost by reading
+                                // the info again, so it goes on like a waiting task.
+                                Idle
                             }
                             Idle -> {
                                 // Idle = "queued, waiting for a download slot". It has NO
@@ -440,6 +467,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         if (hasWork) {
             App.startService(this)
             acquireDownloadWakeLock()
+            val states = taskStateMap.toMap().values.map { it.downloadState }
+            NotificationUtil.updateSummary(
+                running = states.count { it is Running || it is FetchingInfo },
+                waiting = states.count { it == Idle || it == ReadyWithInfo },
+            )
         } else {
             App.stopService(this)
             releaseDownloadWakeLock()
@@ -457,6 +489,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         taskStateMap += task to state
         // Right now, not in the collector: Quick Download closes its window after this call, and the
         // service may only start while the app is still visible.
+        updateForegroundService()
+    }
+
+    override fun enqueueAll(tasks: List<TaskFactory.TaskWithState>) {
+        taskStateMap.putAll(tasks.map { it.task to it.state })
         updateForegroundService()
     }
 
@@ -557,8 +594,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         // Respect WiFi-only / mobile-only restriction set in Network settings.
         if (!PreferenceUtil.isNetworkAvailableForDownload()) return
         val maxConcurrency = MAX_CONCURRENT_DOWNLOADS.getInt()
-        val effectiveLimit = if (maxConcurrency == 0) Int.MAX_VALUE else maxConcurrency
-        if (taskStateMap.countRunning() >= effectiveLimit) return
+        // 0 was "unlimited".
+        val effectiveLimit = maxConcurrency.takeIf { it in 1..MAX_DOWNLOADS } ?: MAX_DOWNLOADS
+        if (taskStateMap.countRunning() >= effectiveLimit) {
+            readNextInfo()
+            return
+        }
 
         taskStateMap.entries
             // The map has no order. Tasks sort by age and position in their playlist.
@@ -578,6 +619,24 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     else -> { /* state changed concurrently — skip, will retry next tick */ }
                 }
             }
+    }
+
+    /**
+     * Reads the next video of the queue while the others are still downloading. It starts at once
+     * then when it is its turn. Never more than one, because download links expire.
+     */
+    private fun readNextInfo() {
+        val states = taskStateMap.toMap()
+        val isOneReady =
+            states.values.any { (state) -> state == ReadyWithInfo || state is FetchingInfo }
+        if (isOneReady) return
+        states
+            .filter { (task, state) ->
+                state.downloadState == Idle && task.type !is TypeInfo.CustomCommand
+            }
+            .keys
+            .minOrNull()
+            ?.fetchInfo(isEarly = true)
     }
 
     private fun Task.prepare() {
@@ -665,12 +724,14 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private fun Task.queuedStateFor(action: Task.RestartableAction): DownloadState =
         queuedState(type = type, hasInfo = info != null, action = action)
 
-    private fun Task.fetchInfo() {
+    /** @param isEarly the task is not at its turn yet. The user does not need to know about it. */
+    private fun Task.fetchInfo(isEarly: Boolean = false) {
         // The user may have cancelled the task since doYourWork() picked it.
         if (downloadState != Idle) return
         val task = this
         val taskInfo = task.type
-        val playlistIndex = if (taskInfo is TypeInfo.Playlist) taskInfo.index else null
+        val playlistIndex =
+            (taskInfo as? TypeInfo.Playlist)?.takeUnless { it.hasOwnLink }?.index
         scope
             .launch(ytDlpDispatcher) {
                 App.librariesReady.join()
@@ -680,6 +741,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         preferences = preferences,
                         taskKey = id,
                     )
+                    // A video that was read by its own link does not know its playlist.
+                    .map { info ->
+                        (taskInfo as? TypeInfo.Playlist)?.playlistTitle?.let {
+                            info.copy(playlist = it, playlistIndex = taskInfo.index)
+                        } ?: info
+                    }
                     .onSuccess {
                         retryCountMap.remove(id)
                         val newViewState = Task.ViewState.fromVideoInfo(it)
@@ -724,11 +791,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 is FetchingInfo -> {
                                     downloadState =
                                         Paused(action = FetchInfo, progress = null, reason = PauseReason.Network)
-                                    NotificationUtil.updateNotification(
-                                        notificationId = notificationId,
-                                        title = viewState.title,
-                                        text = appContext.getString(R.string.status_paused),
-                                    )
+                                    showNotification()
                                 }
                                 else -> {}
                             }
@@ -748,10 +811,14 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             textId = R.string.fetch_info_error_msg,
                             notificationId = notificationId,
                             report = throwable.message ?: "Unknown error",
+                            taskId = id,
                         )
                     }
             }
-            .also { job -> downloadState = FetchingInfo(job = job, taskId = id) }
+            .also { job ->
+                downloadState = FetchingInfo(job = job, taskId = id)
+                if (!isEarly) showNotification()
+            }
     }
 
     private fun Task.download() {
@@ -767,74 +834,17 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         }
         scope
             .launch(ytDlpDispatcher) {
-                // Per-download throttling state for the progress callback below. These are
-                // local to this download attempt (a fresh closure is created each time
-                // Task.download() runs, e.g. on resume/retry), so no cross-task interference.
-                var lastUiUpdateAtMs = 0L
-                var lastNotifiedAtMs = 0L
-                var lastNotifiedProgress = -1
                 App.librariesReady.join()
                 val avoidRefusedClient = refusedTasks.remove(id)
-                val part = DownloadedPart()
                 DownloadUtil.downloadVideo(
                         videoInfo = info,
-                        playlistUrl = if (type is TypeInfo.Playlist) url else "",
+                        playlistUrl = if (type is TypeInfo.Playlist && !type.hasOwnLink) url else "",
                         playlistItem = (type as? TypeInfo.Playlist)?.index ?: 0,
                         taskId = id,
                         downloadPreferences = preferences,
                         avoidRefusedClient = avoidRefusedClient,
                         isWanted = { isActive },
-                        progressCallback = { progressPercentage, _, text ->
-                            part.onLine(text)
-                            val progress = progressPercentage / 100f
-                            val progressInt = progressPercentage.toInt()
-                            // Strip yt-dlp's "[download] " prefix so progressText stored
-                            // in the Running state is clean for any UI that displays it.
-                            val cleanText = text
-                                .removePrefix("[download] ")
-                                .removePrefix("[download]")
-                                .trim()
-                            val now = System.currentTimeMillis()
-                            when (downloadState) {
-                                is Running -> {
-                                    // Throttle Compose state writes so the Home screen's
-                                    // active-download list (which lives behind the nav
-                                    // drawer) doesn't recompose/re-layout on every single
-                                    // yt-dlp progress line — see PROGRESS_UI_UPDATE_THROTTLE_MS
-                                    // comment above for why this matters. The final jump to
-                                    // 100%/Completed is handled separately in onSuccess below,
-                                    // so a throttled last tick here is harmless.
-                                    if (now - lastUiUpdateAtMs >= PROGRESS_UI_UPDATE_THROTTLE_MS) {
-                                        lastUiUpdateAtMs = now
-                                        updateRunning {
-                                            it.copy(
-                                                progress = progress,
-                                                progressText = cleanText,
-                                                isSoundPart = part.isSound,
-                                            )
-                                        }
-                                    }
-                                    // Throttle notification updates independently (and more
-                                    // conservatively, since each is a Binder IPC into
-                                    // system_server) and skip redundant calls when the
-                                    // integer percentage hasn't actually changed.
-                                    if (progressInt != lastNotifiedProgress &&
-                                        now - lastNotifiedAtMs >= PROGRESS_NOTIFICATION_THROTTLE_MS
-                                    ) {
-                                        lastNotifiedAtMs = now
-                                        lastNotifiedProgress = progressInt
-                                        NotificationUtil.notifyProgress(
-                                            notificationId = notificationId,
-                                            progress = progressInt,
-                                            text = cleanText,
-                                            title = viewState.title,
-                                            taskId = id,
-                                        )
-                                    }
-                                }
-                                else -> {}
-                            }
-                        },
+                        progressCallback = outputListener(isAudio = preferences.extractAudio),
                     )
                     .onSuccess { pathList ->
                         retryCountMap.remove(id)  // clear retry counter on success
@@ -843,27 +853,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         val videoInfoSnapshot = info
                         downloadState = Completed(pathList.firstOrNull())
 
-                        val text =
-                            appContext.getString(
-                                if (pathList.isEmpty()) R.string.status_completed
-                                else R.string.download_finish_notification
-                            )
-                        FileUtil.createIntentForOpeningFile(pathList.firstOrNull()).run {
-                            NotificationUtil.finishNotification(
-                                notificationId,
-                                title = title,
-                                text = text,
-                                intent =
-                                    if (this != null)
-                                        PendingIntent.getActivity(
-                                            appContext,
-                                            0,
-                                            this,
-                                            PendingIntent.FLAG_IMMUTABLE,
-                                        )
-                                    else null,
-                            )
-                        }
+                        NotificationUtil.showFinished(
+                            notificationId = notificationId,
+                            title = title,
+                            path = pathList.firstOrNull(),
+                            thumbnailUrl = viewState.thumbnailUrl,
+                        )
                         // Write docs text file if enabled
                         if (preferences.downloadDocs && videoInfoSnapshot != null) {
                             DownloadUtil.writeDocsTextFile(videoInfoSnapshot)
@@ -889,7 +884,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             retryCountMap.remove(id)
                             if (isWithinNetworkGracePeriod()) {
                                 waitingForNetwork[id] = Download
-                                updateRunning { it.copy(progressText = "$NOTICE_NO_NETWORK...") }
+                                updateRunning { it.copy(stage = Stage.WaitingForNetwork, detail = null) }
+                                showNotification()
                                 delay(2_000L)
                                 // Requeue even if the network is already back. This job has ended, so
                                 // the task would otherwise stay in Running and hold its slot.
@@ -906,11 +902,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                             progress = preState.progress,
                                             reason = PauseReason.Network,
                                         )
-                                    NotificationUtil.updateNotification(
-                                        notificationId = notificationId,
-                                        title = viewState.title,
-                                        text = appContext.getString(R.string.status_paused),
-                                    )
+                                    showNotification()
                                 }
                                 else -> {}
                             }
@@ -920,8 +912,13 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             Log.d(TAG, "Retrying ($attempt/$maxRetries) in ${RETRY_DELAY_MS}ms: ${throwable.message}")
                             // Show retrying status in the running card
                             updateRunning {
-                                it.copy(progressText = "$NOTICE_RETRYING ($attempt/$maxRetries)...")
+                                it.copy(
+                                    stage = Stage.Retrying,
+                                    attempt = "$attempt/$maxRetries",
+                                    detail = null,
+                                )
                             }
+                            showNotification()
                             delay(RETRY_DELAY_MS)
                             // Only retry if still in Running state (user didn't cancel)
                             if (downloadState is Running) {
@@ -946,6 +943,54 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             }
     }
 
+    /**
+     * Turns the output of yt-dlp into the state of the task and into its notification.
+     *
+     * yt-dlp prints up to hundreds of lines per second. Only a new stage is shown at once. Too many
+     * updates made the whole app slow, and Android drops notifications that come too fast.
+     */
+    private fun Task.outputListener(isAudio: Boolean): (Float, Long, String) -> Unit {
+        val tracker = StageTracker(isAudio)
+        var stage = tracker.stage
+        var detail: DownloadProgress? = null
+        var shownAt = 0L
+        var notifiedAt = 0L
+        return { _, _, line ->
+            tracker.onLine(line)
+            val isNewStage = tracker.stage != stage
+            stage = tracker.stage
+            if (stage == Stage.Video || stage == Stage.Audio) {
+                DownloadProgress.parse(line)?.let { detail = it }
+            } else {
+                detail = null
+            }
+            val now = System.currentTimeMillis()
+            if (isNewStage || (detail != null && now - shownAt >= PROGRESS_UI_UPDATE_THROTTLE_MS)) {
+                shownAt = now
+                updateRunning {
+                    val progress =
+                        when {
+                            detail != null -> detail!!.percent / 100
+                            // After "Resume", what was reached before.
+                            stage == Stage.Starting || stage == Stage.ReadingInfo -> it.progress
+                            else -> PROGRESS_INDETERMINATE
+                        }
+                    it.copy(progress = progress, stage = stage, detail = detail)
+                }
+                if (isNewStage || now - notifiedAt >= PROGRESS_NOTIFICATION_THROTTLE_MS) {
+                    notifiedAt = now
+                    showNotification()
+                }
+            }
+        }
+    }
+
+    /** The notification of a task that is running, reading its info or paused. */
+    private fun Task.showNotification() {
+        val state = stateOrNull ?: return
+        NotificationUtil.showTask(notificationId = notificationId, task = this, state = state)
+    }
+
     private fun Task.pauseImpl(): Boolean {
         return when (val preState = downloadState) {
             is DownloadState.Cancelable -> {
@@ -964,13 +1009,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val res = YtDlpProcess.stop(preState.taskId)
         preState.job.cancel()
         val progress = if (preState is Running) preState.progress else null
-        NotificationUtil.updateNotification(
-            notificationId = notificationId,
-            title = viewState.title,
-            text = appContext.getString(R.string.status_paused),
-        )
         downloadState =
             DownloadState.Paused(action = preState.action, progress = progress, reason = reason)
+        showNotification()
         return true
     }
 
@@ -1052,47 +1093,14 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val template = type.template
         scope
             .launch(ytDlpDispatcher) {
-                // Same unthrottled-callback hazard as Task.download() (see
-                // PROGRESS_UI_UPDATE_THROTTLE_MS/PROGRESS_NOTIFICATION_THROTTLE_MS comment
-                // above): custom-command execution's yt-dlp process emits progress lines just
-                // as frequently, so this closure needs its own local throttling state too —
-                // otherwise the drawer-unresponsive-during-download bug reappears whenever a
-                // Custom Command template task is running instead of a normal download.
-                var lastUiUpdateAtMs = 0L
-                var lastNotifiedAtMs = 0L
-                var lastNotifiedProgress = -1
                 App.librariesReady.join()
-                DownloadUtil.executeCustomCommandTask(url, id, template, preferences) {
-                        progressPercentage,
-                        _,
-                        text ->
-                        val progress = progressPercentage / 100f
-                        val progressInt = progressPercentage.toInt()
-                        val now = System.currentTimeMillis()
-                        when (val preState = downloadState) {
-                            is Running -> {
-                                if (now - lastUiUpdateAtMs >= PROGRESS_UI_UPDATE_THROTTLE_MS) {
-                                    lastUiUpdateAtMs = now
-                                    updateRunning { it.copy(progress = progress, progressText = text) }
-                                }
-                                if (progressInt != lastNotifiedProgress &&
-                                    now - lastNotifiedAtMs >= PROGRESS_NOTIFICATION_THROTTLE_MS
-                                ) {
-                                    lastNotifiedAtMs = now
-                                    lastNotifiedProgress = progressInt
-                                    NotificationUtil.makeNotificationForCustomCommand(
-                                        notificationId = notificationId,
-                                        taskId = id,
-                                        progress = progressInt,
-                                        templateName = template.name,
-                                        taskUrl = url,
-                                        text = text,
-                                    )
-                                }
-                            }
-                            else -> {}
-                        }
-                    }
+                DownloadUtil.executeCustomCommandTask(
+                        url,
+                        id,
+                        template,
+                        preferences,
+                        outputListener(isAudio = false),
+                    )
                     .onFailure { throwable ->
                         if (throwable is YoutubeDL.CanceledException) {
                             return@onFailure
@@ -1103,6 +1111,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             textId = R.string.download_error_msg,
                             notificationId = notificationId,
                             report = throwable.message ?: "Unknown error",
+                            taskId = id,
                         )
                     }
                     .onSuccess {

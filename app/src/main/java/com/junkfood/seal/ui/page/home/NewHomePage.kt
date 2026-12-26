@@ -213,6 +213,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.key
+import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
+import com.junkfood.seal.util.NETWORK_WIFI_ONLY
+import com.junkfood.seal.util.PreferenceUtil
+import com.junkfood.seal.util.shortSizeText
+import com.junkfood.seal.util.toDurationText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -483,13 +489,8 @@ fun NewHomePage(
                     val ds = state.downloadState
                     when {
                         ds is Task.DownloadState.Completed -> {
-                            val filePath = ds.filePath
-                            val taskUrl  = task.url
-                            val isInRecent =
-                                recentDownloadIdentifiers.contains(taskUrl) ||
-                                recentDownloadIdentifiers.contains(filePath) ||
-                                recentDownloadIdentifiers.contains("$taskUrl|$filePath")
-                            !isInRecent
+                            // Not by the link: the same video can be downloaded more than once.
+                            ds.filePath !in recentDownloadIdentifiers
                         }
                         else -> true
                     }
@@ -498,7 +499,13 @@ fun NewHomePage(
                 .sortedWith(
                     compareBy<Pair<Task, Task.State>> { (_, state) ->
                         downloadStateSortPriority(state.downloadState)
-                    }.thenByDescending { (task, _) -> task.timeCreated }
+                    }.thenBy { (task, state) ->
+                        // Waiting tasks in the order they will start, all others newest first.
+                        val isWaiting =
+                            state.downloadState == Task.DownloadState.Idle ||
+                                state.downloadState == Task.DownloadState.ReadyWithInfo
+                        if (isWaiting) task.timeCreated else -task.timeCreated
+                    }
                 )
         }
     }
@@ -1001,7 +1008,7 @@ fun NewHomePage(
                             text = {
                                 Text(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                                    text = stringResource(R.string.delete_info_msg).format(deleteTitle),
+                                    text = stringResource(R.string.delete_task_msg, deleteTitle),
                                 )
                             },
                             confirmButton = {
@@ -1084,7 +1091,12 @@ fun NewHomePage(
                             // Must finish after leaving Home: the file is moved first, then the
                             // new path is saved.
                             App.applicationScope.launch(Dispatchers.IO) {
-                                DatabaseUtil.hideItem(info)
+                                // Android can refuse it. Then the card has to come back.
+                                if (!DatabaseUtil.hideItem(info)) {
+                                    withContext(Dispatchers.Main) {
+                                        localHiddenIds = localHiddenIds - info.id
+                                    }
+                                }
                             }
                             Unit
                         }
@@ -1244,12 +1256,15 @@ fun NewHomePage(
                 onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
             )
         
-        is DownloadDialogViewModel.SelectionState.PlaylistSelection -> {
-            PlaylistSelectionPage(
-                state = selectionState,
-                onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
-            )
-        }
+        is DownloadDialogViewModel.SelectionState.PlaylistSelection ->
+            // A shared link can bring another playlist while this one is open. The ticks of the old
+            // one do not belong to it.
+            key(selectionState) {
+                PlaylistSelectionPage(
+                    state = selectionState,
+                    onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
+                )
+            }
         
         DownloadDialogViewModel.SelectionState.Idle -> {}
     }
@@ -1607,70 +1622,84 @@ fun ActiveDownloadCard(
         else -> 0f
     }
     
-    val progressText = if (downloadState is Task.DownloadState.Running) downloadState.progressText else ""
-
-    val statusText = when (downloadState) {
-        is Task.DownloadState.Running ->
-            downloadState.notice
-                ?: stringResource(
-                    when {
-                        downloadState.isPreparing -> R.string.fetching_info
-                        progressText.contains("[Merger]", ignoreCase = true) ||
-                            progressText.contains("Merging formats", ignoreCase = true) ->
-                            R.string.status_merging
-                        progress < 0 -> R.string.status_downloading
-                        downloadState.isSoundPart || task.preferences.extractAudio ->
-                            R.string.status_downloading_audio
-                        else -> R.string.status_downloading_video
-                    }
-                )
-        is Task.DownloadState.Paused -> stringResource(R.string.status_paused)
-        is Task.DownloadState.Canceled -> stringResource(R.string.status_canceled)
-        is Task.DownloadState.Error -> stringResource(R.string.download_error)
-        is Task.DownloadState.Completed -> stringResource(R.string.completed)
-        is Task.DownloadState.FetchingInfo -> stringResource(R.string.fetching_info)
-        // Idle = waiting for a download slot to open; ReadyWithInfo = info fetched, waiting to start
-        Task.DownloadState.Idle,
-        Task.DownloadState.ReadyWithInfo -> stringResource(R.string.queue_status)
-        else -> ""
-    }
-    
-    val percentText = when (downloadState) {
-        is Task.DownloadState.Running ->
-            "${(progress * 100).toInt()}%".takeIf {
-                progress >= 0 && downloadState.notice == null &&
-                    !progressText.contains("[Merger]", ignoreCase = true)
+    // Nothing starts without the right network, and "Queue" alone would not say why.
+    val isWaiting =
+        downloadState == Task.DownloadState.Idle || downloadState == Task.DownloadState.ReadyWithInfo
+    val isNetworkMissing by
+        produceState(initialValue = false, isWaiting) {
+            while (isWaiting) {
+                value =
+                    withContext(Dispatchers.IO) { !PreferenceUtil.isNetworkAvailableForDownload() }
+                delay(3_000)
             }
+            value = false
+        }
+    val isPausedByNetwork =
+        (downloadState as? Task.DownloadState.Paused)?.reason == Task.PauseReason.Network
+
+    val statusText = when {
+        isNetworkMissing || isPausedByNetwork ->
+            stringResource(
+                if (NETWORK_TYPE_RESTRICTION.getInt() == NETWORK_WIFI_ONLY)
+                    R.string.status_waiting_for_wifi
+                else R.string.status_waiting_for_network
+            )
+        downloadState is Task.DownloadState.Running ->
+            stringResource(downloadState.stage.textId) +
+                downloadState.attempt?.let { " ($it)" }.orEmpty()
+        downloadState is Task.DownloadState.Paused -> stringResource(R.string.status_paused)
+        downloadState is Task.DownloadState.Canceled -> stringResource(R.string.status_canceled)
+        downloadState is Task.DownloadState.Error -> stringResource(R.string.download_error)
+        downloadState is Task.DownloadState.Completed -> stringResource(R.string.completed)
+        downloadState is Task.DownloadState.FetchingInfo -> stringResource(R.string.fetching_info)
+        // Waiting for a download slot to open.
+        else -> stringResource(R.string.queue_status)
+    }
+
+    val percentText = when (downloadState) {
+        is Task.DownloadState.Running,
         is Task.DownloadState.Paused -> "${(progress * 100).toInt()}%".takeIf { progress >= 0 }
         is Task.DownloadState.Completed -> "100%"
         else -> null
     }
 
+    // Darker on a light card, where bright yellow or green cannot be read.
+    val pausedColor = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFF92400E)
+    val failedColor = if (isDarkTheme) Color(0xFFF87171) else Color(0xFFB91C1C)
+    val finishedColor = if (isDarkTheme) Color(0xFF4ADE80) else Color(0xFF166534)
     val statusColor = when (downloadState) {
         is Task.DownloadState.Running -> if (isGradientDark && isDarkTheme) {
             GradientDarkColors.GradientPrimaryStart
         } else {
             MaterialTheme.colorScheme.primary
         }
-        is Task.DownloadState.Paused -> Color(0xFFFBBF24)
-        is Task.DownloadState.Canceled -> Color(0xFFEF4444)
-        is Task.DownloadState.Error -> Color(0xFFEF4444)
-        is Task.DownloadState.Completed -> Color(0xFF4ADE80)
+        is Task.DownloadState.Paused -> pausedColor
+        is Task.DownloadState.Canceled -> failedColor
+        is Task.DownloadState.Error -> failedColor
+        is Task.DownloadState.Completed -> finishedColor
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    // Parse speed and ETA from yt-dlp progressText.
-    // Example line: "45.3% of 10.00MiB at 2.50MiB/s ETA 00:03"
-    val speedEtaText = if (downloadState is Task.DownloadState.Running && progressText.isNotEmpty()) {
-        val speed = Regex("""at\s+([\d.]+\s*\S+/s)""").find(progressText)?.groupValues?.get(1)
-        val eta = Regex("""ETA\s+(\d+(?::\d+)+)""").find(progressText)?.groupValues?.get(1)
-        when {
-            speed != null && eta != null -> "$speed  •  ETA $eta"
-            speed != null -> speed
-            eta != null -> "ETA $eta"
-            else -> null
+    // "252 of 560 MB", and below it "8.2 MB/s · 01:20 left".
+    val detail = (downloadState as? Task.DownloadState.Running)?.detail
+    val context = LocalContext.current
+    val amountText =
+        detail?.total?.let {
+            stringResource(
+                R.string.amount_of_total,
+                shortSizeText(context, detail.done ?: 0),
+                (if (detail.isTotalEstimate) "~" else "") + shortSizeText(context, it),
+            )
         }
-    } else null
+    val speedEtaText =
+        listOfNotNull(
+                detail?.speed?.takeIf { it > 0 }?.let { shortSizeText(context, it) + "/s" },
+                detail?.secondsLeft?.takeIf { it > 0 }?.let {
+                    stringResource(R.string.time_left, it.toDurationText())
+                },
+            )
+            .joinToString(separator = "  •  ")
+            .ifEmpty { null }
 
     val errorText = remember(downloadState) {
         (downloadState as? Task.DownloadState.Error)?.let { errorSummary(it.throwable.message) }
@@ -1768,6 +1797,16 @@ fun ActiveDownloadCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (amountText != null) {
+                        Text(
+                            text = amountText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1982,22 +2021,24 @@ fun ActiveDownloadCard(
             // Progress bar for active and paused downloads
             if (downloadState is Task.DownloadState.Running || downloadState is Task.DownloadState.Paused) {
                 val barColor = when (downloadState) {
-                    is Task.DownloadState.Paused -> Color(0xFFFBBF24)
+                    is Task.DownloadState.Paused -> pausedColor
                     else -> if (isGradientDark && isDarkTheme) GradientDarkColors.GradientPrimaryStart
                             else MaterialTheme.colorScheme.primary
                 }
-                if (progress >= 0) {
+                // The card has the colour of a normal track, which would be invisible.
+                val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                if (progress >= 0 || downloadState is Task.DownloadState.Paused) {
                     LinearProgressIndicator(
-                        progress = { progress },
+                        progress = { progress.coerceAtLeast(0f) },
                         modifier = Modifier.fillMaxWidth(),
                         color = barColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        trackColor = trackColor,
                     )
                 } else {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = barColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        trackColor = trackColor,
                     )
                 }
             }
@@ -2105,7 +2146,13 @@ fun DownloadDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    state.viewState.videoFormats?.firstOrNull()?.ext?.let { ext ->
+                    // The file that is there, not one of the parts it was made of.
+                    val fileExtension =
+                        (state.downloadState as? Task.DownloadState.Completed)
+                            ?.filePath
+                            ?.substringAfterLast('.', "")
+                            ?.takeIf { it.length in 2..4 }
+                    (fileExtension ?: state.viewState.videoFormats?.firstOrNull()?.ext)?.let { ext ->
                         if (ext.isNotBlank()) {
                             DetailCard(
                                 icon = Icons.Outlined.VideoFile,
@@ -2117,11 +2164,12 @@ fun DownloadDetailsDialog(
                     }
                     
                     val fileSize = state.viewState.fileSizeApprox
-                    if (fileSize > 0) {
+                    // For a part of the video, the size of the whole video is wrong.
+                    if (fileSize > 0 && task.preferences.videoClips.isEmpty()) {
                         DetailCard(
                             icon = Icons.Outlined.Storage,
                             label = stringResource(R.string.file_size),
-                            value = fileSize.toFileSizeText(),
+                            value = fileSize.toFileSizeText(isEstimate = true),
                             modifier = Modifier.weight(1f)
                         )
                     }

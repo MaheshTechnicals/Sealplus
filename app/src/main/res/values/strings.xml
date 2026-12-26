@@ -27,6 +27,7 @@
     <string name="ytdlp_update">Click to install the latest yt-dlp version</string>
     <string name="ytdlp_update_action">Update yt-dlp</string>
     <string name="delete_info">Remove?</string>
+    <string name="delete_task_msg">Remove \"%1$s\" from the list? What is downloaded so far is deleted.</string>
     <string name="delete_info_msg">Remove \"%1$s\" from your download history for good?
     </string>
     <string name="confirm">Confirm</string>
@@ -173,6 +174,18 @@
     <string name="status_canceled">Canceled</string>
     <string name="status_paused">Paused</string>
     <string name="status_merging">Merging...</string>
+    <string name="status_processing">Processing…</string>
+    <string name="checking_formats">Checking formats…</string>
+    <string name="formats_left_out">Formats left out: %1$d (protected or without a link)</string>
+    <string name="no_usable_formats">No format can be downloaded</string>
+    <string name="no_usable_formats_desc">All formats of this video are protected, or the site gave no links for them. Please try another video or a custom command.</string>
+    <string name="status_retrying">Retrying…</string>
+    <string name="status_waiting_for_network">Waiting for network…</string>
+    <string name="status_waiting_for_wifi">Waiting for Wi-Fi…</string>
+    <string name="time_left">%1$s left</string>
+    <string name="amount_of_total">%1$s of %2$s</string>
+    <string name="downloads_running_waiting">%1$d downloading · %2$d waiting</string>
+    <string name="downloads_running">%1$d downloading</string>
     <string name="status_fetching_video_info">Fetching info</string>
     <string name="download_error">Download error</string>
     <string name="open_file">Open file</string>
@@ -193,8 +206,8 @@
     <string name="multiselect_item_count">%1$d video(s), %2$d audio file(s)</string>
     <string name="delete_multiple_items_msg">Remove %1$d item(s) from your download history for good?</string>
     <string name="sponsorblock" translatable="false">SponsorBlock</string>
-    <string name="sponsorblock_desc">Remove or mark segments in videos with SponsorBlock API</string>
-    <string name="sponsorblock_categories_desc">Specify the SponsorBlock categories to remove or mark in the video file</string>
+    <string name="sponsorblock_desc">Remove segments from videos with the SponsorBlock API</string>
+    <string name="sponsorblock_categories_desc">Specify the SponsorBlock categories to remove from the video</string>
     <string name="sponsorblock_categories">SponsorBlock categories</string>
     <string name="check_for_updates">Check for updates</string>
     <string name="check_for_updates_desc">Automatically check for the latest version on GitHub</string>
@@ -219,6 +232,7 @@
     <string name="download_with_cellular_desc">Allow downloading media when connected to metered networks</string>
     <string name="download_disabled_with_cellular">Downloading with cellular network is disabled according to your settings</string>
     <string name="file_unavailable">This file is no longer available</string>
+    <string name="file_not_changeable">Android does not let the app change this file, because another app or an earlier installation has saved it</string>
     <string name="network">Network</string>
     <string name="rate_limit">Rate limit</string>
     <string name="rate_limit_desc">Limit the maximum download speed</string>
@@ -630,7 +644,7 @@
     <!-- Download Control strings -->
     <string name="download_control">Download Control</string>
     <string name="max_concurrent_downloads">Concurrent Downloads</string>
-    <string name="concurrent_downloads_desc">Maximum: %d downloads at once</string>
+    <string name="concurrent_downloads_desc">At most %d at the same time</string>
     <string name="unlimited_concurrent">Unlimited simultaneous downloads</string>
     <string name="aria2c_connections">Aria2c Connections</string>
     <string name="aria2c_connections_desc">%d connections per download</string>

@@ -75,9 +75,14 @@ fun PlaylistItem(
     imageModel: Any = R.drawable.sample,
     title: String = "sample title ".repeat(5),
     author: String? = "author sample ".repeat(5),
+    duration: String? = null,
     onClick: () -> Unit = {},
 ) {
-    Surface(modifier = Modifier.fillMaxWidth().selectable(selected) { onClick() }) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().selectable(selected) { onClick() },
+        // The same as the page around it.
+        color = Color.Transparent,
+    ) {
         Row(modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Checkbox(
                 modifier =
@@ -111,10 +116,11 @@ fun PlaylistItem(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                author?.let {
+                val details = listOfNotNull(duration, author).joinToString(separator = " · ")
+                if (details.isNotEmpty()) {
                     Text(
                         modifier = Modifier.padding(top = 2.dp),
-                        text = author,
+                        text = details,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

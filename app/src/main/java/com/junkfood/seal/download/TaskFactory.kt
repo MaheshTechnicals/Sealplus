@@ -3,6 +3,7 @@ package com.junkfood.seal.download
 import androidx.annotation.CheckResult
 import com.junkfood.seal.download.Task.DownloadState.Idle
 import com.junkfood.seal.download.Task.DownloadState.ReadyWithInfo
+import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.DownloadUtil.DownloadPreferences
 import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.MERGE_OUTPUT_MKV
@@ -84,17 +85,38 @@ object TaskFactory {
         val indexEntryMap =
             indexList.sorted().associateWith { index -> playlistResult.entries[index - 1] }
 
+        val repeatedTitles =
+            indexEntryMap.values.groupingBy { it.title }.eachCount().filterValues { it > 1 }.keys
+
         val taskList =
             indexEntryMap.map { (index, entry) ->
                 val viewState =
                     Task.ViewState(
                         url = entry.url ?: "",
-                        title = entry.title ?: "${playlistResult.title} - $index",
+                        title =
+                            entry.title
+                                ?: listOfNotNull(playlistResult.title, index).joinToString(" - "),
                         duration = entry.duration?.roundToInt() ?: 0,
                         uploader = entry.uploader ?: entry.channel ?: playlistResult.channel ?: "",
-                        thumbnailUrl = (entry.thumbnails?.lastOrNull()?.url) ?: "",
+                        thumbnailUrl = entry.thumbnailUrl,
                     )
-                val task = Task(url = playlistUrl, preferences = preferences, type = Task.TypeInfo.Playlist(index))
+                // By its own link, a video stays the same one when the playlist changes. yt-dlp also
+                // does not have to read the whole playlist again for each of them.
+                val link = entry.ownLink
+                val task =
+                    Task(
+                        url = link ?: playlistUrl,
+                        preferences =
+                            // Two files with the same name would replace each other.
+                            if (entry.title in repeatedTitles) preferences.withIdInFileName()
+                            else preferences,
+                        type =
+                            Task.TypeInfo.Playlist(
+                                index = index,
+                                hasOwnLink = link != null,
+                                playlistTitle = playlistResult.title,
+                            ),
+                    )
                 val state =
                     Task.State(downloadState = Idle, videoInfo = null, viewState = viewState)
                 TaskWithState(task, state)
@@ -102,6 +124,10 @@ object TaskFactory {
 
         return taskList
     }
+
+    private fun DownloadPreferences.withIdInFileName() =
+        if (outputTemplate.contains("%(id)")) this
+        else copy(outputTemplate = DownloadUtil.OUTPUT_TEMPLATE_ID)
 
     data class TaskWithState(val task: Task, val state: Task.State)
 }

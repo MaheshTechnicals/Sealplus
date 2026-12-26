@@ -150,7 +150,15 @@ data class Format(
     val tbr: Double? = null,
     @SerialName("filesize") val fileSize: Double? = null,
     @SerialName("filesize_approx") val fileSizeApprox: Double? = null,
+    val language: String? = null,
+    // 10 is the original sound of a video, -1 a dubbed one, -10 a description for the blind.
+    @SerialName("language_preference") val languagePreference: Int? = null,
 ) {
+    /** In bytes, or null if nothing is known about it. */
+    fun sizeOf(durationInSeconds: Double): Double? =
+        // kbit/s to bytes: 1000 / 8
+        (fileSize ?: fileSizeApprox ?: tbr?.times(durationInSeconds * 125))?.takeIf { it > 0 }
+
     fun isAudioOnly(): Boolean = vcodec == null || vcodec == "none"
 
     fun isVideoOnly(): Boolean = acodec == null || acodec == "none"
@@ -272,15 +280,45 @@ data class Thumbnail(val url: String, val height: Double = .0, val width: Double
 @Serializable
 data class PlaylistEntry(
     @SerialName("_type") val type: String? = null,
-    val ieKey: String? = null,
+    @SerialName("ie_key") val ieKey: String? = null,
     val id: String? = null,
     val url: String? = null,
     val title: String? = null,
     val duration: Double? = .0,
     val uploader: String? = null,
     val channel: String? = null,
+    val thumbnail: String? = null,
     val thumbnails: List<Thumbnail>? = emptyList(),
-)
+    // The page of a YouTube channel is a list of lists: videos, live streams, shorts.
+    val entries: List<PlaylistEntry>? = null,
+) {
+    /**
+     * The link of the video itself. A video inside a post with several videos has none: it can only
+     * be found by its position in the post.
+     */
+    val ownLink: String?
+        get() =
+            url?.takeIf {
+                (type == "url" || type == "url_transparent") &&
+                    (it.startsWith("https://") || it.startsWith("http://"))
+            }
+
+    val thumbnailUrl: String
+        get() = thumbnail ?: thumbnails?.lastOrNull()?.url ?: ""
+}
+
+/** The original sound of a video before all others. Otherwise the order stays as it is. */
+internal fun List<Format>.originalSoundFirst(): List<Format> =
+    sortedByDescending { it.languagePreference ?: -1 }
+
+/** The size of a download that consists of these formats. Null if one of them has no known size. */
+internal fun List<Format>.totalSize(durationInSeconds: Double): Double? =
+    map { it.sizeOf(durationInSeconds) ?: return null }.sum().takeIf { it > 0 }
+
+/** The videos of a list, also those that are in lists inside of it. */
+internal fun List<PlaylistEntry>.flattened(): List<PlaylistEntry> = flatMap {
+    it.entries?.flattened() ?: listOf(it)
+}
 
 @Serializable
 data class SubtitleFormat(

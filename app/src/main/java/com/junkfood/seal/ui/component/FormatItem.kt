@@ -56,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -84,6 +85,7 @@ import com.junkfood.seal.util.connectWithDelimiter
 import com.junkfood.seal.util.toBitrateText
 import com.junkfood.seal.util.toDurationText
 import com.junkfood.seal.util.toFileSizeText
+import com.junkfood.seal.util.totalSize
 
 /**
  * Returns a short, human-readable title for a [Format] card.
@@ -95,6 +97,7 @@ import com.junkfood.seal.util.toFileSizeText
  * 4. Audio-only formats → formatNote if set, otherwise "Audio"
  * 5. Fallback → formatId
  */
+@Composable
 private fun Format.toDisplayTitle(): String {
     // 1. Explicit dimensions
     val w = width?.toInt()
@@ -111,10 +114,10 @@ private fun Format.toDisplayTitle(): String {
     if (match != null) return "${match.groupValues[1]}\u00d7${match.groupValues[2]}"
 
     // 4. Audio-only
-    if (isAudioOnly()) return formatNote?.takeIf { it.isNotBlank() } ?: "Audio"
+    if (isAudioOnly()) return formatNote?.takeIf { it.isNotBlank() } ?: stringResource(R.string.audio)
 
     // 5. Fallback
-    return formatId ?: raw.ifBlank { "Unknown" }
+    return formatId ?: raw.ifBlank { stringResource(R.string.unknown) }
 }
 
 @Composable
@@ -290,16 +293,10 @@ fun SuggestedFormatItem(
     val containsVideo = requestedFormats.any { it.containsVideo() }
     val containsAudio = requestedFormats.any { it.containsAudio() }
 
-    val title = requestedFormats.joinToString(separator = " + ") { it.toDisplayTitle() }
+    val title = requestedFormats.map { it.toDisplayTitle() }.joinToString(separator = " + ")
 
-    val totalFileSize =
-        requestedFormats.fold(initial = 0.0) { acc: Double, format: Format ->
-            acc +
-                (format.fileSize ?: format.fileSizeApprox ?: (duration * (format.tbr ?: 0.0) * 125))
-            // kbps -> bytes 1000/8
-        }
     val fileSizeText =
-        totalFileSize.toFileSizeText(isEstimate = requestedFormats.any { it.fileSize == null })
+        requestedFormats.totalSize(duration).toFileSizeText(isEstimate = requestedFormats.any { it.fileSize == null })
 
     val totalTbr =
         requestedFormats.fold(initial = 0.0) { acc: Double, format: Format ->
@@ -363,6 +360,7 @@ internal fun codecText(vcodec: String?, acodec: String?): String =
 fun FormatItem(
     modifier: Modifier = Modifier,
     formatInfo: Format,
+    soundFormat: Format? = null,
     duration: Double,
     selected: Boolean = false,
     outlineColor: Color = MaterialTheme.colorScheme.primary,
@@ -373,18 +371,12 @@ fun FormatItem(
 ) {
 
     with(formatInfo) {
-        val codec = codecText(vcodec = vcodec, acodec = acodec)
-
-        val tbrText =
-            when {
-                tbr == null -> "" // i don't care
-                tbr < 1024f -> "%.1f Kbps".format(tbr)
-
-                else -> "%.2f Mbps".format(tbr / 1024f)
-            }
-
-        val fileSize = fileSize ?: fileSizeApprox ?: (tbr?.times(duration * 125))
-        val fileSizeText = fileSize.toFileSizeText(isEstimate = formatInfo.fileSize == null)
+        // The download consists of both.
+        val parts = listOfNotNull(formatInfo, soundFormat)
+        val codec = codecText(vcodec = vcodec, acodec = (soundFormat ?: formatInfo).acodec)
+        val tbrText = parts.mapNotNull { it.tbr }.sum().toBitrateText()
+        val fileSizeText =
+            parts.totalSize(duration).toFileSizeText(isEstimate = parts.any { it.fileSize == null })
 
         val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
 
@@ -393,7 +385,7 @@ fun FormatItem(
         FormatItem(
             modifier = modifier,
             title = formatInfo.toDisplayTitle(),
-            containsAudio = formatInfo.containsAudio(),
+            containsAudio = parts.any { it.containsAudio() },
             containsVideo = formatInfo.containsVideo(),
             firstLineText = firstLineText,
             secondLineText = secondLineText,
@@ -513,7 +505,8 @@ fun FormatItem(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,
                     modifier = Modifier.size(13.dp),
-                    tint = selectedTextColor,
+                    // On the outline colour, not on the card.
+                    tint = contentColorFor(outlineColor),
                 )
             }
         }

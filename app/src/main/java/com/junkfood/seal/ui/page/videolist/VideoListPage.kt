@@ -481,7 +481,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
             }
             for (info in visibleList) {
 
-                item(key = info.id, contentType = { info.videoPath.contains(AUDIO_REGEX) }) {
+                item(key = info.id, contentType = info.videoPath.contains(Regex(AUDIO_REGEX))) {
                     with(info) {
                         MediaListItem(
                             modifier = Modifier.animateItem(),
@@ -547,7 +547,11 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
             onRemoveConfirm = {
                 viewModel.deleteDownloadHistory(listOf(currentVideoInfo), deleteFile = deleteFile)
             },
-            onDismissRequest = { showRemoveDialog = false },
+            onDismissRequest = {
+                showRemoveDialog = false
+                // Deleting files is a new decision each time.
+                deleteFile = false
+            },
         )
     }
 

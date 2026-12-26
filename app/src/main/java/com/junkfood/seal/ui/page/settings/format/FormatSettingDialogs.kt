@@ -99,6 +99,7 @@ import com.junkfood.seal.util.RES_HIGHEST
 import com.junkfood.seal.util.RES_LOWEST
 import com.junkfood.seal.util.SUBTITLE_LANGUAGE
 import com.junkfood.seal.util.ULTRA_LOW
+import com.junkfood.seal.util.YtDlpText
 import com.junkfood.seal.util.getStringDefault
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -691,14 +692,15 @@ fun FormatSortingDialog(
     // Counts imports, so that importing also replaces edited text when [fields] did not change.
     var importCount by remember { mutableIntStateOf(0) }
     var sortingFields by remember(fields, importCount) { mutableStateOf(fields) }
+    val isValid = YtDlpText.isSortingValid(sortingFields)
     SealDialog(
         onDismissRequest = onDismissRequest,
         dismissButton = { DismissButton { onDismissRequest() } },
         icon = { Icon(Icons.AutoMirrored.Outlined.Sort, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(stringResource(R.string.format_sorting)) },
         confirmButton = {
-            ConfirmButton(text = stringResource(id = R.string.save)) {
-                onConfirm(sortingFields)
+            ConfirmButton(text = stringResource(id = R.string.save), enabled = isValid) {
+                onConfirm(YtDlpText.sortingFields(sortingFields))
                 onDismissRequest()
             }
         },
@@ -714,6 +716,9 @@ fun FormatSortingDialog(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                     value = sortingFields,
                     onValueChange = { sortingFields = it },
+                    isError = !isValid,
+                    supportingText =
+                        if (isValid) null else ({ Text(stringResource(R.string.invalid_input)) }),
                     leadingIcon = { Text(text = "-S", fontFamily = FontFamily.Monospace) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 )
@@ -858,6 +863,7 @@ private fun SubtitleLanguageDialogImpl(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                         value = languages,
                         onValueChange = { languages = it },
+                        isError = !YtDlpText.isSubtitleLanguageValid(languages),
                         label = { Text(stringResource(id = R.string.subtitle_language)) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     )
@@ -887,7 +893,7 @@ private fun SubtitleLanguageDialogImpl(
             }
         },
         confirmButton = {
-            ConfirmButton() {
+            ConfirmButton(enabled = YtDlpText.isSubtitleLanguageValid(languages)) {
                 onConfirm(languages)
                 onDismissRequest()
             }

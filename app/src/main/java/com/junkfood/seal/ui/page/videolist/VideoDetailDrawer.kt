@@ -53,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
-import android.text.format.Formatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,6 +79,7 @@ import com.junkfood.seal.ui.component.SealModalBottomSheetM2
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.toFileSizeText
 
 private fun formatDownloadTime(millis: Long): String {
     val totalSeconds = millis / 1000L
@@ -402,7 +402,7 @@ fun VideoDetailDrawerImpl(
                         StatCard(
                             icon = Icons.Outlined.Storage,
                             label = stringResource(R.string.file_size),
-                            value = Formatter.formatShortFileSize(context, info.sizeBytes),
+                            value = info.sizeBytes.toFileSizeText(),
                             modifier = Modifier.weight(1f),
                         )
                         info.resolutionLabel?.let {

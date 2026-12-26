@@ -7,6 +7,7 @@ import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.toHttpsUrl
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -23,6 +24,12 @@ private val TypeInfo.id: String
 private fun makeId(url: String, type: TypeInfo, preferences: DownloadUtil.DownloadPreferences): String =
     "${url}_${type.id}_${preferences.hashCode()}_${System.currentTimeMillis()}"
 
+private val lastTime = AtomicLong()
+
+/** The current time, but never twice the same: many tasks can be added at once. */
+private fun nextTime(): Long =
+    lastTime.updateAndGet { last -> maxOf(last + 1, System.currentTimeMillis()) }
+
 @Serializable
 data class Task(
     val url: String,
@@ -31,9 +38,9 @@ data class Task(
     val id: String = makeId(url, type, preferences),
 ) : Comparable<Task> {
 
-    val timeCreated: Long = System.currentTimeMillis()
+    val timeCreated: Long = nextTime()
 
-    /** Oldest first. The items of one playlist can be created in the same millisecond. */
+    /** Oldest first. */
     override fun compareTo(other: Task): Int =
         compareValuesBy(
             this,
@@ -51,7 +58,16 @@ data class Task(
     @Serializable
     sealed interface TypeInfo {
 
-        @Serializable data class Playlist(val index: Int = 0) : TypeInfo
+        /**
+         * @property index position in the playlist, from 1
+         * @property hasOwnLink the task has the link of the video, not the one of the playlist
+         */
+        @Serializable
+        data class Playlist(
+            val index: Int = 0,
+            val hasOwnLink: Boolean = false,
+            val playlistTitle: String? = null,
+        ) : TypeInfo
 
         @Serializable data class CustomCommand(val template: CommandTemplate) : TypeInfo
 
@@ -95,24 +111,12 @@ data class Task(
             @Transient override val job: Job = Job(),
             override val taskId: String,
             val progress: Float = PROGRESS_INDETERMINATE,
-            val progressText: String = "",
-            val isSoundPart: Boolean = false,
+            val stage: Stage = Stage.Starting,
+            val detail: DownloadProgress? = null,
+            // The attempt while the task waits for the next one: "1/2".
+            val attempt: String? = null,
         ) : DownloadState, Cancelable {
             override val action: RestartableAction = RestartableAction.Download
-
-            /** Nothing is downloaded yet. yt-dlp still asks the site: "[youtube] x: Downloading …". */
-            val isPreparing: Boolean
-                get() =
-                    progress < 0 &&
-                        progressText.startsWith("[") &&
-                        downloadSteps.none { progressText.startsWith(it) }
-
-            /** What the app itself does at the moment, like "Retrying (1/2)...". */
-            val notice: String?
-                get() =
-                    progressText.takeIf {
-                        it.startsWith(NOTICE_RETRYING) || it.startsWith(NOTICE_NO_NETWORK)
-                    }
         }
 
         @Serializable
@@ -198,11 +202,6 @@ data class Task(
     }
 
     companion object {
-        private const val PROGRESS_INDETERMINATE = -1f
-        /** These lines come after the questions to the site. */
-        private val downloadSteps =
-            listOf("[info]", "[hlsnative]", "[dashsegments]", "[ffmpeg]", "[Merger]")
-        internal const val NOTICE_RETRYING = "Retrying"
-        internal const val NOTICE_NO_NETWORK = "Waiting for network"
+        internal const val PROGRESS_INDETERMINATE = -1f
     }
 }

@@ -58,7 +58,9 @@ interface VideoInfoDao {
         videoInfo: DownloadedVideoInfo,
         path: String = videoInfo.videoPath,
     ) {
-        if (getInfoByPath(path) == null) insert(videoInfo)
+        // Downloaded again: the file is new, and so are its time and speed.
+        deleteInfoByPath(path)
+        insert(videoInfo)
     }
 
     @Delete suspend fun deleteInfo(vararg info: DownloadedVideoInfo)

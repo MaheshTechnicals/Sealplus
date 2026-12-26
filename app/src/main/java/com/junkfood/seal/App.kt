@@ -37,6 +37,7 @@ import com.junkfood.seal.util.AUDIO_CONVERT_MIGRATED
 import com.junkfood.seal.util.AUDIO_DIRECTORY
 import com.junkfood.seal.util.COMMAND_DIRECTORY
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.FastYtDlp
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.FileUtil.createEmptyFile
 import com.junkfood.seal.util.FileUtil.getCookiesFile
@@ -150,6 +151,8 @@ class App : Application(), SingletonImageLoader.Factory {
                 YoutubeDL.init(this@App)
                 FFmpeg.init(this@App)
                 Aria2c.init(this@App)
+                FastYtDlp.deleteOldCopies(this@App)
+                FastYtDlp.use(this@App)
                 librariesReady.complete(Unit)
                 // Pre-build the Netscape cookie file so it exists before the first
                 // download. Wrapped in runCatching so a disk-full IOException here
@@ -161,6 +164,7 @@ class App : Application(), SingletonImageLoader.Factory {
                     }
                 }
                 UpdateUtil.deleteOutdatedApk()
+                FastYtDlp.prepare(this@App)
             } catch (th: Throwable) {
                 librariesReady.completeExceptionally(th)
                 withContext(Dispatchers.Main) { startCrashReportActivity(th) }

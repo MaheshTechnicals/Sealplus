@@ -124,10 +124,11 @@ object DatabaseUtil {
 
     fun getHiddenDownloadHistoryFlow() = dao.getHiddenDownloadHistoryFlow()
 
-    suspend fun hideItem(info: DownloadedVideoInfo) {
+    /** Returns false, and tells the user, if the file could not be moved. */
+    suspend fun hideItem(info: DownloadedVideoInfo): Boolean {
         val sourceFile = File(info.videoPath)
         if (info.videoPath.startsWith("content://")) {
-            hideDocument(info)
+            return hideDocument(info)
         } else if (sourceFile.exists()) {
             // Move the file into the hidden private folder
             val hiddenDir = FileUtil.getHiddenPrivateDirectory()
@@ -147,8 +148,8 @@ object DatabaseUtil {
             if (!moved) {
                 // Android refuses files that another app, or an older installation, has saved.
                 destFile.delete()
-                withContext(Dispatchers.Main) { context.makeToast(R.string.file_unavailable) }
-                return
+                withContext(Dispatchers.Main) { context.makeToast(R.string.file_not_changeable) }
+                return false
             }
             // Remove old path from MediaStore (index-only; file is already gone)
             removeFromMediaStore(info.videoPath)
@@ -158,14 +159,15 @@ object DatabaseUtil {
             // File doesn't exist on disk — just mark hidden in DB
             dao.setHidden(info.id, true)
         }
+        return true
     }
 
     /** SD card files are only reachable as documents, so they are copied and then deleted there. */
-    private suspend fun hideDocument(info: DownloadedVideoInfo) {
+    private suspend fun hideDocument(info: DownloadedVideoInfo): Boolean {
         val document = DocumentFile.fromSingleUri(context, Uri.parse(info.videoPath))
         if (document?.exists() != true) {
             dao.setHidden(info.id, true)
-            return
+            return true
         }
         val source = File(document.name ?: info.videoTitle)
         val name = FileUtil.safeFileName("${info.id}_${source.nameWithoutExtension}")
@@ -178,10 +180,11 @@ object DatabaseUtil {
             }
         if (copied.getOrDefault(false) && document.delete()) {
             dao.setHiddenAndPath(info.id, true, destFile.absolutePath)
-        } else {
-            destFile.delete()
-            withContext(Dispatchers.Main) { context.makeToast(R.string.file_unavailable) }
+            return true
         }
+        destFile.delete()
+        withContext(Dispatchers.Main) { context.makeToast(R.string.file_not_changeable) }
+        return false
     }
 
     suspend fun unhideItem(info: DownloadedVideoInfo) {
@@ -249,15 +252,17 @@ object DatabaseUtil {
         withContext(Dispatchers.IO) {
             dao.deleteInfoList(infoList)
             val ownThumbnails = context.filesDir.resolve("thumbnails").absolutePath
+            var hasFileLeft = false
             infoList.forEach { info ->
                 // Thumbnails of direct files are made by the app, so nothing else removes them.
                 info.thumbnailUrl
                     .removePrefix("file://")
                     .takeIf { it.startsWith(ownThumbnails) }
                     ?.let { File(it).delete() }
-                if (deleteFile) {
-                    FileUtil.deleteFile(info.videoPath)
-                }
+                if (deleteFile && !FileUtil.deleteFile(info.videoPath)) hasFileLeft = true
+            }
+            if (hasFileLeft) {
+                withContext(Dispatchers.Main) { context.makeToast(R.string.file_not_changeable) }
             }
         }
 

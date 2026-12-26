@@ -259,6 +259,7 @@ object DownloadUtil {
         callback: ((Float, Long, String) -> Unit)? = null,
     ): YoutubeDLResponse {
         runBlocking { App.librariesReady.await() }
+        FastYtDlp.addCache(context, request)
         try {
             return YoutubeDL.getInstance().execute(request, processId, callback)
         } finally {
@@ -296,12 +297,17 @@ object DownloadUtil {
         taskKey: String? = null,
     ): Result<YoutubeDLInfo> =
         runCatching {
+            infoPrefetch.find(playlistURL, optionsOf(playlistURL, downloadPreferences))?.let {
+                val known = jsonFormat.decodeFromString<PlaylistResult>(it.file.readText())
+                // For a video that is part of a playlist, only the video was read.
+                if (known.type == "playlist") return Result.success(known.flattened())
+            }
             App.applicationScope.launch(Dispatchers.Main) {
                 context.makeToast(R.string.fetching_playlist_info)
             }
             val request = YoutubeDLRequest(playlistURL)
             with(request) {
-                //            addOption("--compat-options", "no-youtube-unavailable-videos")
+                addOption("--compat-options", WITHOUT_UNAVAILABLE_VIDEOS)
                 addOption("--flat-playlist")
                 addOption("--dump-single-json")
                 addOption("-o", BASENAME)
@@ -315,7 +321,7 @@ object DownloadUtil {
                     if (extractAudio) {
                         addOption("-x")
                     }
-                    applyFormatSorter(this, toFormatSorter())
+                    chooseFormat(this)
                     if (forceIpv4) {
                         addOption("-4")
                     }
@@ -334,24 +340,145 @@ object DownloadUtil {
                 val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
                 if (playlistInfo.type != "playlist") {
                     jsonFormat.decodeFromString<VideoInfo>(this)
-                } else playlistInfo
+                } else playlistInfo.flattened()
             }
         }
+
+    /** Private and deleted videos cannot be downloaded. */
+    private const val WITHOUT_UNAVAILABLE_VIDEOS = "no-youtube-unavailable-videos"
+
+    private fun PlaylistResult.flattened() = copy(entries = entries?.flattened())
 
     @CheckResult
     private fun getVideoInfo(
         request: YoutubeDLRequest,
         taskKey: String? = null,
-    ): Result<VideoInfo> =
-        request.runCatching {
-            val response: YoutubeDLResponse = execute(request, taskKey)
-            jsonFormat.decodeFromString<VideoInfo>(response.out).also { info ->
-                // Only makes the download start faster.
-                runCatching { savedVideoInfo.save(info, response.out) }
-            }
-        }
+    ): Result<VideoInfo> = runCatching { parseVideoInfo(readInfo(request, taskKey)) }
 
-    private val savedVideoInfo by lazy { SavedVideoInfo(context.cacheDir.resolve("video-info")) }
+    /** The JSON text that yt-dlp prints for [request]. */
+    private fun readInfo(request: YoutubeDLRequest, taskKey: String?): String {
+        val response = execute(request, taskKey)
+        // Formats are missing now, without any error.
+        return if (FastYtDlp.forgetBrokenPlayer(context, response.err)) execute(request, taskKey).out
+        else response.out
+    }
+
+    private fun parseVideoInfo(json: String, url: String? = null): VideoInfo {
+        val info = jsonFormat.decodeFromString<VideoInfo>(json)
+        return (if (url != null) info.copy(originalUrl = url) else info).also {
+            // Only makes the download start faster.
+            runCatching { savedVideoInfo.save(it, json) }
+        }
+    }
+
+    private val infoDirectory by lazy { context.cacheDir.resolve("video-info") }
+    private val savedVideoInfo by lazy { SavedVideoInfo(infoDirectory) }
+    private val infoPrefetch by lazy { InfoPrefetch(infoDirectory) }
+
+    /** Options for reading a link. Those of the second list do not change what the site is asked. */
+    private class InfoOptions(val site: YoutubeDLRequest.() -> Unit, val choice: YoutubeDLRequest.() -> Unit)
+
+    private fun DownloadPreferences.infoOptions(url: String, playlistIndex: Int?) =
+        InfoOptions(
+            site = {
+                addBrowserHeaders(this@infoOptions, url)
+                if (cookies) {
+                    enableCookies(userAgentString)
+                }
+                if (forceIpv4) {
+                    addOption("-4")
+                }
+                if (noCheckCertificate) {
+                    addOption("--no-check-certificate")
+                }
+                // Some sites (Vimeo, Bilibili, TikTok...) list subtitles only when asked for them.
+                if (downloadSubtitle) {
+                    addOption("--write-subs")
+                }
+                if (autoSubtitle) {
+                    addOption("--write-auto-subs")
+                }
+                if (autoSubtitle && !autoTranslatedSubtitles) {
+                    addOption("--extractor-args", "youtube:skip=translated_subs")
+                }
+                if (playlistIndex != null) {
+                    addOption("--playlist-items", playlistIndex)
+                    addOption("--dump-json")
+                } else {
+                    addOption("--dump-single-json")
+                    addOption("--no-playlist")
+                    // A pure playlist link is still a playlist. Only list it, do not read every
+                    // video in it.
+                    addOption("--flat-playlist")
+                    addOption("--compat-options", WITHOUT_UNAVAILABLE_VIDEOS)
+                }
+                // See getPlaylistOrVideoInfo: 1 retry + 5s timeout caused spurious
+                // "fetch info" failures on slow sites. Use more tolerant values.
+                addOption("-R", "3")
+                addOption("--socket-timeout", "15")
+            },
+            choice = {
+                addOption("-o", BASENAME)
+                if (restrictFilenames) {
+                    addOption("--restrict-filenames")
+                }
+                if (extractAudio) {
+                    addOption("-x")
+                }
+                chooseFormat(this@infoOptions)
+            },
+        )
+
+    /** To compare two requests. Each request has a cookie file of its own. */
+    private fun optionsOf(url: String, preferences: DownloadPreferences): List<String> =
+        YoutubeDLRequest(url)
+            .apply { preferences.copy(cookies = false).infoOptions(url, null).site(this) }
+            .buildCommand() + "cookies: ${preferences.cookies}"
+
+    private fun choiceOf(preferences: DownloadPreferences): List<String> =
+        YoutubeDLRequest(emptyList<String>())
+            .apply(preferences.infoOptions("", null).choice)
+            .buildCommand()
+
+    private fun prefetchKey(url: String) = "Prefetch_$url"
+
+    /** Reads a link that the user will probably download. Blocks until it is done. */
+    fun prefetchVideoInfo(url: String, preferences: DownloadPreferences) {
+        infoPrefetch.start(url, optionsOf(url, preferences), choiceOf(preferences)) {
+            val options = preferences.infoOptions(url, null)
+            val request = YoutubeDLRequest(url).apply(options.site).apply(options.choice)
+            readInfo(request, prefetchKey(url)).also(::parseVideoInfo)
+        }
+    }
+
+    /** The user does not want this link after all. */
+    fun cancelPrefetch(url: String) {
+        infoPrefetch.forget()
+        YtDlpProcess.stop(prefetchKey(url))
+    }
+
+    /** Null if the link was not read before. */
+    private fun findPrefetched(
+        url: String,
+        preferences: DownloadPreferences,
+        taskKey: String?,
+    ): VideoInfo? {
+        val early = infoPrefetch.find(url, optionsOf(url, preferences)) ?: return null
+        return runCatching {
+                if (early.choice == choiceOf(preferences)) {
+                    return@runCatching parseVideoInfo(early.file.readText(), url)
+                }
+                // yt-dlp chooses the suggested format again, for what the user has set in the
+                // meantime. It does not need the site for that.
+                val request =
+                    YoutubeDLRequest(emptyList<String>())
+                        .addOption("--load-info-json", early.file.absolutePath)
+                        .addOption("--dump-single-json")
+                        .apply(preferences.infoOptions(url, null).choice)
+                parseVideoInfo(execute(request, taskKey).out, url)
+            }
+            .getOrNull()
+    }
 
     @CheckResult
     fun fetchVideoInfoFromUrl(
@@ -359,68 +486,14 @@ object DownloadUtil {
         playlistIndex: Int? = null,
         taskKey: String? = null,
         preferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
-    ): Result<VideoInfo> {
-        with(preferences) {
-            // Build the request inside runCatching so that any exception thrown during
-            // request setup (e.g. enableCookies() when no cookie profiles are configured)
-            // is captured and returned as Result.failure instead of propagating uncaught.
-            val requestResult = runCatching {
-                YoutubeDLRequest(url).apply {
-                    addOption("-o", BASENAME)
-                    if (restrictFilenames) {
-                        addOption("--restrict-filenames")
-                    }
-                    if (extractAudio) {
-                        addOption("-x")
-                    }
-                    applyFormatSorter(this@with, toFormatSorter())
-                    addBrowserHeaders(this@with, url)
-                    if (cookies) {
-                        enableCookies(userAgentString)
-                    }
-                    if (forceIpv4) {
-                        addOption("-4")
-                    }
-                    if (noCheckCertificate) {
-                        addOption("--no-check-certificate")
-                    }
-                    /*            if (debug) {
-                        addOption("-v")
-                    }*/
-                    // Some sites (Vimeo, Bilibili, TikTok...) list subtitles only when asked for them.
-                    if (downloadSubtitle) {
-                        addOption("--write-subs")
-                    }
-                    if (autoSubtitle) {
-                        addOption("--write-auto-subs")
-                    }
-                    
-                    // No player_skip or player_client to get all format types
-                    // Format ID consistency will be maintained through caching within the same session
-                    if (autoSubtitle && !autoTranslatedSubtitles) {
-                        addOption("--extractor-args", "youtube:skip=translated_subs")
-                    }
-                    
-                    if (playlistIndex != null) {
-                        addOption("--playlist-items", playlistIndex)
-                        addOption("--dump-json")
-                    } else {
-                        addOption("--dump-single-json")
-                        addOption("--no-playlist")
-                        // A pure playlist link is still a playlist. Only list it, do not read every
-                        // video in it.
-                        addOption("--flat-playlist")
-                    }
-                    // See getPlaylistOrVideoInfo: 1 retry + 5s timeout caused spurious
-                    // "fetch info" failures on slow sites. Use more tolerant values.
-                    addOption("-R", "3")
-                    addOption("--socket-timeout", "15")
-                }
-            }
-            // If request setup failed (e.g. cookie config error), propagate as Result.failure.
-            val request = requestResult.getOrElse { return Result.failure(it) }
-            return getVideoInfo(request, taskKey)
+    ): Result<VideoInfo> = runCatching {
+        if (playlistIndex == null) {
+            findPrefetched(url, preferences, taskKey)?.let { return Result.success(it) }
         }
+        // Throws when the cookies are not set up. That is shown like any other error.
+        val options = preferences.infoOptions(url, playlistIndex)
+        val request = YoutubeDLRequest(url).apply(options.site).apply(options.choice)
+        return getVideoInfo(request, taskKey)
     }
 
     /**
@@ -642,16 +715,20 @@ object DownloadUtil {
         }
     }
 
+    private val cookiesLock = Any()
+
     private fun YoutubeDLRequest.enableCookies(userAgentString: String): YoutubeDLRequest {
         // refreshCookiesFile() throws if cookies are not properly configured (no profiles,
         // no cookies in browser, etc.). We let that exception propagate so the download task
         // enters an Error state with a clear, actionable message rather than silently
         // proceeding without cookies (which would cause a confusing yt-dlp "Sign in to
         // confirm you're not a bot" error with no hint about what the user should do).
-        refreshCookiesFile()
         // yt-dlp writes this file again when it ends, so parallel downloads must not share one.
         val copy = File.createTempFile("cookies-", ".txt", context.cacheDir)
-        context.getCookiesFile().copyTo(copy, overwrite = true)
+        synchronized(cookiesLock) {
+            refreshCookiesFile()
+            context.getCookiesFile().copyTo(copy, overwrite = true)
+        }
         return this.addOption("--cookies", copy.absolutePath).apply {
             if (userAgentString.isNotEmpty()) {
                 addOption("--add-header", "User-Agent:$userAgentString")
@@ -952,7 +1029,7 @@ object DownloadUtil {
                         addOption("--audio-multistreams")
                     }
                 } else {
-                    applyFormatSorter(this, toFormatSorter())
+                    chooseFormat(this)
                 }
 
                 if (downloadSubtitle) {
@@ -1000,77 +1077,81 @@ object DownloadUtil {
             it != null && (it.startsWith("vp8") || it.startsWith("theora"))
         }
 
+    /**
+     * What "-S" gets for a sound file. The language is first: a video can have its original sound
+     * and dubbed ones, and a dubbed one can be closer to the wanted bitrate.
+     */
     @CheckResult
-    private fun DownloadPreferences.toAudioFormatSorter(): String =
-        this.run {
-            if (!useCustomAudioPreset) return@run ""
-            val format =
-                when (audioFormat) {
-                    M4A -> "acodec:aac"
-                    OPUS -> "acodec:opus"
-                    else -> ""
-                }
-            val quality =
-                when (audioQuality) {
-                    HIGH -> "abr~192"
-                    MEDIUM -> "abr~128"
-                    LOW -> "abr~64"
-                    ULTRA_LOW -> "abr~32"
-                    else -> ""
-                }
-            return@run connectWithDelimiter(format, quality, delimiter = ",")
+    private fun DownloadPreferences.toAudioFormatSorter(): String {
+        if (!useCustomAudioPreset) return "lang"
+        // The dialog does not offer the other two settings while a conversion is chosen.
+        if (convertAudio) {
+            return if (audioConvertFormat == CONVERT_M4A) "lang,acodec:aac" else "lang"
         }
-
-    @CheckResult
-    private fun DownloadPreferences.toVideoFormatSorter(): String =
-        this.run {
-            val format =
-                when (videoFormat) {
-                    FORMAT_COMPATIBILITY -> "proto,vcodec:h264,ext"
-                    FORMAT_QUALITY ->
-                        if (supportAv1HardwareDecoding) {
-                            "vcodec:av01"
-                        } else {
-                            "vcodec:vp9.2"
-                        }
-
-                    else -> ""
-                }
-            val res =
-                when (videoResolution) {
-                    1 -> "res:2160"
-                    2 -> "res:1440"
-                    3 -> "res:1080"
-                    4 -> "res:720"
-                    5 -> "res:480"
-                    6 -> "res:360"
-                    7 -> "+res"
-                    else -> ""
-                }
-            val sorter = if (videoFormat == FORMAT_COMPATIBILITY) {
-                connectWithDelimiter(format, res, delimiter = ",")
-            } else {
-                connectWithDelimiter(res, format, delimiter = ",")
+        val format =
+            when (audioFormat) {
+                M4A -> "acodec:aac"
+                OPUS -> "acodec:opus"
+                else -> ""
             }
-            return@run sorter
+        val quality =
+            when (audioQuality) {
+                HIGH -> "abr~192"
+                MEDIUM -> "abr~128"
+                LOW -> "abr~64"
+                ULTRA_LOW -> "abr~32"
+                else -> ""
+            }
+        return connectWithDelimiter("lang", format, quality, delimiter = ",")
+    }
+
+    /**
+     * What "-S" gets for a video. The user's fields come before all of yt-dlp's own, so with the
+     * codec first, AV1 in 1080p would win over VP9 in 2160p.
+     */
+    @CheckResult
+    private fun DownloadPreferences.toVideoFormatSorter(): String {
+        val resolution =
+            when (videoResolution) {
+                1 -> "res:2160"
+                2 -> "res:1440"
+                3 -> "res:1080"
+                4 -> "res:720"
+                5 -> "res:480"
+                6 -> "res:360"
+                7 -> "+res"
+                else -> "res"
+            }
+        return when (videoFormat) {
+            // Every device plays these. They are only a preference: without them, another one is taken.
+            FORMAT_COMPATIBILITY -> "vcodec:h264,$resolution,acodec:aac"
+            FORMAT_QUALITY ->
+                "$resolution,fps,vcodec:${if (supportAv1HardwareDecoding) "av01" else "vp9.2"}"
+            else -> resolution
+        }
+    }
+
+    /**
+     * The original sound, else the one that the site plays by default, else the best one. Without
+     * languages, both conditions fail and the last choice counts.
+     */
+    private const val VIDEO_WITH_ORIGINAL_SOUND =
+        "bv*+ba[language_preference>=10]/bv*+ba[language_preference>=5]/bv*+ba/b"
+
+    /** Which format yt-dlp takes when the user has not picked one. */
+    private fun YoutubeDLRequest.chooseFormat(preferences: DownloadPreferences) =
+        with(preferences) {
+            addOption("-f", if (extractAudio) "ba/b" else VIDEO_WITH_ORIGINAL_SOUND)
+            val ownFields = YtDlpText.sortingFields(sortingFields)
+            val isUsed =
+                formatSorting && ownFields.isNotEmpty() && YtDlpText.isSortingValid(ownFields)
+            addOption("-S", if (isUsed) ownFields else toFormatSorter())
         }
 
-    private fun YoutubeDLRequest.applyFormatSorter(
-        preferences: DownloadPreferences,
-        sorter: String,
-    ) =
-        preferences.run {
-            if (formatSorting && sortingFields.isNotEmpty()) addOption("-S", sortingFields)
-            else if (sorter.isNotEmpty()) addOption("-S", sorter) else {}
-        }
-
+    /** The preset in the words of yt-dlp. */
     @CheckResult
     fun DownloadPreferences.toFormatSorter(): String =
-        connectWithDelimiter(
-            this.toVideoFormatSorter(),
-            this.toAudioFormatSorter(),
-            delimiter = ",",
-        )
+        if (extractAudio) toAudioFormatSorter() else toVideoFormatSorter()
 
     private fun YoutubeDLRequest.addOptionsForAudioDownloads(
         preferences: DownloadPreferences,
@@ -1104,12 +1185,14 @@ object DownloadUtil {
                         addOption("--audio-multistreams")
                     }
                 } else {
-                    addOption("-f", "ba/b")
+                    chooseFormat(preferences)
                     // Conversion belongs to the custom preset. "Best quality" keeps the original.
                     if (useCustomAudioPreset && convertAudio) {
                         when (audioConvertFormat) {
                             CONVERT_MP3 -> {
                                 addOption("--audio-format", "mp3")
+                                // About 190 kbit/s. The default, 5, is audibly worse than the source.
+                                addOption("--audio-quality", "2")
                             }
 
                             CONVERT_M4A -> {
@@ -1117,7 +1200,6 @@ object DownloadUtil {
                             }
                         }
                     }
-                    applyFormatSorter(preferences, toAudioFormatSorter())
                 }
 
                 if (embedMetadata) {
@@ -1338,8 +1420,15 @@ object DownloadUtil {
                     newBytes =
                         if (sdcard) tempDir.sizeOfAllFiles() else savedFiles.sumOf { it.length() },
                     oldBytes = oldBytes,
-                    millis = downloadTiming[1] - downloadTiming[0],
+                    // A converted file has another size than what was downloaded.
+                    millis =
+                        if (extractAudio && useCustomAudioPreset && convertAudio) 0
+                        else downloadTiming[1] - downloadTiming[0],
                 )
+            // After "Resume", only the time of the last part is known.
+            fun downloadTime() =
+                if (downloadTiming[0] > 0L && oldBytes == 0L) downloadTiming[1] - downloadTiming[0]
+                else -1L
 
             request.apply {
                     addOption("--no-mtime")
@@ -1394,22 +1483,31 @@ object DownloadUtil {
                     } else {
                         addOption("--no-playlist")
                     }
-                    if (
-                        playlistItem != 0 &&
-                            subdirectoryPlaylistTitle &&
-                            !videoInfo.playlist.isNullOrEmpty()
-                    ) {
-                        outputBuilder.append(FileUtil.safeFileName(videoInfo.playlist)).append('/')
+                    // A video that is read by its own link does not know its place in the playlist, but
+                    // the file name can ask for it.
+                    if (playlistItem != 0 && !needsPlaylistUrl) {
+                        setField("playlist_index", playlistItem.toString())
+                        videoInfo.playlist?.let {
+                            setField("playlist", it)
+                            setField("playlist_title", it)
+                        }
+                    }
+                    val playlistTitle =
+                        when {
+                            playlistItem != 0 -> videoInfo.playlist
+                            // The link of a playlist, downloaded as a whole.
+                            videoInfo.type == "playlist" -> videoInfo.title
+                            else -> null
+                        }
+                    if (subdirectoryPlaylistTitle && !playlistTitle.isNullOrEmpty()) {
+                        outputBuilder.append(FileUtil.safeFileName(playlistTitle)).append('/')
                     }
 
                     // aria2c is scoped to contiguous protocols (see enableAria2c), so
                     // concurrent fragments can run alongside it for DASH/HLS streams.
-                    if (aria2c) {
-                        enableAria2c()
-                        if (concurrentFragments > 1) {
-                            addOption("--concurrent-fragments", concurrentFragments)
-                        }
-                    } else if (concurrentFragments > 1) {
+                    if (aria2c) enableAria2c()
+                    // yt-dlp limits each thread by itself, so 8 threads would be 8 times too fast.
+                    if (concurrentFragments > 1 && !rateLimit) {
                         addOption("--concurrent-fragments", concurrentFragments)
                     }
 
@@ -1431,7 +1529,10 @@ object DownloadUtil {
                     youtubeArguments(avoidRefusedClient)?.let { addOption("--extractor-args", it) }
                     if (sponsorBlock) {
                         // An empty value is dropped, and yt-dlp would take the next option instead.
-                        addOption("--sponsorblock-remove", sponsorBlockCategory.ifBlank { "default" })
+                        addOption(
+                            "--sponsorblock-remove",
+                            YtDlpText.sponsorBlockCategories(sponsorBlockCategory),
+                        )
                     }
 
                     if (createThumbnail) {
@@ -1521,25 +1622,32 @@ object DownloadUtil {
                             progressCallback = progressCallback,
                         )
                     }
+                    // One private video in a playlist is an error, but the others are there.
+                    val otherVideos =
+                        if (videoInfo.type == "playlist" && th !is YoutubeDL.CanceledException)
+                            readSavedFiles(savedPaths)
+                        else emptyList()
                     // With several clips, yt-dlp stopped before it downloaded the other ones.
                     val rescuedFiles =
-                        if (sdcard || videoClips.size > 1) emptyList()
-                        else rescueBlockedFiles(message, tempDir)
+                        otherVideos.ifEmpty {
+                            if (sdcard || videoClips.size > 1) emptyList()
+                            else rescueBlockedFiles(message, tempDir)
+                        }
                     // Links can expire, or stop working when the phone changes its network. After
                     // "Pause" the saved info stays, so that the download continues at once.
-                    if (
+                    val canUseNewLinks =
                         rescuedFiles.isEmpty() &&
                             th !is YoutubeDL.CanceledException &&
-                            savedInfo?.delete() == true &&
-                            !message.contains("Postprocessing") &&
-                            isWanted()
-                    ) {
+                            (savedInfo?.delete() == true ||
+                                FastYtDlp.forgetBrokenPlayer(context, message))
+                    if (canUseNewLinks && !message.contains("Postprocessing") && isWanted()) {
                         return downloadVideo(
                             videoInfo = videoInfo,
                             playlistUrl = playlistUrl,
                             playlistItem = playlistItem,
                             taskId = taskId,
                             downloadPreferences = this,
+                            avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             progressCallback = progressCallback,
                         )
@@ -1553,7 +1661,7 @@ object DownloadUtil {
                         savedFiles = rescuedFiles,
                         downloadPath = pathBuilder.toString(),
                         sdcardUri = sdcardUri,
-                        downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
+                        downloadTimeMillis = downloadTime(),
                         averageSpeedBytesPerSec = averageSpeedOf(rescuedFiles),
                     )
                 }
@@ -1566,7 +1674,7 @@ object DownloadUtil {
                 savedFiles = savedFiles,
                 downloadPath = pathBuilder.toString(),
                 sdcardUri = sdcardUri,
-                downloadTimeMillis = if (downloadTiming[0] > 0L) downloadTiming[1] - downloadTiming[0] else -1L,
+                downloadTimeMillis = downloadTime(),
                 averageSpeedBytesPerSec = averageSpeedOf(savedFiles),
             )
         }
@@ -1629,6 +1737,12 @@ object DownloadUtil {
 
     private fun File.isThumbnailOrSubtitle(): Boolean =
         name.contains(Regex(THUMBNAIL_REGEX)) || name.contains(Regex(SUBTITLE_REGEX))
+
+    /** yt-dlp writes "NA" for a missing field, which is replaced then. */
+    private fun YoutubeDLRequest.setField(name: String, value: String) {
+        addOption("--parse-metadata", "%($name)s:%($name)s")
+        addCommands(listOf("--replace-in-metadata", name, "^.*$", value.asReplacement()))
+    }
 
     /** yt-dlp reads "\" in a replacement text as the start of a regex group. */
     private fun String.asReplacement(): String = replace("\\", "\\\\")
@@ -1751,6 +1865,9 @@ object DownloadUtil {
                     }
                     if (noCheckCertificate) {
                         addOption("--no-check-certificate")
+                    }
+                    if (forceIpv4) {
+                        addOption("-4")
                     }
                 }
             }

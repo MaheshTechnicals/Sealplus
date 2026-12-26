@@ -104,9 +104,14 @@ object FileUtil {
             }
         }
 
-    fun deleteFile(path: String) =
-        path.runCatching {
-            if (!File(path).delete()) DocumentFile.fromSingleUri(context, Uri.parse(this))?.delete()
+    /** Returns false if the file is still there. */
+    fun deleteFile(path: String): Boolean =
+        if (path.startsWith("content://")) {
+            val document = DocumentFile.fromSingleUri(context, Uri.parse(path))
+            runCatching { document?.exists() != true || document.delete() }.getOrDefault(false)
+        } else {
+            val file = File(path)
+            file.delete() || !file.exists()
         }
 
     @CheckResult
@@ -176,11 +181,18 @@ object FileUtil {
             .mapCatching { destDir ->
                 copyAllThenDelete(
                         source = tempPath,
-                        copy = { copyToDocumentDir(it, destDir) },
-                        undo = { DocumentsContract.deleteDocument(context.contentResolver, it) },
+                        copy = { it to copyToDocumentDir(it, destDir) },
+                        undo = { (_, copy) ->
+                            DocumentsContract.deleteDocument(context.contentResolver, copy)
+                        },
                     )
                     .getOrThrow()
-                    .map { it.toString() }
+                    // Subtitles and thumbnails belong to a video. They are no downloads themselves.
+                    .filterNot { (file, _) ->
+                        file.name.contains(Regex(THUMBNAIL_REGEX)) ||
+                            file.name.contains(Regex(SUBTITLE_REGEX))
+                    }
+                    .map { (_, copy) -> copy.toString() }
             }
 
     /** Copies [file] into [destDir]. Throws, and removes the partial copy, when it is incomplete. */

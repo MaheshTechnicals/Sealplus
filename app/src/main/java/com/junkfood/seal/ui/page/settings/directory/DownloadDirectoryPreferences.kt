@@ -106,6 +106,7 @@ import com.junkfood.seal.util.SDCARD_DOWNLOAD
 import com.junkfood.seal.util.SDCARD_URI
 import com.junkfood.seal.util.SUBDIRECTORY_EXTRACTOR
 import com.junkfood.seal.util.SUBDIRECTORY_PLAYLIST_TITLE
+import com.junkfood.seal.util.YtDlpText
 import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -619,7 +620,8 @@ fun OutputTemplateDialog(
                                     // strict and block perfectly valid yt-dlp templates like
                                     // %(uploader)s - %(title)s.%(ext)s.
                                     // The extension is optional here: it is appended on save.
-                                    error = if (!it.contains("%(title")) 1 else 0
+                                    // Every "%(" must be a complete field, or all downloads fail.
+                                    error = if (YtDlpText.isTemplateValid(it)) 0 else 1
                                     editingTemplate = it
                                 },
                                 isError = error != 0,

@@ -2,8 +2,11 @@ package com.junkfood.seal.ui.page.videolist
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
+import androidx.documentfile.provider.DocumentFile
 import com.junkfood.seal.App
+import com.junkfood.seal.App.Companion.context
 import java.io.File
 
 /**
@@ -24,11 +27,18 @@ data class LocalMediaInfo(
 
 /** Reads size, resolution, duration and a first-frame thumbnail. Call off the main thread. */
 fun readLocalMediaInfo(path: String): LocalMediaInfo? {
-    val file = File(path)
-    if (path.isBlank() || !file.isFile) return null
+    // Files on an SD card are only reachable as documents.
+    val document =
+        path.takeIf { it.startsWith("content://") }
+            ?.let { DocumentFile.fromSingleUri(context, Uri.parse(it)) }
+    val size =
+        if (document != null) document.takeIf { it.exists() }?.length()
+        else File(path).takeIf { it.isFile }?.length()
+    if (size == null) return null
     val retriever = MediaMetadataRetriever()
     return try {
-        retriever.setDataSource(path)
+        if (document != null) retriever.setDataSource(context, document.uri)
+        else retriever.setDataSource(path)
         val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
         val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
         val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
@@ -36,7 +46,7 @@ fun readLocalMediaInfo(path: String): LocalMediaInfo? {
         // Skip intros and black frames: try a few points in the video and keep the first bright one.
         val frame = if (width != null) pickRepresentativeFrame(retriever, duration, longSide) else null
         LocalMediaInfo(
-            sizeBytes = file.length(),
+            sizeBytes = size,
             width = width,
             height = height,
             durationMs = duration,
@@ -44,7 +54,7 @@ fun readLocalMediaInfo(path: String): LocalMediaInfo? {
         )
     } catch (e: Exception) {
         // Unreadable or unsupported file: still show the size.
-        LocalMediaInfo(file.length(), null, null, null, null)
+        LocalMediaInfo(size, null, null, null, null)
     } finally {
         retriever.release()
     }

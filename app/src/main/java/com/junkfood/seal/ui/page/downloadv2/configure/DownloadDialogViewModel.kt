@@ -86,7 +86,15 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         ) : Action
 
         data object Cancel : Action
+
+        /** The user looks at the options for this link. It can be read in the meantime. */
+        data class ReadEarly(
+            val url: String,
+            val preferences: DownloadUtil.DownloadPreferences,
+        ) : Action
     }
+
+    private var earlyUrl: String? = null
 
     private val mSelectionStateFlow: MutableStateFlow<SelectionState> =
         MutableStateFlow(SelectionState.Idle)
@@ -140,12 +148,31 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 is Action.FetchPlaylist -> fetchPlaylist(this)
                 is Action.DownloadWithPreset -> downloadWithPreset(urlList, preferences)
                 is Action.RunCommand -> runCommand(url, template, preferences)
-                Action.HideSheet -> hideDialog()
+                Action.HideSheet -> {
+                    stopReadingEarly()
+                    hideDialog()
+                }
+                is Action.ReadEarly -> readEarly(url, preferences)
                 is Action.ShowSheet -> showDialog(this)
                 Action.Cancel -> cancel()
                 Action.Reset -> resetSelectionState()
             }
         }
+    }
+
+    private fun readEarly(url: String, preferences: DownloadUtil.DownloadPreferences) {
+        if (!PreferenceUtil.isNetworkAvailableForDownload()) return
+        earlyUrl = url
+        // Not in the scope of this view model: a task can still wait for it when the sheet is gone.
+        App.applicationScope.launch(Dispatchers.IO) {
+            DownloadUtil.prefetchVideoInfo(url, preferences)
+        }
+    }
+
+    private fun stopReadingEarly() {
+        val url = earlyUrl ?: return
+        earlyUrl = null
+        App.applicationScope.launch(Dispatchers.IO) { DownloadUtil.cancelPrefetch(url) }
     }
 
     private fun proceedWithUrls(action: Action.ProceedWithURLs) {
@@ -259,6 +286,8 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         }
         
         urlList.forEach { downloader.enqueue(Task(url = it, preferences = preferences)) }
+        // The task uses what is being read.
+        earlyUrl = null
         hideDialog()
         return true
     }
@@ -300,6 +329,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         // A second link can arrive while the first one is still loading.
         cancel()
         val urlList = action.urlList
+        if (earlyUrl != urlList?.singleOrNull()) stopReadingEarly()
         if (!urlList.isNullOrEmpty()) {
             mSheetStateFlow.update { SheetState.Configure(urlList) }
         } else {

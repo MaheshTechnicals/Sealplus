@@ -23,6 +23,9 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
 
         const val ACTION_CANCEL_TASK = 0
         const val ACTION_ERROR_REPORT = 1
+        const val ACTION_PAUSE_TASK = 2
+        const val ACTION_RESUME_TASK = 3
+        const val ACTION_RETRY_TASK = 4
 
         const val ACTION_KEY = PACKAGE_NAME_PREFIX + "action"
         const val TASK_ID_KEY = PACKAGE_NAME_PREFIX + "taskId"
@@ -44,6 +47,19 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
             ACTION_CANCEL_TASK -> {
                 val taskId = intent.getStringExtra(TASK_ID_KEY)
                 cancelTask(taskId, notificationId, downloader)
+            }
+
+            ACTION_PAUSE_TASK -> intent.getStringExtra(TASK_ID_KEY)?.let(downloader::pause)
+
+            ACTION_RESUME_TASK -> {
+                // The task shows a new one when it is its turn.
+                NotificationUtil.cancelNotification(notificationId)
+                intent.getStringExtra(TASK_ID_KEY)?.let(downloader::resume)
+            }
+
+            ACTION_RETRY_TASK -> {
+                NotificationUtil.cancelNotification(notificationId)
+                intent.getStringExtra(TASK_ID_KEY)?.let(downloader::restart)
             }
 
             ACTION_ERROR_REPORT -> {
