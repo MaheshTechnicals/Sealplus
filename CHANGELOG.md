@@ -40,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Back on the Lock Screen** — Returns to SealPlus Extras instead of leaving it
 * **Aria2c Connections** — The setting says when it has no effect because Aria2 is off
 
+### 💬 Only the Subtitles
+
+* **Subtitles Without the Video** — "Subtitles" is a new type in the download sheet, next to Audio and Video. The file goes to the folder of your videos and has the name of the video, so that a player finds it by itself (#52)
+* **Your Languages or All** — "Preset" takes the languages of your settings, and the automatic captions when nobody wrote subtitles. "Custom" lists every language of the video, with a search
+* **File Type** — Keep the original file, or get SRT, VTT, ASS or LRC. From YouTube, SRT comes without the repeated lines of converted captions
+* **Lists and Many Links** — Also for whole playlists and for several links at once
+* **In More Tools** — "Subtitle Download" opens the sheet with this choice
+* **Clear Messages** — When a video has no subtitles in your languages, the app says which ones it has
+
 ### 🌍 Blocked in Your Country
 
 * **Videos From Other Countries** — When a site says that a video is not available in your country, the app says so in plain words, names the countries where it is, and tells what helps. With a VPN app, tap Retry and it continues

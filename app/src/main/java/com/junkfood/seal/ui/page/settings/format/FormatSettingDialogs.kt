@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsSuggest
+import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.outlined.VideoSettings
@@ -80,6 +81,9 @@ import com.junkfood.seal.util.AUDIO_FORMAT
 import com.junkfood.seal.util.AUDIO_QUALITY
 import com.junkfood.seal.util.CONVERT_M4A
 import com.junkfood.seal.util.CONVERT_MP3
+import com.junkfood.seal.util.CONVERT_ASS
+import com.junkfood.seal.util.CONVERT_LRC
+import com.junkfood.seal.util.CONVERT_SRT
 import com.junkfood.seal.util.CONVERT_SUBTITLE
 import com.junkfood.seal.util.CONVERT_VTT
 import com.junkfood.seal.util.DEFAULT
@@ -899,6 +903,67 @@ private fun SubtitleLanguageDialogImpl(
             }
         },
         dismissButton = { DismissButton() { onDismissRequest() } },
+    )
+}
+
+/** The languages and the file type of a download of the subtitles alone. */
+@Composable
+fun SubtitleQuickSettingsDialog(onDismissRequest: () -> Unit, onSave: () -> Unit) {
+    val savedLanguages by SUBTITLE_LANGUAGE.stringState
+    var languages by remember(savedLanguages) { mutableStateOf(savedLanguages) }
+    var fileType by CONVERT_SUBTITLE.intState
+    SealDialog(
+        onDismissRequest = onDismissRequest,
+        icon = { Icon(Icons.Outlined.Subtitles, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(text = stringResource(id = R.string.edit_preset)) },
+        dismissButton = {
+            OutlinedButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
+        },
+        confirmButton = {
+            Button(
+                enabled = YtDlpText.isSubtitleLanguageValid(languages) && languages.isNotBlank(),
+                onClick = {
+                    SUBTITLE_LANGUAGE.updateString(languages.trim())
+                    CONVERT_SUBTITLE.updateInt(fileType)
+                    onSave()
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = stringResource(R.string.save))
+            }
+        },
+        text = {
+            LazyColumn {
+                item {
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        value = languages,
+                        onValueChange = { languages = it },
+                        isError = !YtDlpText.isSubtitleLanguageValid(languages),
+                        label = { Text(stringResource(id = R.string.subtitle_language)) },
+                        supportingText = { Text(stringResource(R.string.subtitle_language_desc)) },
+                        trailingIcon = {
+                            IconButton(onClick = { languages = SUBTITLE_LANGUAGE.getStringDefault() }) {
+                                Icon(Icons.Outlined.Sync, stringResource(R.string.reset))
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        singleLine = true,
+                    )
+                }
+                item { DialogSubtitle(text = stringResource(R.string.subtitles_file_type)) }
+                for (type in listOf(NOT_CONVERT, CONVERT_SRT, CONVERT_VTT, CONVERT_ASS, CONVERT_LRC)) {
+                    item {
+                        DialogSingleChoiceItem(
+                            text = PreferenceStrings.getSubtitleFileType(type),
+                            selected = fileType == type,
+                        ) {
+                            fileType = type
+                        }
+                    }
+                }
+            }
+        },
     )
 }
 

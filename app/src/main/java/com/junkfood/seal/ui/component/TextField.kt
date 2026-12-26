@@ -129,10 +129,12 @@ fun SealAutoFocusTextField(
             unfocusedIndicatorColor = Color.Transparent,
         ),
     focusRequester: FocusRequester = remember { FocusRequester() },
+    autoFocus: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(Unit) {
+        if (!autoFocus) return@LaunchedEffect
         delay(200)
         focusRequester.requestFocus()
     }

@@ -8,7 +8,9 @@ import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.util.CONFIGURE
+import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.LIVE_CHAT
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil
@@ -33,16 +35,23 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     sealed interface SelectionState {
         data object Idle : SelectionState
 
-        data class PlaylistSelection(val result: PlaylistResult, val audioOnly: Boolean = false) :
-            SelectionState
+        /** @property type what the user wanted before it turned out to be a playlist */
+        data class PlaylistSelection(
+            val result: PlaylistResult,
+            val type: DownloadType = DownloadType.Video,
+        ) : SelectionState
 
         data class FormatSelection(val info: VideoInfo, val audioOnly: Boolean) : SelectionState
+
+        data class SubtitleSelection(val info: VideoInfo) : SelectionState
     }
 
     sealed interface SheetState {
-        data object InputUrl : SheetState
+        /** @property type what the link is for, or null if the user has not said it yet */
+        data class InputUrl(val type: DownloadType? = null) : SheetState
 
-        data class Configure(val urlList: List<String>) : SheetState
+        /** @property type the one to start with, or null for the one that was used last */
+        data class Configure(val urlList: List<String>, val type: DownloadType? = null) : SheetState
 
         data class Loading(val taskKey: String, val job: Job) : SheetState
 
@@ -58,7 +67,10 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     sealed interface Action {
         data object HideSheet : Action
 
-        data class ShowSheet(val urlList: List<String>? = null) : Action
+        data class ShowSheet(
+            val urlList: List<String>? = null,
+            val type: DownloadType? = null,
+        ) : Action
 
         data class ProceedWithURLs(val urlList: List<String>) : Action
 
@@ -97,10 +109,13 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
 
     private var earlyUrl: String? = null
 
+    /** What the open sheet was opened for. Kept while the user enters the link. */
+    private var requestedType: DownloadType? = null
+
     private val mSelectionStateFlow: MutableStateFlow<SelectionState> =
         MutableStateFlow(SelectionState.Idle)
     private val mSheetStateFlow: MutableStateFlow<SheetState> =
-        MutableStateFlow(SheetState.InputUrl)
+        MutableStateFlow(SheetState.InputUrl())
     private val mSheetValueFlow: MutableStateFlow<SheetValue> = MutableStateFlow(SheetValue.Hidden)
     private val mSharedUrlFlow: MutableStateFlow<String> = MutableStateFlow("")
 
@@ -184,7 +199,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
             App.context.makeToast(message)
             return
         }
-        mSheetStateFlow.update { SheetState.Configure(action.urlList) }
+        mSheetStateFlow.update { SheetState.Configure(action.urlList, requestedType) }
     }
 
     private fun fetchPlaylist(action: Action.FetchPlaylist) {
@@ -252,6 +267,12 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         info: YoutubeDLInfo,
     ) {
         val audioOnly = preferences.extractAudio
+        val type =
+            when {
+                preferences.subtitlesOnly -> DownloadType.Subtitles
+                audioOnly -> DownloadType.Audio
+                else -> DownloadType.Video
+            }
         when (info) {
             is PlaylistResult ->
                 if (info.entries.isNullOrEmpty()) {
@@ -260,13 +281,23 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                         SheetState.Error(Action.FetchPlaylist(url, preferences), Throwable(message))
                     }
                 } else {
-                    showSelection(SelectionState.PlaylistSelection(info, audioOnly = audioOnly))
+                    showSelection(SelectionState.PlaylistSelection(info, type))
                 }
 
             is VideoInfo ->
                 when {
                     info.type == "playlist" ->
                         fetchPlaylist(Action.FetchPlaylist(url, preferences))
+
+                    preferences.subtitlesOnly && (info.subtitles - LIVE_CHAT + info.automaticCaptions).isEmpty() ->
+                        mSheetStateFlow.update {
+                            SheetState.Error(
+                                Action.FetchFormats(url, audioOnly = false, preferences),
+                                Throwable(App.context.getString(R.string.no_subtitles)),
+                            )
+                        }
+
+                    preferences.subtitlesOnly -> showSelection(SelectionState.SubtitleSelection(info))
 
                     !info.formats.isNullOrEmpty() || info.suggestedFormats().isNotEmpty() ->
                         showSelection(SelectionState.FormatSelection(info, audioOnly = audioOnly))
@@ -337,12 +368,13 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     private fun showDialog(action: Action.ShowSheet) {
         // A second link can arrive while the first one is still loading.
         cancel()
+        requestedType = action.type
         val urlList = action.urlList
         if (earlyUrl != urlList?.singleOrNull()) stopReadingEarly()
         if (!urlList.isNullOrEmpty()) {
-            mSheetStateFlow.update { SheetState.Configure(urlList) }
+            mSheetStateFlow.update { SheetState.Configure(urlList, requestedType) }
         } else {
-            mSheetStateFlow.update { SheetState.InputUrl }
+            mSheetStateFlow.update { SheetState.InputUrl(requestedType) }
         }
         mSheetValueFlow.update { SheetValue.Expanded }
     }

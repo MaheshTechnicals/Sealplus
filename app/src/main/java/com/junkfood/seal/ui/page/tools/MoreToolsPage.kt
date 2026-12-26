@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,7 +100,8 @@ private data class ToolItem(
 /** Each tool cycles through one of these theme-derived gradient pairs for its icon badge. */
 private enum class AccentStyle { PRIMARY, SECONDARY, TERTIARY }
 
-// Display order: Batch URL Import, Thumbnail Download, Video Info Download, Comment Download.
+// Display order: Batch URL Import, Subtitle Download, Thumbnail Download, Video Info Download,
+// Comment Download.
 // IDs are stable identifiers used for click routing (see the `when (tool.id)` dispatch below) —
 // they intentionally stay unchanged here; only this list's ordering (i.e. display order) moved.
 private val tools = listOf(
@@ -109,6 +111,14 @@ private val tools = listOf(
         shortDescRes = R.string.batch_url_import_short_desc,
         descRes = R.string.batch_url_import_desc,
         icon = Icons.Outlined.PlaylistAdd,
+        isComingSoon = false,
+    ),
+    ToolItem(
+        id = 5,
+        titleRes = R.string.subtitle_download,
+        shortDescRes = R.string.subtitle_download_short_desc,
+        descRes = R.string.subtitle_download_desc,
+        icon = Icons.Outlined.Subtitles,
         isComingSoon = false,
     ),
     ToolItem(
@@ -145,6 +155,7 @@ fun MoreToolsPage(
     onNavigateToVideoInfoDownload: (() -> Unit)? = null,
     onNavigateToThumbnailDownload: (() -> Unit)? = null,
     onNavigateToCommentDownload: (() -> Unit)? = null,
+    onDownloadSubtitles: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -212,6 +223,7 @@ fun MoreToolsPage(
                                 2 -> onNavigateToVideoInfoDownload?.invoke()
                                 3 -> onNavigateToCommentDownload?.invoke()
                                 4 -> onNavigateToThumbnailDownload?.invoke()
+                                5 -> onDownloadSubtitles?.invoke()
                                 else -> {
                                     context.makeToast(
                                         "${context.getString(tool.titleRes)} — ${context.getString(R.string.feature_unavailable)}"

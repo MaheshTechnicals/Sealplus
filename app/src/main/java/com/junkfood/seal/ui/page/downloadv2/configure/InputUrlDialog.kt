@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.page.downloadv2.configure
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
@@ -59,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,6 +82,7 @@ import com.junkfood.seal.util.findURLsFromString
 @Composable
 fun InputUrlPage(
     modifier: Modifier = Modifier,
+    @StringRes title: Int = R.string.new_task,
     config: Config,
     onConfigUpdate: (Config) -> Unit,
     onActionPost: (Action) -> Unit,
@@ -99,6 +102,7 @@ fun InputUrlPage(
 
     InputUrlPageImpl(
         modifier = modifier,
+        title = title,
         urlListFromClipboard = urlList,
         savedLinks = savedLinks,
         onSaveLink = { savedLinks.add(it) },
@@ -128,6 +132,7 @@ private fun InputUrlPreview() {
 @Composable
 private fun InputUrlPageImpl(
     modifier: Modifier = Modifier,
+    @StringRes title: Int = R.string.new_task,
     urlListFromClipboard: List<String>,
     savedLinks: List<String> = emptyList(),
     onSaveLink: (String) -> Unit = {},
@@ -138,11 +143,12 @@ private fun InputUrlPageImpl(
     var url by remember { mutableStateOf("") }
     var showPasteDialog by remember { mutableStateOf(false) }
     var showSavedUrlDialog by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     Column(modifier = modifier) {
         Header(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-            title = stringResource(R.string.new_task),
+            title = stringResource(title),
         )
         OutlinedTextField(
             value = url,
@@ -256,6 +262,8 @@ private fun InputUrlPageImpl(
                 icon = Icons.AutoMirrored.Outlined.ArrowForward,
                 text = stringResource(R.string.proceed),
             ) {
+                // The next page has its buttons where the keyboard is.
+                focusManager.clearFocus()
                 onActionPost(Action.ProceedWithURLs(listOf(url)))
             }
         }

@@ -192,11 +192,14 @@ const val NOT_CONVERT = NOT_SPECIFIED
 const val NONE = NOT_SPECIFIED
 const val USE_PREVIOUS_SELECTION = 1
 
+/** The last one that was used is saved as its number, so new ones go to the end. */
 enum class DownloadType {
     Audio,
     Video,
     Playlist,
     Command,
+    /** Only the subtitles, without the video. */
+    Subtitles,
 }
 
 const val CONVERT_ASS = 1
@@ -601,6 +604,15 @@ data class DarkThemePreference(
 }
 
 object PreferenceStrings {
+    fun getSubtitleFileType(subtitleFormat: Int): String =
+        when (subtitleFormat) {
+            CONVERT_LRC -> "LRC"
+            CONVERT_ASS -> "ASS"
+            CONVERT_SRT -> "SRT"
+            CONVERT_VTT -> "VTT"
+            else -> context.getString(R.string.subtitles_original_file_type)
+        }
+
     fun getSubtitleConversionFormat(subtitleFormat: Int = CONVERT_SUBTITLE.getInt()): String =
         when (subtitleFormat) {
             CONVERT_LRC -> context.getString(R.string.convert_to, "lrc")

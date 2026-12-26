@@ -1,6 +1,7 @@
 package com.junkfood.seal.download
 
 import com.junkfood.seal.R
+import com.junkfood.seal.util.SUBTITLE_REGEX
 import kotlinx.serialization.Serializable
 
 /** The numbers in one line of yt-dlp or aria2c. Sizes are in bytes, the speed is per second. */
@@ -114,6 +115,7 @@ enum class Stage(val textId: Int) {
     Video(R.string.status_downloading_video),
     Live(R.string.status_recording),
     Audio(R.string.status_downloading_audio),
+    Subtitles(R.string.status_downloading_subtitles),
     Merging(R.string.status_merging),
     Processing(R.string.status_processing),
     Retrying(R.string.status_retrying),
@@ -128,6 +130,7 @@ class StageTracker(private val isAudioDownload: Boolean) {
     /** Videos in high quality come as two files, first the picture: "Title.f137.mp4". */
     private var pictureFormat: String? = null
     private var isSoundPart = false
+    private var isSubtitle = false
 
     var stage = Stage.Starting
         private set
@@ -137,13 +140,18 @@ class StageTracker(private val isAudioDownload: Boolean) {
             if (pictureFormat == null) pictureFormat = format
             isSoundPart = format != pictureFormat
         }
+        destination.find(line)?.groupValues?.get(1)?.let { isSubtitle = it.contains(Regex(SUBTITLE_REGEX)) }
         stage =
             when {
                 line.startsWith("[live] ") -> Stage.Live
                 line.startsWith("[Merger]") -> Stage.Merging
                 processors.any { line.startsWith(it) } -> Stage.Processing
                 DownloadProgress.parse(line) != null ->
-                    if (isAudioDownload || isSoundPart) Stage.Audio else Stage.Video
+                    when {
+                        isSubtitle -> Stage.Subtitles
+                        isAudioDownload || isSoundPart -> Stage.Audio
+                        else -> Stage.Video
+                    }
                 // "[info] x: Downloading 1 format(s): 137+251": now it begins.
                 line.startsWith("[info]") && line.contains("format(s)") -> Stage.Starting
                 // "[youtube] x: Downloading webpage". Later on, such lines do not matter.
@@ -155,6 +163,7 @@ class StageTracker(private val isAudioDownload: Boolean) {
     private companion object {
         val partName =
             Regex("""^\[download] .+\.f([\w-]+)\.\w+(?: has already been downloaded)?\s*$""")
+        val destination = Regex("""^\[download] Destination: (.+?)\s*$""")
         val siteLine =
             Regex("""^\[(?!download|info|hlsnative|dashsegments|debug|#)[\w:+.-]+] .*(Extracting|Downloading|Solving)""")
         val processors =

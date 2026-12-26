@@ -69,7 +69,10 @@ import com.junkfood.seal.util.AUDIO_CONVERT
 import com.junkfood.seal.util.AUDIO_FORMAT
 import com.junkfood.seal.util.AUDIO_QUALITY
 import com.junkfood.seal.util.DownloadType.Audio
+import com.junkfood.seal.util.DownloadType.Subtitles
 import com.junkfood.seal.util.DownloadType.Video
+import com.junkfood.seal.util.forType
+import com.junkfood.seal.ui.page.settings.format.SubtitleQuickSettingsDialog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
@@ -94,6 +97,7 @@ fun PlaylistSelectionPage(
     }
     var showVideoPresetDialog by remember { mutableStateOf(false) }
     var showAudioPresetDialog by remember { mutableStateOf(false) }
+    var showSubtitlePresetDialog by remember { mutableStateOf(false) }
 
     var selection by remember { mutableStateOf(emptyList<Int>()) }
 
@@ -157,7 +161,7 @@ fun PlaylistSelectionPage(
         ) {
             ConfigurePagePlaylistVariant(
                 modifier = Modifier,
-                initialDownloadType = if (state.audioOnly) Audio else Video,
+                initialDownloadType = state.type,
                 preferences = preferences,
                 onPreferencesUpdate = { preferences = it },
                 onPresetEdit = { type ->
@@ -166,13 +170,14 @@ fun PlaylistSelectionPage(
 
                         Video -> showVideoPresetDialog = true
 
+                        Subtitles -> showSubtitlePresetDialog = true
+
                         else -> {}
                     }
                 },
                 onDismissRequest = onDismissConfigurationSheet,
                 onDownload = {
-                    val preferences = preferences.copy(extractAudio = it == Audio)
-                    downloader.enqueueAll(createTasks(preferences))
+                    downloader.enqueueAll(createTasks(preferences.forType(it)))
                     // The sheet can still be tapped while it slides out.
                     selection = emptyList()
                     onDismissConfigurationSheet()
@@ -180,6 +185,13 @@ fun PlaylistSelectionPage(
                 },
             )
         }
+    }
+
+    if (showSubtitlePresetDialog) {
+        SubtitleQuickSettingsDialog(
+            onDismissRequest = { showSubtitlePresetDialog = false },
+            onSave = { preferences = DownloadUtil.DownloadPreferences.createFromPreferences() },
+        )
     }
 
     if (showVideoPresetDialog) {

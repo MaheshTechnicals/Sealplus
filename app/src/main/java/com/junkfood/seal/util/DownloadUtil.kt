@@ -464,11 +464,13 @@ object DownloadUtil {
                 if (downloadSubtitle) {
                     addOption("--write-subs")
                 }
-                if (autoSubtitle) {
+                if (autoSubtitle || subtitlesOnly) {
                     addOption("--write-auto-subs")
                 }
-                if (autoSubtitle && !autoTranslatedSubtitles) {
-                    addOption("--extractor-args", "youtube:skip=translated_subs")
+                youtubeArguments(avoidRefusedClient = false)?.let { addOption("--extractor-args", it) }
+                if (subtitlesOnly) {
+                    // A video that cannot be downloaded can still have subtitles.
+                    addOption("--ignore-no-formats-error")
                 }
                 if (playlistIndex != null) {
                     addOption("--playlist-items", playlistIndex)
@@ -668,6 +670,8 @@ object DownloadUtil {
         val pageUserAgent: String = "",
         /** Send the cookies that the in-app browser has for the media and its page. */
         val browserCookies: Boolean = false,
+        /** Leaves out the video. See [forType]. */
+        val subtitlesOnly: Boolean = false,
     ) {
         companion object {
             val EMPTY =
@@ -1277,6 +1281,51 @@ object DownloadUtil {
     fun DownloadPreferences.toFormatSorter(): String =
         if (extractAudio) toAudioFormatSorter() else toVideoFormatSorter()
 
+    /** Writes only the subtitles with these [codes]. A whole playlist takes them from the settings. */
+    private fun YoutubeDLRequest.addOptionsForSubtitles(
+        preferences: DownloadPreferences,
+        codes: Set<String>,
+    ) {
+        addOption("--skip-download")
+        addOption("--ignore-no-formats-error")
+        // Otherwise yt-dlp ends without saying what was wrong with a subtitle.
+        if (codes.isNotEmpty()) addOption("--abort-on-error")
+        addOption("--write-subs")
+        addOption("--write-auto-subs")
+        addOption(
+            "--sub-langs",
+            if (codes.isNotEmpty()) subtitleOption(codes)
+            else withoutLiveChat(preferences.subtitleLanguage),
+        )
+        // YouTube refuses many of them in a row. The next try goes on with those that are missing.
+        addOption("--no-overwrites")
+        if (codes.size > 2) addOption("--sleep-subtitles", 1)
+        val extension =
+            when (preferences.convertSubtitle) {
+                CONVERT_ASS -> "ass"
+                CONVERT_SRT -> "srt"
+                CONVERT_VTT -> "vtt"
+                CONVERT_LRC -> "lrc"
+                else -> return
+            }
+        // YouTube has SRT itself. Converted captions would show each line twice there.
+        addOption("--sub-format", "$extension/srt/vtt/ass/ttml/best")
+        addOption("--convert-subs", extension)
+    }
+
+    private fun noSubtitlesMessage(videoInfo: VideoInfo, languages: String): String {
+        val names = videoInfo.subtitleNames()
+        return if (names.isEmpty()) context.getString(R.string.no_subtitles)
+        else
+            context.getString(
+                R.string.no_subtitles_in_languages,
+                languageNames(languages, context.getString(R.string.subtitles_video_language)),
+                names.take(MAX_NAMES).joinToString() + if (names.size > MAX_NAMES) ", …" else "",
+            )
+    }
+
+    private const val MAX_NAMES = 12
+
     private fun YoutubeDLRequest.addOptionsForAudioDownloads(
         preferences: DownloadPreferences,
         playlistTitle: String?,
@@ -1489,7 +1538,7 @@ object DownloadUtil {
     internal fun DownloadPreferences.youtubeArguments(avoidRefusedClient: Boolean): String? =
         listOfNotNull(
                 "skip=translated_subs"
-                    .takeIf { downloadSubtitle && autoSubtitle && !autoTranslatedSubtitles },
+                    .takeIf { (autoSubtitle || subtitlesOnly) && !autoTranslatedSubtitles },
                 "player_client=default,-visionos".takeIf { avoidRefusedClient },
             )
             .takeIf { it.isNotEmpty() }
@@ -1523,6 +1572,14 @@ object DownloadUtil {
                         ?: return Result.failure(
                             Throwable(context.getString(R.string.fetch_info_error_msg))
                         )
+            val isWholePlaylist = videoInfo.type == "playlist"
+            val subtitleCodes =
+                if (subtitlesOnly && !isWholePlaylist)
+                    videoInfo.subtitlesToDownload(subtitleLanguage, autoSubtitle)
+                else emptySet()
+            if (subtitlesOnly && !isWholePlaylist && subtitleCodes.isEmpty()) {
+                return Result.failure(Throwable(noSubtitlesMessage(videoInfo, subtitleLanguage)))
+            }
             val tempDir = FileUtil.getTaskTempDir(taskId)
             // yt-dlp writes the final path of each saved file here.
             val savedPaths = File(context.cacheDir, "saved-${tempDir.name}.txt").apply { delete() }
@@ -1535,7 +1592,9 @@ object DownloadUtil {
                         .addOption("--load-info-json", savedInfo.absolutePath)
                         .apply {
                             // yt-dlp drops the marks of streams that may not work when it loads.
-                            if (videoInfo.isUntested(formatIdString)) addOption("--check-formats")
+                            if (!subtitlesOnly && videoInfo.isUntested(formatIdString)) {
+                                addOption("--check-formats")
+                            }
                         }
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
@@ -1586,7 +1645,8 @@ object DownloadUtil {
                     if (debug) {
                         addOption("-v")
                     }
-                    if (useDownloadArchive) {
+                    // The archive is about videos. The one that belongs to the subtitles is often there.
+                    if (useDownloadArchive && !subtitlesOnly) {
                         val archiveFile = context.getArchiveFile()
                         // Written by yt-dlp as "youtube dQw4w9WgXcQ".
                         val archiveTarget = "${videoInfo.extractorKey.lowercase()} ${videoInfo.id}"
@@ -1627,7 +1687,7 @@ object DownloadUtil {
                         when {
                             playlistItem != 0 -> videoInfo.playlist
                             // The link of a playlist, downloaded as a whole.
-                            videoInfo.type == "playlist" -> videoInfo.title
+                            isWholePlaylist -> videoInfo.title
                             else -> null
                         }
                     if (subdirectoryPlaylistTitle && !playlistTitle.isNullOrEmpty()) {
@@ -1636,7 +1696,7 @@ object DownloadUtil {
 
                     // aria2c is scoped to contiguous protocols (see enableAria2c), so
                     // concurrent fragments can run alongside it for DASH/HLS streams.
-                    if (aria2c) enableAria2c()
+                    if (aria2c && !subtitlesOnly) enableAria2c()
                     // yt-dlp limits each thread by itself, so 8 threads would be 8 times too fast.
                     if (concurrentFragments > 1 && !rateLimit) {
                         addOption("--concurrent-fragments", concurrentFragments)
@@ -1644,7 +1704,12 @@ object DownloadUtil {
 
                     val isAudioDownload = extractAudio
 
-                    if (isAudioDownload) {
+                    if (subtitlesOnly) {
+                        // Next to the video and with its name, a player finds them by itself.
+                        if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
+                        else pathBuilder.append(videoDownloadDir)
+                        addOptionsForSubtitles(downloadPreferences, subtitleCodes)
+                    } else if (isAudioDownload) {
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
                         else pathBuilder.append(audioDownloadDir)
                         addOptionsForAudioDownloads(
@@ -1660,7 +1725,7 @@ object DownloadUtil {
                     // ffmpeg cuts the clips out while it downloads.
                     addCountryAccess(url, needsHttp = videoClips.isNotEmpty())
                     youtubeArguments(avoidRefusedClient)?.let { addOption("--extractor-args", it) }
-                    if (sponsorBlock) {
+                    if (sponsorBlock && !subtitlesOnly) {
                         // An empty value is dropped, and yt-dlp would take the next option instead.
                         addOption(
                             "--sponsorblock-remove",
@@ -1668,7 +1733,7 @@ object DownloadUtil {
                         )
                     }
 
-                    if (createThumbnail) {
+                    if (createThumbnail && !subtitlesOnly) {
                         addOption("--write-thumbnail")
                         addOption("--convert-thumbnails", "png")
                     }
@@ -1676,7 +1741,9 @@ object DownloadUtil {
                         pathBuilder.append("/${videoInfo.extractorKey}")
                     }
 
-                    if (sdcard) {
+                    // yt-dlp does not tell where it has saved subtitles. Here they are found.
+                    val staysInTempDir = sdcard || subtitlesOnly
+                    if (staysInTempDir) {
                         addOption("-P", tempDir.absolutePath)
                     } else {
                         addOption("-P", pathBuilder.toString())
@@ -1693,7 +1760,7 @@ object DownloadUtil {
                             listOf("--replace-in-metadata", "title", ".+", newTitle.asReplacement())
                         )
                     }
-                    if (!sdcard) {
+                    if (!staysInTempDir) {
                         addOption("-P", "temp:" + tempDir.absolutePath)
                         addCommands(
                             listOf("--print-to-file", "after_move:filepath", savedPaths.absolutePath)
@@ -1757,9 +1824,14 @@ object DownloadUtil {
                             progressCallback = progressCallback,
                         )
                     }
+                    val isPlaylistError = isWholePlaylist && th !is YoutubeDL.CanceledException
+                    if (subtitlesOnly && isPlaylistError && tempDir.sizeOfAllFiles() > 0) {
+                        th.printStackTrace()
+                        return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString())
+                    }
                     // One private video in a playlist is an error, but the others are there.
                     val otherVideos =
-                        if (videoInfo.type == "playlist" && th !is YoutubeDL.CanceledException)
+                        if (isPlaylistError)
                             readSavedFiles(savedPaths)
                         else emptyList()
                     // With several clips, yt-dlp stopped before it downloaded the other ones.
@@ -1814,6 +1886,9 @@ object DownloadUtil {
                     )
                 }
             savedInfo?.delete()
+            if (subtitlesOnly) {
+                return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString())
+            }
             val savedFiles = readSavedFiles(savedPaths)
             return onFinishDownloading(
                 preferences = this,
@@ -1825,6 +1900,39 @@ object DownloadUtil {
                 downloadTimeMillis = downloadTime(),
                 averageSpeedBytesPerSec = averageSpeedOf(savedFiles),
             )
+        }
+    }
+
+    /** Moves the subtitles in [tempDir] to [directory] or the SD card, and adds them to the history. */
+    private fun saveSubtitles(
+        preferences: DownloadPreferences,
+        videoInfo: VideoInfo,
+        tempDir: File,
+        directory: String,
+    ): Result<List<String>> {
+        if (tempDir.sizeOfAllFiles() == 0L) {
+            tempDir.deleteRecursively()
+            return Result.failure(Throwable(context.getString(R.string.no_subtitles)))
+        }
+        val paths =
+            if (preferences.sdcard) {
+                FileUtil.moveFilesToSdcard(tempDir, preferences.sdcardUri, isSubtitleWanted = true)
+            } else {
+                runCatching { FileUtil.moveKeepingFolders(tempDir, File(directory)) }
+                    .onSuccess { FileUtil.scanSavedFiles(it.map(::File)) }
+            }
+        val title = preferences.newTitle.ifEmpty { videoInfo.title }
+        return paths.map { saved ->
+            if (preferences.privateMode) return@map emptyList()
+            saved.onEach { path ->
+                val name = Uri.decode(path).substringAfterLast('/')
+                val videoTitle =
+                    if (videoInfo.type == "playlist") name.substringBeforeLast('.')
+                    else "$title (${subtitleCodeOf(name)})"
+                DatabaseUtil.insertInfo(
+                    videoInfo.toDownloadedVideoInfo(videoPath = path).copy(videoTitle = videoTitle)
+                )
+            }
         }
     }
 

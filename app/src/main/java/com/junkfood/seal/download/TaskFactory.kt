@@ -3,6 +3,7 @@ package com.junkfood.seal.download
 import androidx.annotation.CheckResult
 import com.junkfood.seal.download.Task.DownloadState.Idle
 import com.junkfood.seal.download.Task.DownloadState.ReadyWithInfo
+import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.DownloadUtil.DownloadPreferences
 import com.junkfood.seal.util.Format
@@ -11,6 +12,7 @@ import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
+import com.junkfood.seal.util.forType
 import kotlin.math.roundToInt
 
 object TaskFactory {
@@ -69,6 +71,33 @@ object TaskFactory {
 
         return TaskWithState(task, state)
     }
+
+    /** For the subtitles in these [languages] alone. */
+    @CheckResult
+    fun createForSubtitles(
+        videoInfo: VideoInfo,
+        languages: List<String>,
+        newTitle: String = "",
+        preferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
+    ): TaskWithState =
+        TaskWithState(
+            Task(
+                url = videoInfo.originalUrl.toString(),
+                preferences =
+                    preferences
+                        .copy(newTitle = newTitle)
+                        .forType(DownloadType.Subtitles)
+                        .withSubtitles(languages, videoInfo, alwaysRemuxToMkv = false),
+            ),
+            Task.State(
+                downloadState = ReadyWithInfo,
+                videoInfo = videoInfo,
+                viewState =
+                    Task.ViewState.fromVideoInfo(videoInfo).withoutMedia().run {
+                        copy(title = newTitle.ifEmpty { title })
+                    },
+            ),
+        )
 
     /** @return List of [TaskWithState]s created from playlist items */
     @CheckResult

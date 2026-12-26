@@ -137,6 +137,9 @@ import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.toFileSizeText
+import com.junkfood.seal.util.filterWithRegex
+import com.junkfood.seal.util.subtitleName
+import com.junkfood.seal.util.subtitlesInLanguages
 import com.junkfood.seal.util.toHttpsUrl
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -996,7 +999,7 @@ private fun FormatPageImpl(
                                                 selectedSubtitles.add(code)
                                             }
                                         },
-                                        label = formats.first().run { name ?: protocol ?: code },
+                                        label = subtitleName(code, formats),
                                     )
                                 }
                             }
@@ -1258,7 +1261,7 @@ private fun FormatPageImpl(
 }
 
 @Composable
-private fun RenameDialog(
+internal fun RenameDialog(
     initialValue: String,
     onDismissRequest: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -1289,16 +1292,14 @@ private fun RenameDialog(
     )
 }
 
-private fun (Map<String, List<SubtitleFormat>>).filterWithSearchText(
+internal fun (Map<String, List<SubtitleFormat>>).filterWithSearchText(
     searchText: String
 ): Map<String, List<SubtitleFormat>> {
     return this.filter {
         it.run {
             searchText.isBlank() ||
                 key.contains(searchText, ignoreCase = true) ||
-                value.any { format ->
-                    format.name?.contains(searchText, ignoreCase = true) ?: false
-                }
+                subtitleName(key, value).contains(searchText, ignoreCase = true)
         }
     }
 }
@@ -1405,7 +1406,7 @@ private fun SubtitleSelectionDialog(
                                         selectedSubtitles.add(code)
                                     }
                                 },
-                                text = formats.first().run { name ?: protocol ?: code },
+                                text = subtitleName(code, formats),
                             )
                         }
                     }
@@ -1431,7 +1432,7 @@ private fun SubtitleSelectionDialog(
                                             selectedSubtitles.add(code)
                                         }
                                     },
-                                    text = formats.first().run { name ?: protocol ?: code },
+                                    text = subtitleName(code, formats),
                                 )
                             }
                         }
@@ -1598,7 +1599,7 @@ private fun SelectionSummaryCard(
  * container when [enabled] is false (e.g. no network, or nothing selected yet).
  */
 @Composable
-private fun GradientExtendedFab(
+internal fun GradientExtendedFab(
     modifier: Modifier = Modifier,
     expanded: Boolean,
     enabled: Boolean,
@@ -1671,7 +1672,7 @@ private fun GradientExtendedFab(
 
 /** Title of a part of the format list. The line above it is as wide as the list. */
 @Composable
-private fun FormatSectionHeader(
+internal fun FormatSectionHeader(
     text: String,
     color: Color = MaterialTheme.colorScheme.primary,
     count: Int? = null,
@@ -1716,21 +1717,6 @@ private fun ClickableTextAction(
 }
 
 /** The setting is free text, so parts of it that are not a valid regex match nothing. */
-fun <T : Collection<String>> T.filterWithRegex(subtitleLanguageRegex: String): Set<String> {
-    val regexGroup =
-        subtitleLanguageRegex.split(',').mapNotNull { runCatching { Regex(it) }.getOrNull() }
-    return filter { language -> regexGroup.any { it.matches(language) } }.toSet()
-}
-
-/** The subtitles that the subtitle settings would download for this video. */
-internal fun VideoInfo.subtitlesInLanguages(
-    languages: String,
-    includeAutoCaptions: Boolean,
-): Set<String> =
-    (if (includeAutoCaptions) subtitles.keys + automaticCaptions.keys else subtitles.keys)
-        .minus(LIVE_CHAT)
-        .filterWithRegex(languages)
-
 @Composable
 @Preview
 fun UpdateSubtitleLanguageDialog(

@@ -118,6 +118,7 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.downloadv2.configure.FormatPage
 import com.junkfood.seal.ui.page.downloadv2.configure.PlaylistSelectionPage
+import com.junkfood.seal.ui.page.downloadv2.configure.SubtitlePage
 import com.junkfood.seal.ui.page.downloadv2.configure.PreferencesMock
 import com.junkfood.seal.ui.svg.DynamicColorImageVectors
 import com.junkfood.seal.ui.svg.drawablevectors.download
@@ -343,6 +344,12 @@ fun DownloadPageV2(
                 onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
             )
         }
+
+        is DownloadDialogViewModel.SelectionState.SubtitleSelection ->
+            SubtitlePage(
+                state = selectionState,
+                onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
+            )
 
         DownloadDialogViewModel.SelectionState.Idle -> {}
     }

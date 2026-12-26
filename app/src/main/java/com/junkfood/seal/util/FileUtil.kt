@@ -75,6 +75,8 @@ object FileUtil {
         createIntentForFile(path)?.let {
             it.apply {
                 action = (Intent.ACTION_VIEW)
+                // Hardly any app says that it opens subtitles, but every phone can show text.
+                if (path.orEmpty().contains(Regex(SUBTITLE_REGEX))) setDataAndType(it.data, "text/plain")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
@@ -167,9 +169,15 @@ object FileUtil {
      *
      * If any file cannot be copied (card full or removed, permission lost), the result is a failure
      * and [tempPath] is kept, so the finished download is not lost and Retry can move it again.
+     *
+     * Subtitles are only in the result when they are the download itself, see [isSubtitleWanted].
      */
     @CheckResult
-    fun moveFilesToSdcard(tempPath: File, sdcardUri: String): Result<List<String>> =
+    fun moveFilesToSdcard(
+        tempPath: File,
+        sdcardUri: String,
+        isSubtitleWanted: Boolean = false,
+    ): Result<List<String>> =
         runCatching {
                 Uri.parse(sdcardUri).run {
                     DocumentsContract.buildDocumentUriUsingTree(
@@ -190,10 +198,34 @@ object FileUtil {
                     // Subtitles and thumbnails belong to a video. They are no downloads themselves.
                     .filterNot { (file, _) ->
                         file.name.contains(Regex(THUMBNAIL_REGEX)) ||
-                            file.name.contains(Regex(SUBTITLE_REGEX))
+                            !isSubtitleWanted && file.name.contains(Regex(SUBTITLE_REGEX))
                     }
                     .map { (_, copy) -> copy.toString() }
             }
+
+    /**
+     * Moves every file in [source] to the same place in [target], and returns the new paths. An old
+     * file with the same name stays: the user may have changed it, and Android does not let an app
+     * replace the files of another one. A new file that is just the same is not saved twice.
+     */
+    internal fun moveKeepingFolders(source: File, target: File): List<String> {
+        val paths =
+            source.walkTopDown().filter { it.isFile }.toList().map { file ->
+                val folder = target.resolve(file.relativeTo(source)).parentFile!!.apply { mkdirs() }
+                val old = File(folder, file.name)
+                val isSame =
+                    runCatching {
+                            old.length() == file.length() && old.readBytes().contentEquals(file.readBytes())
+                        }
+                        .getOrDefault(false)
+                if (isSame) return@map old.absolutePath
+                val saved = nextFreeFile(folder, file.nameWithoutExtension, file.extension)
+                if (!file.renameTo(saved)) file.copyTo(saved)
+                saved.absolutePath
+            }
+        source.deleteRecursively()
+        return paths
+    }
 
     /** Copies [file] into [destDir]. Throws, and removes the partial copy, when it is incomplete. */
     private fun copyToDocumentDir(file: File, destDir: Uri): Uri {

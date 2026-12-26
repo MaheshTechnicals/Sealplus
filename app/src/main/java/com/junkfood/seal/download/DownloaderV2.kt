@@ -181,7 +181,9 @@ internal fun isTransientError(message: String?): Boolean {
     val isTikTokCheck =
         message.contains("[TikTok]") &&
             message.contains("Unable to download webpage: HTTP Error 403")
-    return isTikTokCheck || transientErrors.any { message.contains(it, ignoreCase = true) }
+    // YouTube limits how many subtitles it sends in a short time. Those that are there stay there.
+    val isSubtitleLimit = message.contains("Unable to download video subtitles")
+    return isTikTokCheck || isSubtitleLimit || transientErrors.any { message.contains(it, ignoreCase = true) }
 }
 
 /**
@@ -771,7 +773,10 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     }
                     .onSuccess {
                         retryCountMap.remove(id)
-                        val newViewState = Task.ViewState.fromVideoInfo(it)
+                        val newViewState =
+                            Task.ViewState.fromVideoInfo(it).run {
+                                if (preferences.subtitlesOnly) withoutMedia() else this
+                            }
                         updateState { state ->
                             // The user may have paused or cancelled the task at the last moment.
                             if (state.downloadState !is FetchingInfo) return@updateState state

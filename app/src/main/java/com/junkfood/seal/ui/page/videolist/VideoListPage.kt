@@ -100,6 +100,7 @@ import com.junkfood.seal.ui.component.VideoFilterChip
 import com.junkfood.seal.ui.svg.DynamicColorImageVectors
 import com.junkfood.seal.ui.svg.drawablevectors.videoSteaming
 import com.junkfood.seal.util.AUDIO_REGEX
+import com.junkfood.seal.util.SUBTITLE_REGEX
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.toFileSizeText
@@ -114,7 +115,7 @@ fun DownloadedVideoInfo.filterByType(
 ): Boolean {
     return if (!(videoFilter || audioFilter)) true
     else if (audioFilter) this.videoPath.contains(Regex(AUDIO_REGEX))
-    else !this.videoPath.contains(Regex(AUDIO_REGEX))
+    else !this.videoPath.contains(Regex(AUDIO_REGEX)) && !this.videoPath.contains(Regex(SUBTITLE_REGEX))
 }
 
 fun DownloadedVideoInfo.filterSort(

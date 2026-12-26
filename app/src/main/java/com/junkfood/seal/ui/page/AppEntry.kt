@@ -73,6 +73,7 @@ import com.junkfood.seal.ui.page.videolist.VideoListPage
 import com.junkfood.seal.ui.page.hidden.HiddenContentPage
 import com.junkfood.seal.ui.page.tools.BatchUrlImportPage
 import com.junkfood.seal.ui.page.tools.MoreToolsPage
+import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.ui.page.tools.CommentDetailPage
 import com.junkfood.seal.ui.page.tools.CommentDownloadPage
 import com.junkfood.seal.ui.page.tools.ThumbnailDownloadPage
@@ -226,6 +227,13 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                 animatedComposable(Route.MORE_TOOLS) {
                     MoreToolsPage(
                         onNavigateBack = onNavigateBack,
+                        onDownloadSubtitles = {
+                            // The sheet belongs to Home.
+                            navController.popBackStack(route = Route.HOME, inclusive = false)
+                            dialogViewModel.postAction(
+                                DownloadDialogViewModel.Action.ShowSheet(type = DownloadType.Subtitles)
+                            )
+                        },
                         onNavigateToBatchUrlImport = {
                             navController.navigate(Route.BATCH_URL_IMPORT) {
                                 launchSingleTop = true

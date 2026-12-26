@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.outlined.Public
+import androidx.annotation.StringRes
+import com.junkfood.seal.ui.page.settings.format.SubtitleQuickSettingsDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +60,7 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NewLabel
 import androidx.compose.material.icons.outlined.SettingsSuggest
+import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -179,6 +183,7 @@ import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadType.Audio
 import com.junkfood.seal.util.DownloadType.Command
 import com.junkfood.seal.util.DownloadType.Playlist
+import com.junkfood.seal.util.DownloadType.Subtitles
 import com.junkfood.seal.util.DownloadType.Video
 import com.junkfood.seal.util.DownloadType.entries
 import com.junkfood.seal.util.DownloadUtil
@@ -198,6 +203,9 @@ import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.TEMPLATE_ID
+import com.junkfood.seal.util.NOT_CONVERT
+import com.junkfood.seal.util.forType
+import com.junkfood.seal.util.languageNames
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.VIDEO_FORMAT
 import com.junkfood.seal.util.VIDEO_QUALITY
@@ -212,6 +220,7 @@ private fun DownloadType.label(): String =
             Video -> R.string.video
             Command -> R.string.commands
             Playlist -> R.string.playlist
+            Subtitles -> R.string.subtitle
         }
     )
 
@@ -223,6 +232,7 @@ private val DownloadType.icon: ImageVector
             Audio -> Icons.Outlined.MusicNote
             Playlist -> Icons.AutoMirrored.Outlined.PlaylistPlay
             Command -> Icons.Outlined.Code
+            Subtitles -> Icons.Outlined.Subtitles
         }
 
 val PreferencesMock = DownloadUtil.DownloadPreferences.EMPTY
@@ -230,10 +240,13 @@ val PreferencesMock = DownloadUtil.DownloadPreferences.EMPTY
 data class Config(
     val downloadType: DownloadType? = PreferenceUtil.getDownloadType(),
     val typeEntries: List<DownloadType> =
-        when (CUSTOM_COMMAND.getBoolean()) {
-            true -> DownloadType.entries
-            false -> DownloadType.entries - Command
-        },
+        listOfNotNull(
+            Audio,
+            Video,
+            Subtitles,
+            Playlist,
+            Command.takeIf { CUSTOM_COMMAND.getBoolean() },
+        ),
     val useFormatSelection: Boolean = FORMAT_SELECTION.getBoolean(),
     val savedLinks: Set<String> = PreferenceUtil.getSavedLinks(),
 ) {
@@ -262,12 +275,13 @@ fun DownloadDialog(
     sheetState: SheetState,
     preferences: DownloadUtil.DownloadPreferences,
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
-    state: DownloadDialogViewModel.SheetState = InputUrl,
+    state: DownloadDialogViewModel.SheetState = InputUrl(),
     onNavigateToCookieGeneratorPage: (String) -> Unit = {},
     onActionPost: (Action) -> Unit = {},
 ) {
     var showVideoPresetDialog by remember { mutableStateOf(false) }
     var showAudioPresetDialog by remember { mutableStateOf(false) }
+    var showSubtitlePresetDialog by remember { mutableStateOf(false) }
 
     SealModalBottomSheet(
         sheetState = sheetState,
@@ -286,11 +300,22 @@ fun DownloadDialog(
 
                     Video -> showVideoPresetDialog = true
 
+                    Subtitles -> showSubtitlePresetDialog = true
+
                     else -> {}
                 }
             },
             onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
             onActionPost = onActionPost,
+        )
+    }
+
+    if (showSubtitlePresetDialog) {
+        SubtitleQuickSettingsDialog(
+            onDismissRequest = { showSubtitlePresetDialog = false },
+            onSave = {
+                onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
+            },
         )
     }
 
@@ -613,6 +638,8 @@ private fun DownloadDialogContent(
         when (state) {
             is Configure -> {
                 check(state.urlList.isNotEmpty())
+                // Not saved as the last used type, unless the user takes another one.
+                val config = state.type?.let { config.copy(downloadType = it) } ?: config
                 if (state.urlList.size == 1) {
                     ConfigurePage(
                         url = state.urlList.first(),
@@ -641,7 +668,7 @@ private fun DownloadDialogContent(
                     )
                 } else {
                     ConfigurePagePlaylistVariant(
-                        initialDownloadType = config.downloadType ?: Video,
+                        initialDownloadType = config.downloadType,
                         preferences = preferences,
                         onPreferencesUpdate = onPreferencesUpdate,
                         onPresetEdit = onPresetEdit,
@@ -651,7 +678,7 @@ private fun DownloadDialogContent(
                         onActionPost(
                             Action.DownloadWithPreset(
                                 urlList = state.urlList,
-                                preferences = preferences.copy(extractAudio = it == Audio),
+                                preferences = preferences.forType(it),
                             )
                         )
                     }
@@ -687,8 +714,10 @@ private fun DownloadDialogContent(
                 }
             }
 
-            InputUrl -> {
+            is InputUrl -> {
                 InputUrlPage(
+                    title =
+                        if (state.type == Subtitles) R.string.subtitle_download else R.string.new_task,
                     config = config,
                     onConfigUpdate = { Config.updatePreferences(newValue = it, oldValue = config) },
                     onActionPost = onActionPost,
@@ -719,6 +748,24 @@ private fun ErrorPreview() {
                 ),
             onActionPost = {},
         )
+    }
+}
+
+/** The languages of one video, for a download of its subtitles alone. */
+@Composable
+fun SubtitlePage(state: SelectionState.SubtitleSelection, onDismissRequest: () -> Unit) {
+    val sheetState =
+        androidx.compose.material.rememberModalBottomSheetState(
+            initialValue = ModalBottomSheetValue.Hidden,
+            skipHalfExpanded = true,
+        )
+    LaunchedEffect(state) { sheetState.show() }
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = { scope.launch { sheetState.hide(); onDismissRequest() } }
+    BackHandler(onBack = close)
+
+    SealModalBottomSheetM2Variant(sheetState = sheetState, sheetGesturesEnabled = false) {
+        key(state) { SubtitleSelectionPage(videoInfo = state.info, onNavigateBack = close) }
     }
 }
 
@@ -805,12 +852,10 @@ private fun ConfigurePage(
     var proxyId by remember(url) { mutableStateOf(CountryAccess.proxyFor(url)?.id) }
 
     LaunchedEffect(url, selectedType, preferences, proxyId) {
-        if (selectedType != Audio && selectedType != Video) return@LaunchedEffect
+        if (selectedType !in listOf(Audio, Video, Subtitles)) return@LaunchedEffect
         // Not for a sheet that was opened by mistake.
         delay(300)
-        onActionPost(
-            Action.ReadEarly(url, preferences.copy(extractAudio = selectedType == Audio))
-        )
+        onActionPost(Action.ReadEarly(url, preferences.forType(selectedType)))
     }
 
     var showTemplateSelectionDialog by remember { mutableStateOf(false) }
@@ -861,9 +906,12 @@ private fun ConfigurePage(
             Custom(
                 selected = !usePreset,
                 enabled = selectedType != Playlist,
+                description =
+                    if (selectedType == Subtitles) R.string.subtitles_custom_desc
+                    else R.string.custom_format_selection_desc,
                 onClick = { useFormatSelection = true },
             )
-            if (usePreset) {
+            if (usePreset && selectedType != Subtitles) {
                 FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
             }
         } else {
@@ -914,7 +962,7 @@ private fun ConfigurePage(
             useFormatSelection = !usePreset,
             onCancel = { onActionPost(Action.HideSheet) },
             onDownload = {
-                EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
+                if (selectedType != Subtitles) EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
                 onConfigSave(
                     config.copy(
                         useFormatSelection = useFormatSelection,
@@ -924,12 +972,14 @@ private fun ConfigurePage(
                 onActionPost(
                     Action.DownloadWithPreset(
                         urlList = listOf(url),
-                        preferences = preferences.copy(extractAudio = selectedType == Audio),
+                        preferences = preferences.forType(selectedType),
                     )
                 )
             },
             onFetchInfo = {
-                if (selectedType != Playlist) EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
+                if (selectedType == Audio || selectedType == Video) {
+                    EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
+                }
                 onConfigSave(
                     config.copy(
                         useFormatSelection = useFormatSelection,
@@ -946,7 +996,7 @@ private fun ConfigurePage(
                         Action.FetchFormats(
                             url = url,
                             audioOnly = selectedType == Audio,
-                            preferences = preferences,
+                            preferences = preferences.forType(selectedType),
                         )
                     )
                 }
@@ -969,7 +1019,7 @@ private fun ConfigurePage(
 @Composable
 fun ConfigurePagePlaylistVariant(
     modifier: Modifier = Modifier,
-    initialDownloadType: DownloadType,
+    initialDownloadType: DownloadType?,
     preferences: DownloadUtil.DownloadPreferences,
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
     onPresetEdit: (DownloadType?) -> Unit = {},
@@ -978,7 +1028,11 @@ fun ConfigurePagePlaylistVariant(
     onDownload: (DownloadType) -> Unit,
 ) {
 
-    var selectedType by remember(initialDownloadType) { mutableStateOf(initialDownloadType) }
+    val typeEntries = listOf(Video, Audio, Subtitles)
+    var selectedType by
+        remember(initialDownloadType) {
+            mutableStateOf(initialDownloadType?.takeIf { it in typeEntries } ?: Video)
+        }
 
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         Column(modifier = modifier.padding(horizontal = 20.dp)) {
@@ -989,11 +1043,11 @@ fun ConfigurePagePlaylistVariant(
             )
             SectionLabel(text = stringResource(id = R.string.download_type))
             DownloadTypeSelectionGroup(
-                typeEntries = listOf(Video, Audio),
+                typeEntries = typeEntries,
                 selectedType = selectedType,
                 onSelect = {
                     selectedType = it
-                    EXTRACT_AUDIO.updateBoolean(it == Audio)
+                    if (it != Subtitles) EXTRACT_AUDIO.updateBoolean(it == Audio)
                 },
             )
             SectionLabel(text = stringResource(id = R.string.format_selection))
@@ -1006,7 +1060,9 @@ fun ConfigurePagePlaylistVariant(
                 showEditIcon = true,
                 onEdit = { onPresetEdit(selectedType) },
             )
-            FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
+            if (selectedType != Subtitles) {
+                FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
+            }
             if (urls.isNotEmpty()) {
                 var proxyId by remember(urls) { mutableStateOf(CountryAccess.proxyFor(urls.first())?.id) }
                 ProxyChoice(urls = urls, chosenId = proxyId, onChoose = { proxyId = it })
@@ -1093,8 +1149,8 @@ private fun AdditionalSettings(
             }
 
             FilterChip(
-                selected = downloadSubtitle,
-                enabled = selectedType != Command,
+                selected = downloadSubtitle || selectedType == Subtitles,
+                enabled = selectedType != Command && selectedType != Subtitles,
                 onClick = {
                     SUBTITLE.updateBoolean(!downloadSubtitle)
                     onPreferenceUpdate()
@@ -1104,7 +1160,7 @@ private fun AdditionalSettings(
                 shape = RoundedCornerShape(50.dp),
                 colors = selectedChipColors,
                 border = null,
-                leadingIcon = if (downloadSubtitle) {
+                leadingIcon = if (downloadSubtitle || selectedType == Subtitles) {
                     { Icon(Icons.Outlined.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
                 } else null,
             )
@@ -1438,20 +1494,25 @@ private fun DownloadTypeSelectionGroup(
     onSelect: (DownloadType) -> Unit,
 ) {
     val view = LocalView.current
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        typeEntries.forEach { type ->
-            DownloadTypeCard(
-                modifier = Modifier.weight(1f),
-                type = type,
-                selected = selectedType == type,
-                onClick = {
-                    view.slightHapticFeedback()
-                    onSelect(type)
-                },
-            )
+    val gap = if (typeEntries.size > 4) 6.dp else 8.dp
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // All five fit on most phones. On a narrow one the row can be moved.
+        val width = ((maxWidth - gap * (typeEntries.size - 1)) / typeEntries.size).coerceAtLeast(64.dp)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            typeEntries.forEach { type ->
+                DownloadTypeCard(
+                    modifier = Modifier.width(width),
+                    type = type,
+                    selected = selectedType == type,
+                    onClick = {
+                        view.slightHapticFeedback()
+                        onSelect(type)
+                    },
+                )
+            }
         }
     }
 }
@@ -1541,6 +1602,16 @@ private fun Preset(
     val unsorted = preference.copy(formatSorting = false)
     val description =
         when {
+            downloadType == Subtitles ->
+                listOfNotNull(
+                        languageNames(
+                            preference.subtitleLanguage,
+                            stringResource(R.string.subtitles_video_language),
+                        ),
+                        PreferenceStrings.getSubtitleFileType(preference.convertSubtitle)
+                            .takeIf { preference.convertSubtitle != NOT_CONVERT },
+                    )
+                    .joinToString(" · ")
             isSorting -> stringResource(R.string.format_sorting_decides_quality)
             downloadType == Audio -> PreferenceStrings.getAudioPresetText(unsorted)
             downloadType == Video -> PreferenceStrings.getVideoPresetText(unsorted)
@@ -1596,12 +1667,13 @@ private fun Custom(
     modifier: Modifier = Modifier,
     selected: Boolean,
     enabled: Boolean = true,
+    @StringRes description: Int = R.string.custom_format_selection_desc,
     onClick: () -> Unit,
 ) {
     SingleChoiceItem(
         modifier = modifier,
         title = stringResource(R.string.custom),
-        desc = stringResource(R.string.custom_format_selection_desc),
+        desc = stringResource(description),
         icon = {
             Icon(
                 imageVector = Icons.Outlined.Tune,

@@ -312,7 +312,7 @@
     <string name="download_and_merge">Download &amp; Merge</string>
     <string name="video_title_sample_text">Video title sample text</string>
     <string name="video_creator_sample_text">Video creator sample text</string>
-    <string name="subtitle">Subtitle</string>
+    <string name="subtitle">Subtitles</string>
     <string name="download_subtitles">Download subtitles</string>
     <string name="subtitle_language">Subtitle languages</string>
     <string name="subtitle_desc">Languages, embed subtitles, auto captions</string>
@@ -918,6 +918,16 @@
     <string name="channel_error">Download failed</string>
     <string name="status_downloading_video">Downloading video…</string>
     <string name="status_downloading_audio">Downloading audio…</string>
+    <string name="status_downloading_subtitles">Downloading subtitles…</string>
+    <string name="no_subtitles">This video has no subtitles.</string>
+    <string name="no_subtitles_in_languages">No subtitles for %1$s. This video has: %2$s. Choose “Custom” to pick one of them.</string>
+    <string name="subtitles_custom_desc">Choose from all languages of this video</string>
+    <string name="subtitles_video_language">language of the video</string>
+    <string name="subtitles_file_type">File type</string>
+    <string name="subtitles_original_file_type">Original</string>
+    <string name="subtitle_download">Subtitle Download</string>
+    <string name="subtitle_download_short_desc">Only the subtitles</string>
+    <string name="subtitle_download_desc">Download the subtitles or the automatic captions of a video without the video itself. The file gets the name of the video, so that your player finds it. You can also choose “Subtitles” whenever you download something.</string>
     <string name="clear_recent">Clear recent downloads?</string>
     <string name="clear_recent_desc">This empties the list on Home, with all failed and canceled downloads. Your files and the download history stay.</string>
     <string name="no_results_found">No results found</string>

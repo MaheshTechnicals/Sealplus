@@ -176,6 +176,10 @@ data class Task(
         val videoFormats: List<Format>? = null,
         val audioOnlyFormats: List<Format>? = null,
     ) {
+        /** For a download of the subtitles alone, which has nothing of the size of the video. */
+        fun withoutMedia() =
+            copy(fileSizeApprox = .0, videoFormats = emptyList(), audioOnlyFormats = emptyList())
+
         companion object {
             fun fromVideoInfo(info: VideoInfo): ViewState {
                 val formats =

@@ -33,6 +33,8 @@ fun SealSearchBar(
     modifier: Modifier = Modifier,
     text: String,
     placeholderText: String,
+    /** Opens the keyboard at once, for a bar that only shows when the user wants to search. */
+    autoFocus: Boolean = true,
     onValueChange: (String) -> Unit,
 ) {
     val view = LocalView.current
@@ -54,6 +56,7 @@ fun SealSearchBar(
                 onValueChange = onValueChange,
                 placeholder = { Text(text = placeholderText) },
                 modifier = Modifier.weight(1f),
+                autoFocus = autoFocus,
                 contentDescription = stringResource(id = R.string.search),
                 trailingIcon = {
                     if (text.isNotEmpty()) {

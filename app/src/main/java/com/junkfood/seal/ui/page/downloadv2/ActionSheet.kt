@@ -484,7 +484,11 @@ fun ActionSheetInfo(modifier: Modifier = Modifier, task: Task, viewState: ViewSt
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        "${duration.toDurationText()} · ${fileSizeApprox.toFileSizeText()}",
+                        listOfNotNull(
+                                duration.toDurationText(),
+                                fileSizeApprox.takeIf { it > 0 }?.toFileSizeText(),
+                            )
+                            .joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 },
