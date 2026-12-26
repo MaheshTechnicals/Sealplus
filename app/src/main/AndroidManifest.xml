@@ -25,6 +25,17 @@
         was accidentally "fixing" the underlying Doze CPU-suspend issue by waking the device.
     -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Only asked for when a site in the in-app browser wants them and the user allows it, for
+         example when Instagram checks a login with a video of the face -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <queries>
         <intent>

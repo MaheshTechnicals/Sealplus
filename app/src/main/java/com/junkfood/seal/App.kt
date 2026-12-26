@@ -23,6 +23,8 @@ import coil3.request.crossfade
 import com.google.android.material.color.DynamicColors
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.DownloaderV2Impl
+import com.junkfood.seal.ui.common.WebViewHostName
+import com.junkfood.seal.ui.common.removeOldServiceWorkers
 import com.junkfood.seal.ui.page.download.HomePageViewModel
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.settings.directory.Directory
@@ -51,6 +53,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.SDCARD_URI
+import com.junkfood.seal.util.SERVICE_WORKERS_REMOVED
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
 import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.VIDEO_DIRECTORY
@@ -111,6 +114,9 @@ class App : Application(), SingletonImageLoader.Factory {
             .build()
     }
 
+    override fun getPackageName(): String =
+        WebViewHostName.replacement(this) ?: super.getPackageName()
+
     override fun onCreate() {
         super.onCreate()
         MMKV.initialize(this)
@@ -146,6 +152,11 @@ class App : Application(), SingletonImageLoader.Factory {
         clipboard = getSystemService()!!
         connectivityManager = getSystemService()!!
 
+        // Before the block below, which starts WebView to read its cookies.
+        if (!PreferenceUtil.containsKey(SERVICE_WORKERS_REMOVED)) {
+            removeOldServiceWorkers(this)
+            SERVICE_WORKERS_REMOVED.updateBoolean(true)
+        }
         applicationScope.launch((Dispatchers.IO)) {
             try {
                 YoutubeDL.init(this@App)

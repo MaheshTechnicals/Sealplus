@@ -851,6 +851,13 @@
     <string name="browser_earlier_pages">From other pages</string>
     <string name="browser_live">Live</string>
     <string name="browser_protected">Protected (DRM), cannot be downloaded</string>
+    <string name="browser_ask_camera">Allow this site to use the camera?</string>
+    <string name="browser_ask_microphone">Allow this site to use the microphone?</string>
+    <string name="browser_ask_camera_and_microphone">Allow this site to use the camera and the microphone?</string>
+    <string name="browser_allow">Allow</string>
+    <string name="browser_sign_in">Sign in</string>
+    <string name="browser_sign_in_hint">Sign in to your account, then tap Done. Your downloads will use it.</string>
+    <string name="browser_done">Done</string>
     <string name="channel_progress">Download progress</string>
     <string name="channel_success">Download finished</string>
     <string name="channel_error">Download failed</string>

@@ -1,6 +1,5 @@
 package com.junkfood.seal.ui.page
 
-import android.webkit.CookieManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,7 +65,6 @@ import com.junkfood.seal.ui.page.settings.interaction.InteractionPreferencePage
 import com.junkfood.seal.ui.page.settings.network.CookieProfilePage
 import com.junkfood.seal.ui.page.settings.network.CookiesViewModel
 import com.junkfood.seal.ui.page.settings.network.NetworkPreferences
-import com.junkfood.seal.ui.page.settings.network.WebViewPage
 import com.junkfood.seal.ui.page.settings.sealplus.SealPlusExtrasPage
 import com.junkfood.seal.ui.page.settings.security.SecuritySettingsPage
 import com.junkfood.seal.ui.page.settings.troubleshooting.TroubleShootingPage
@@ -317,6 +316,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     onNavigateTo = { route ->
                         navController.navigate(route = route) { launchSingleTop = true }
                     },
+                    onDownloadPage = dialogViewModel::setSharedUrl,
                     cookiesViewModel = cookiesViewModel,
                 )
             }
@@ -330,6 +330,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
 fun NavGraphBuilder.settingsGraph(
     onNavigateBack: () -> Unit,
     onNavigateTo: (route: String) -> Unit,
+    onDownloadPage: (String) -> Unit,
     cookiesViewModel: CookiesViewModel,
 ) {
     navigation(startDestination = Route.SETTINGS_PAGE, route = Route.SETTINGS) {
@@ -406,10 +407,12 @@ fun NavGraphBuilder.settingsGraph(
             }
         }
         animatedComposable(Route.COOKIE_GENERATOR_WEBVIEW) {
-            WebViewPage(cookiesViewModel = cookiesViewModel) {
-                onNavigateBack()
-                CookieManager.getInstance().flush()
-            }
+            val profile = remember { cookiesViewModel.stateFlow.value.editingCookieProfile }
+            BrowserPage(
+                onNavigateBack = onNavigateBack,
+                onDownloadPage = onDownloadPage,
+                signInUrl = profile.url,
+            )
         }
         animatedComposable(Route.SEALPLUS_EXTRAS) {
             SealPlusExtrasPage(

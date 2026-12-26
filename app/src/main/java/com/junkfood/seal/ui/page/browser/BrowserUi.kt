@@ -159,11 +159,12 @@ internal fun AddressBar(
     var isMenuOpen by remember { mutableStateOf(false) }
     val secure = value.startsWith("https://", ignoreCase = true)
     var field by remember { mutableStateOf(TextFieldValue(value)) }
-    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     var isFocused by remember { mutableStateOf(false) }
+    // The name of the site is at the start. A long address must not hide it.
+    if (field.text != value) field = TextFieldValue(value, TextRange(if (isFocused) value.length else 0))
     // As in other browsers, a tap selects the address, so typing or pasting replaces it.
     LaunchedEffect(isFocused) {
-        if (isFocused) field = field.copy(selection = TextRange(0, field.text.length))
+        field = field.copy(selection = TextRange(0, if (isFocused) field.text.length else 0))
     }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(52.dp),

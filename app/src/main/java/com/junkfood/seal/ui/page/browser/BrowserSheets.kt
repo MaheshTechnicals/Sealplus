@@ -10,6 +10,7 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -143,6 +145,34 @@ private fun Context.sharePage(url: String) =
 private fun Context.openInOtherBrowser(url: String) {
     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         .onFailure { makeToast(R.string.browser_no_app) }
+}
+
+/** Shown while the browser is only open to sign in for downloads. */
+@Composable
+internal fun SignInBar(onDone: () -> Unit) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.browser_sign_in_hint),
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+        TextButton(
+            onClick = onDone,
+            colors =
+                ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ),
+        ) {
+            Text(text = stringResource(R.string.browser_done), fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 /** Searches the text of the page. */

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🌐 In-App Browser
 
-* **More Media Found** — Players inside frames, playlists without a file extension, signed links, DASH manifests and media loaded by service workers are listed now. Before, a video disappeared from the list when its server refused a size request
+* **More Media Found** — Players inside frames, playlists without a file extension, signed links and DASH manifests are listed now. Before, a video disappeared from the list when its server refused a size request
 * **Logins and Protected Sites** — Downloads send the cookies, Referer and Origin of the page's own player, so files behind a login or a hotlink check can be saved
 * **Download from This Page** — One tap opens the download dialog for YouTube, Instagram, Facebook, X and all other sites that yt-dlp knows
 * **Every Quality** — Streams with separate sound are listed once per resolution. Live streams and DRM-protected streams are marked
@@ -20,7 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Uploads** — Pages can ask for files
 * **Stays Open** — The browser stays on its page after a download has started
 * **No More App Crash** — A page that crashes or needs too much memory no longer closes the app
-* **Recognised as Chrome** — A broken User-Agent made some sites hide their videos or refuse logins, also in the cookie browser
+* **The Same as Chrome for Every Site** — Sites saw the name of this app in every request, an outdated User-Agent, and functions that the app had replaced. Some then hid their videos, refused logins or stayed empty. None of that is left, and scripts of the app can no longer be seen by pages
+* **One Browser for Everything** — "Generate new cookies" opens the in-app browser instead of a second, simpler one. Logins that open a window ("Continue with Google"), ask for the camera or need a file work there too
+* **Camera and Microphone** — Sites that check a login with a video of the face can use them, after you allow it for that site. The app never uses them itself
+* **Desktop Site** — Pages are shown as wide as on a computer, and zoomed out to fit
+* **Nothing Behind the Keyboard** — Fields at the bottom of a page, often the password, move above the keyboard
+* **Back Is Instant** — Going back shows the page as you left it, without loading it again
+* **The Site's Name Stays Visible** — A long address is shown from its start
+* **Files Made by the Page** — Files that a site creates in the browser are saved, with their own name
+* **Servers with a Password** — Sites that ask for a user name and a password before they show anything can be opened
+* **No Endless Waiting** — Sites that ask for your location get a "no" at once. Protected videos play as in Chrome
 
 ### 🧰 SealPlus Extras & Queue
 

@@ -105,11 +105,7 @@ internal fun downloadFile(context: Context, file: FileToDownload, name: String) 
     val fileName = if (extension == null) base else "$base.$extension"
     val result = runCatching {
         if (file.url.startsWith("data:")) {
-            val folder = File(FileUtil.getExternalDownloadDirectory(), "Files").apply { mkdirs() }
-            val saved = File(folder, uniqueBaseName(listOf(folder), base) + ".${extension ?: "txt"}")
-            saved.writeBytes(decodeDataUrl(file.url))
-            FileUtil.scanSavedFiles(listOf(saved))
-            context.makeToast(R.string.browser_file_saved)
+            saveContent(context, file, name) { it.writeBytes(decodeDataUrl(file.url)) }
             return
         }
         if (!checkNetworkForDownload(context)) return
@@ -132,6 +128,31 @@ internal fun downloadFile(context: Context, file: FileToDownload, name: String) 
     context.makeToast(
         if (result.isSuccess) R.string.browser_download_started else R.string.browser_download_failed
     )
+}
+
+/** Saves a file that needs no download to Download/SealPlus/Files. [write] fills it. */
+internal fun saveContent(
+    context: Context,
+    file: FileToDownload,
+    name: String,
+    write: (File) -> Unit,
+) {
+    val extension =
+        file.name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "txt"
+    val base = FileUtil.safeFileName(name.removeSuffix(".$extension"))
+    App.applicationScope.launch(Dispatchers.IO) {
+        val result = runCatching {
+            val folder = File(FileUtil.getExternalDownloadDirectory(), "Files").apply { mkdirs() }
+            val saved = File(folder, uniqueBaseName(listOf(folder), base) + ".$extension")
+            write(saved)
+            FileUtil.scanSavedFiles(listOf(saved))
+        }
+        withContext(Dispatchers.Main) {
+            context.makeToast(
+                if (result.isSuccess) R.string.browser_file_saved else R.string.browser_download_failed
+            )
+        }
+    }
 }
 
 /** The content of "data:text/plain;base64,aGVsbG8=". */

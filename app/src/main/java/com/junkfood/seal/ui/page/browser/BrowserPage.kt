@@ -8,6 +8,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.view.View
+import android.webkit.CookieManager
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -77,72 +80,6 @@ import org.koin.compose.koinInject
 internal const val HOME_URL = "https://www.google.com"
 private const val SEARCH_URL = "https://www.google.com/search?q="
 
-/**
- * Shows a page's own fullscreen video (HTML5 fullscreen) inside the browser window.
- *
- * The status bar and navigation bar are NOT hidden: the video sits between them, so the clock and
- * battery stay visible while a video plays. Their icons switch to light while the black video
- * background is behind them, and are restored when fullscreen ends.
- */
-private class VideoFullscreenHost(
-    private val activity: Activity?,
-    private val onFullscreenChanged: (Boolean) -> Unit,
-) {
-    private var customView: View? = null
-    private var callback: WebChromeClient.CustomViewCallback? = null
-    private var previousLightStatusBars: Boolean? = null
-
-    fun show(view: View, cb: WebChromeClient.CustomViewCallback) {
-        val window = activity?.window
-        val decor = window?.decorView as? FrameLayout
-        if (window == null || decor == null) {
-            cb.onCustomViewHidden()
-            return
-        }
-        // Only one fullscreen video at a time.
-        hide()
-        customView = view
-        callback = cb
-        view.setBackgroundColor(android.graphics.Color.BLACK)
-        // Keep the video below the status bar and above the navigation bar, and out of the notch.
-        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-            val bars =
-                insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-        decor.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val controller = WindowInsetsControllerCompat(window, decor)
-        previousLightStatusBars = controller.isAppearanceLightStatusBars
-        controller.isAppearanceLightStatusBars = false
-        ViewCompat.requestApplyInsets(view)
-        onFullscreenChanged(true)
-    }
-
-    fun hide() {
-        val view = customView ?: return
-        val window = activity?.window
-        (window?.decorView as? FrameLayout)?.removeView(view)
-        ViewCompat.setOnApplyWindowInsetsListener(view, null)
-        if (window != null) {
-            previousLightStatusBars?.let { WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = it }
-        }
-        previousLightStatusBars = null
-        customView = null
-        val done = callback
-        callback = null
-        onFullscreenChanged(false)
-        done?.onCustomViewHidden()
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? =
-    when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> null
-    }
-
 /** What is shown on top of the page. Only one of them is open at a time. */
 private sealed interface Overlay {
     data object Downloads : Overlay
@@ -157,8 +94,6 @@ private sealed interface Overlay {
 
     data class Popup(val popup: BrowserTab, val url: String) : Overlay
 
-    data class OpenApp(val url: String) : Overlay
-
     data class ConfirmMedia(val media: SniffedMedia) : Overlay
 
     data class ConfirmFile(val file: FileToDownload) : Overlay
@@ -172,9 +107,15 @@ private sealed interface Overlay {
  *
  * [onDownloadPage] opens the download dialog of the app for a web page, which finds the videos of
  * the many sites that yt-dlp knows.
+ *
+ * With [signInUrl], the browser is only open to sign in to that site, for its cookies.
  */
 @Composable
-fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
+fun BrowserPage(
+    onNavigateBack: () -> Unit,
+    onDownloadPage: (String) -> Unit,
+    signInUrl: String? = null,
+) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -188,23 +129,11 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
     var editedAddress by remember { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var isFinding by remember { mutableStateOf(false) }
-    var inFullscreen by remember { mutableStateOf(false) }
-    val fullscreen = remember { VideoFullscreenHost(context.findActivity()) { inFullscreen = it } }
-
-    var filesResult by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-    val filePicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val data = result.data?.takeIf { result.resultCode == Activity.RESULT_OK }
-            val files =
-                data?.clipData?.let { clip -> List(clip.itemCount) { clip.getItemAt(it).uri } }
-                    ?: listOfNotNull(data?.data)
-            // The page can only ask again after it got an answer, also when nothing was picked.
-            filesResult?.onReceiveValue(files.toTypedArray().takeIf { it.isNotEmpty() })
-            filesResult = null
-        }
+    // A page must not cover a sheet that the user is looking at.
+    val prompts = rememberPagePrompts(isBusy = { overlay != null })
 
     val host = remember {
-        object : BrowserHost {
+        object : BrowserHost, PagePrompts by prompts {
             override fun openTab(tab: BrowserTab) = BrowserSession.open(tab)
 
             override fun closeTab(tab: BrowserTab) = BrowserSession.close(tab)
@@ -214,53 +143,29 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
                 if (overlay == null) overlay = Overlay.Popup(popup, url) else popup.unload()
             }
 
-            override fun askToOpenApp(url: String) {
-                overlay = Overlay.OpenApp(url)
-            }
-
             override fun showLongPress(target: LongPressTarget) {
                 overlay = Overlay.LongPress(target)
             }
 
             override fun offerFile(file: FileToDownload) {
                 // A page must not change a question just before the user answers it.
-                if (overlay != null) return
-                overlay =
-                    when {
-                        file.url.startsWith("blob:") -> {
-                            context.makeToast(R.string.browser_blob_not_supported)
-                            null
-                        }
-                        else -> file.asMedia()?.let(Overlay::ConfirmMedia) ?: Overlay.ConfirmFile(file)
-                    }
-            }
-
-            override fun showFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) =
-                fullscreen.show(view, callback)
-
-            override fun hideFullscreen() = fullscreen.hide()
-
-            override fun pickFiles(
-                params: WebChromeClient.FileChooserParams,
-                result: ValueCallback<Array<Uri>>,
-            ) {
-                filesResult?.onReceiveValue(null)
-                filesResult = result
-                val intent =
-                    params.createIntent().apply {
-                        if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    }
-                runCatching { filePicker.launch(intent) }
-                    .onFailure {
-                        filesResult = null
-                        result.onReceiveValue(null)
-                    }
+                if (overlay != null || prompts.question != null) return
+                overlay = file.asMedia()?.let(Overlay::ConfirmMedia) ?: Overlay.ConfirmFile(file)
             }
         }
     }
 
-    remember { if (BrowserSession.current == null) BrowserSession.open(BrowserTab(HOME_URL)) }
+    val signInTab = remember {
+        signInUrl?.let {
+            // Douyin's login page sends mobile browsers straight to the download page of its app
+            // (issue #27).
+            BrowserTab(toLoadableUrl(it), isDesktop = it.contains("douyin.com", ignoreCase = true))
+        }
+    }
+    remember {
+        if (signInTab != null) BrowserSession.open(signInTab)
+        else if (BrowserSession.current == null) BrowserSession.open(BrowserTab(HOME_URL))
+    }
     val tab = BrowserSession.current ?: return
     LaunchedEffect(tab) {
         editedAddress = null
@@ -276,7 +181,9 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) { BrowserSession.current?.webView?.onResume() }
     DisposableEffect(Unit) {
         onDispose {
-            fullscreen.hide()
+            prompts.hideFullscreen()
+            CookieManager.getInstance().flush()
+            if (signInTab != null) BrowserSession.closeWithPopups(signInTab)
             BrowserSession.unloadAll()
         }
     }
@@ -287,9 +194,9 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
     }
 
     val canCloseTab = tab.opener != null && tab.opener in BrowserSession.tabs
-    BackHandler(enabled = inFullscreen || isFinding || tab.canGoBack || canCloseTab) {
+    BackHandler(enabled = prompts.isFullscreen || isFinding || tab.canGoBack || canCloseTab) {
         when {
-            inFullscreen -> fullscreen.hide()
+            prompts.isFullscreen -> prompts.hideFullscreen()
             isFinding -> stopFinding()
             tab.canGoBack -> tab.webView?.goBack()
             else -> BrowserSession.close(tab)
@@ -398,6 +305,7 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
                         )
                     },
                 )
+                if (signInTab != null) SignInBar(onDone = onNavigateBack)
                 if (isFinding) FindBar(tab = tab, onClose = ::stopFinding)
                 if (tab.progress < 100) {
                     LinearProgressIndicator(
@@ -409,25 +317,19 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
         },
         bottomBar = { if (compact) BrowserNavigationBar(navActions) },
     ) { inner ->
-        Row(modifier = Modifier.fillMaxSize().padding(inner)) {
+        Row(
+            // The page ends above the keyboard. It would hide a password field at the bottom.
+            modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner).imePadding()
+        ) {
             // A small phone in landscape has no room for all of them, so "Downloads" comes first.
             if (!compact) BrowserNavigationRail(navActions.takeLast(1) + navActions.dropLast(1))
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                if (tab.hasCrashed) {
-                    CrashedPage(onReload = { tab.load(context, host) })
-                } else {
-                    val shown = tab.webView
-                    AndroidView(
-                        factory = { FrameLayout(it) },
-                        modifier = Modifier.fillMaxSize(),
-                        update = { it.showOnly(shown) },
-                        onRelease = { it.removeAllViews() },
-                    )
-                }
+                TabContent(tab = tab, onReload = { tab.load(context, host) })
             }
         }
     }
 
+    PagePromptDialogs(prompts)
     when (val shown = overlay) {
         null -> {}
         Overlay.Downloads ->
@@ -518,18 +420,6 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
                     shown.popup.unload()
                 },
             )
-        is Overlay.OpenApp ->
-            QuestionDialog(
-                title = stringResource(R.string.browser_open_app_title),
-                text = shown.url,
-                confirmText = stringResource(R.string.browser_popup_open),
-                dismissText = stringResource(R.string.cancel),
-                onConfirm = {
-                    overlay = null
-                    context.openInApp(shown.url)
-                },
-                onDismiss = { overlay = null },
-            )
         is Overlay.ConfirmMedia ->
             SniffedDownloadDialog(
                 media = shown.media,
@@ -546,52 +436,12 @@ fun BrowserPage(onNavigateBack: () -> Unit, onDownloadPage: (String) -> Unit) {
                 file = shown.file,
                 onConfirm = { name ->
                     overlay = null
-                    downloadFile(context, shown.file, name)
+                    if (shown.file.url.startsWith("blob:")) tab.saveBlob(context, shown.file, name)
+                    else downloadFile(context, shown.file, name)
                 },
                 onDismiss = { overlay = null },
             )
     }
-}
-
-@Composable
-private fun QuestionDialog(
-    title: String,
-    text: String,
-    confirmText: String,
-    dismissText: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    SealDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { ConfirmButton(text = confirmText, onClick = onConfirm) },
-        dismissButton = { DismissButton(text = dismissText, onClick = onDismiss) },
-        title = { Text(text = title) },
-        text = { Text(text = text, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-    )
-}
-
-private fun FrameLayout.showOnly(view: WebView?) {
-    if (view != null && view.parent === this) return
-    removeAllViews()
-    if (view == null) return
-    (view.parent as? ViewGroup)?.removeView(view)
-    addView(view)
-}
-
-/** Opens a link that only another app understands. The page cannot choose a hidden part of an app. */
-private fun Context.openInApp(url: String) {
-    runCatching {
-            val intent =
-                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
-                    component = null
-                    selector = null
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            startActivity(intent)
-        }
-        .onFailure { makeToast(R.string.browser_no_app) }
 }
 
 /** Turns what the user typed into a URL. Text that is not a URL becomes a Google search. */

@@ -66,3 +66,23 @@ internal fun Request.Builder.asPage(referer: String, origin: String, userAgent: 
     if (referer.isNotEmpty()) header("Referer", referer)
     if (origin.isNotEmpty()) header("Origin", origin)
 }
+
+/** The accounts with which people sign in to other sites, always in a window of their own. */
+private val signInHosts =
+    setOf(
+        "accounts.google.com",
+        "appleid.apple.com",
+        "www.facebook.com",
+        "m.facebook.com",
+        "api.twitter.com",
+        "api.x.com",
+        "x.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "discord.com",
+        "github.com",
+        "id.twitch.tv",
+    )
+
+internal fun isSignIn(url: String): Boolean =
+    url.toHttpUrlOrNull()?.let { it.isHttps && it.host in signInHosts } == true

@@ -2,6 +2,7 @@ package com.junkfood.seal.ui.page.browser
 
 import com.junkfood.seal.ui.common.chromeUserAgent
 import com.junkfood.seal.ui.common.desktopUserAgent
+import com.junkfood.seal.ui.page.settings.network.withoutSecondScheme
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
@@ -107,10 +108,42 @@ class BrowserPageHelpersTest {
 
     @Test
     fun userAgentIsThatOfChrome() {
-        val webView = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.0.0 Mobile Safari/537.36"
-        val chrome = chromeUserAgent(webView)
-        assertEquals("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36", chrome)
-        assertEquals("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36", desktopUserAgent(chrome))
+        val chrome = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36"
+        val reduced = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.0.0 Mobile Safari/537.36"
+        // Before Android 17, WebView names the phone and the exact version. Chrome does not.
+        val full = "Mozilla/5.0 (Linux; Android 16; 23021RAA2Y Build/BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.7827.91 Mobile Safari/537.36"
+        assertEquals(chrome, chromeUserAgent(reduced))
+        assertEquals(chrome, chromeUserAgent(full))
+        assertEquals(chrome, chromeUserAgent(chrome))
+        assertEquals("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36", desktopUserAgent(chrome))
+    }
+
+    @Test
+    fun userAgentOfATabletAndOfOldWebViews() {
+        assertEquals(
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36",
+            chromeUserAgent("Mozilla/5.0 (Linux; Android 15; SM-X710 Build/AP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.7827.91 Safari/537.36"),
+        )
+        // Chrome 95 still named the phone, but never its build.
+        assertEquals(
+            "Mozilla/5.0 (Linux; Android 8.1.0; Moto G) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/95.0.4638.74 Mobile Safari/537.36",
+            chromeUserAgent("Mozilla/5.0 (Linux; Android 8.1.0; Moto G Build/OPM1.171019.011; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/95.0.4638.74 Mobile Safari/537.36"),
+        )
+    }
+
+    @Test
+    fun anAddressPastedAfterTheSchemeIsUnderstood() {
+        assertEquals("https://example.com", "https://https://example.com".withoutSecondScheme())
+        assertEquals("http://example.com/a", "https://http://example.com/a ".withoutSecondScheme())
+        assertEquals("https://example.com/?u=https://b.com", "https://example.com/?u=https://b.com".withoutSecondScheme())
+    }
+
+    @Test
+    fun signInWindowsAreOpenedWithoutAQuestion() {
+        assertTrue(isSignIn("https://accounts.google.com/o/oauth2/v2/auth?client_id=1"))
+        assertTrue(!isSignIn("http://accounts.google.com/"))
+        assertTrue(!isSignIn("https://accounts.google.com.evil.example/"))
+        assertTrue(!isSignIn("https://example.com/?u=https://accounts.google.com/"))
     }
 
     @Test

@@ -42,6 +42,9 @@ object MediaSniffer {
      */
     private val hiddenUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Addresses that [offerIfPlaylist] has looked at. */
+    private val unclearUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private val _items = MutableStateFlow<List<SniffedMedia>>(emptyList())
     val items: StateFlow<List<SniffedMedia>> = _items.asStateFlow()
 
@@ -115,6 +118,17 @@ object MediaSniffer {
         }
     }
 
+    /** For an answer that does not say what it is. Only its first bytes are read, once. */
+    fun offerIfPlaylist(media: SniffedMedia) {
+        if (_items.value.any { it.url == media.url } || !unclearUrls.add(media.url)) return
+        if (!BrowserHttp.mayPageRequest(media.url, media.pageUrl)) return
+        App.applicationScope.launch(Dispatchers.IO) {
+            val start = probeLimit.withPermit { fetch(media, media.url, firstByte = 0, maxBytes = 400) }
+            val text = start?.takeIf { it.isSuccessful }?.let { String(it.body, Charsets.UTF_8) } ?: return@launch
+            if (text.trimStart().startsWith("#EXTM3U") || text.contains("<MPD")) offer(media)
+        }
+    }
+
     /** Fills in the title or thumbnail of [pageUrl] when they become known after its media. */
     fun updatePage(pageUrl: String, title: String = "", thumbnail: String = "") {
         _items.update { list -> list.withPageInfo(pageUrl, title, thumbnail) }
@@ -144,6 +158,7 @@ object MediaSniffer {
 
     fun clear() {
         hiddenUrls.clear()
+        unclearUrls.clear()
         _items.value = emptyList()
     }
 

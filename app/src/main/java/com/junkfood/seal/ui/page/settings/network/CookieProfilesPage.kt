@@ -390,6 +390,10 @@ fun CookieProfilePage(
 /** New profiles start with "https://", which is not a website yet. */
 private fun String.hasWebsite() = substringAfter("://").isNotBlank()
 
+/** The field starts with "https://", and people paste a whole address after it. */
+internal fun String.withoutSecondScheme(): String =
+    trim().replace(Regex("^https?://(?=https?://)", RegexOption.IGNORE_CASE), "")
+
 @Composable
 fun CookieGeneratorDialog(
     cookiesViewModel: CookiesViewModel,
@@ -407,7 +411,12 @@ fun CookieGeneratorDialog(
 
     // Both ways to add cookies need the address of the website.
     fun withUrl(action: () -> Unit) {
-        if (url.hasWebsite()) action() else showUrlError = true
+        if (!url.hasWebsite()) {
+            showUrlError = true
+            return
+        }
+        cookiesViewModel.updateUrl(url.withoutSecondScheme())
+        action()
     }
 
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { CookieManager.getInstance().flush() } }

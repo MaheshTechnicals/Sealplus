@@ -12,9 +12,10 @@ import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.HttpAuthHandler
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
-import android.webkit.ServiceWorkerClient
-import android.webkit.ServiceWorkerController
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -30,16 +31,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.webkit.WebViewCompat
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.common.addMissingParts
+import com.junkfood.seal.ui.common.addMissingPartsLate
 import com.junkfood.seal.ui.common.identifyAsChrome
-import com.junkfood.seal.ui.page.settings.network.ANTI_DETECTION_SCRIPT
+import com.junkfood.seal.ui.common.showWidePages
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.makeToast
+import java.io.File
 
 /** What the pages of a tab ask the browser screen for. All calls come on the UI thread. */
-internal interface BrowserHost {
+internal interface BrowserHost : PagePrompts {
     fun openTab(tab: BrowserTab)
 
     fun closeTab(tab: BrowserTab)
@@ -47,17 +52,9 @@ internal interface BrowserHost {
     /** [popup] wants to show [url]. It is only loaded when the user agrees. */
     fun askForPopup(popup: BrowserTab, url: String)
 
-    fun askToOpenApp(url: String)
-
     fun showLongPress(target: LongPressTarget)
 
     fun offerFile(file: FileToDownload)
-
-    fun showFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
-
-    fun hideFullscreen()
-
-    fun pickFiles(params: WebChromeClient.FileChooserParams, result: ValueCallback<Array<Uri>>)
 }
 
 internal data class LongPressTarget(
@@ -111,6 +108,14 @@ internal object BrowserSession {
         open(next ?: BrowserTab(HOME_URL))
     }
 
+    /** Closes [tab] and what it opened, without loading another page. */
+    fun closeWithPopups(tab: BrowserTab) {
+        val closed = tabs.filter { it === tab || it.opener === tab }
+        closed.forEach { it.unload() }
+        tabs -= closed.toSet()
+        if (current in closed) current = tabs.maxByOrNull { it.lastShownAt }
+    }
+
     /** Frees the memory of all pages. Their address and their Back list are kept. */
     fun unloadAll() {
         undecidedPopup = null
@@ -119,7 +124,11 @@ internal object BrowserSession {
 }
 
 @Stable
-internal class BrowserTab(initialUrl: String, val opener: BrowserTab? = null) {
+internal class BrowserTab(
+    initialUrl: String,
+    val opener: BrowserTab? = null,
+    isDesktop: Boolean = false,
+) {
     val id = nextId++
 
     /** What the address bar shows. */
@@ -128,7 +137,7 @@ internal class BrowserTab(initialUrl: String, val opener: BrowserTab? = null) {
     var progress by mutableIntStateOf(100)
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)
-    var isDesktop by mutableStateOf(false)
+    var isDesktop by mutableStateOf(isDesktop)
     var hasCrashed by mutableStateOf(false)
     var webView by mutableStateOf<WebView?>(null)
         private set
@@ -145,6 +154,13 @@ internal class BrowserTab(initialUrl: String, val opener: BrowserTab? = null) {
     var historyIndex = -1
 
     private var savedState: Bundle? = null
+    private var widePages: ScriptHandler? = null
+
+    /** The last link to a file in memory that was tapped. */
+    var namedFile: PageReport.FileName? = null
+
+    /** Talks to the script in the page that is shown. */
+    val pageScript = PageScript()
 
     // The WebView reads these from its own threads.
     @Volatile var pageUrl = initialUrl
@@ -180,6 +196,7 @@ internal class BrowserTab(initialUrl: String, val opener: BrowserTab? = null) {
     fun unload() {
         val view = webView ?: return
         webView = null
+        widePages = null
         if (!hasCrashed) savedState = Bundle().also { view.saveState(it) }
         (view.parent as? ViewGroup)?.removeView(view)
         view.stopLoading()
@@ -189,8 +206,27 @@ internal class BrowserTab(initialUrl: String, val opener: BrowserTab? = null) {
     fun showDesktopSite(isDesktop: Boolean) {
         this.isDesktop = isDesktop
         val view = webView ?: return
-        userAgent = view.settings.identifyAsChrome(isDesktop)
+        applySiteVersion(view)
         view.reload()
+    }
+
+    /** Asks for the mobile or the desktop version of sites, as chosen in the menu. */
+    fun applySiteVersion(view: WebView) {
+        userAgent = view.identifyAsChrome(isDesktop)
+        widePages?.remove()
+        widePages = if (isDesktop) view.showWidePages() else null
+    }
+
+    /** Saves a file that only exists in the memory of the page. */
+    fun saveBlob(context: Context, file: FileToDownload, name: String) {
+        val copy = File.createTempFile("page-", null, context.cacheDir)
+        pageScript.readBlob(file.url, copy) { isComplete ->
+            if (isComplete) saveContent(context, file, name) { copy.copyTo(it); copy.delete() }
+            else {
+                copy.delete()
+                context.makeToast(R.string.browser_blob_not_supported)
+            }
+        }
     }
 
     /** The page that [request] belongs to. The WebView asks for media before it says that a new page is shown. */
@@ -232,6 +268,19 @@ private fun sniff(request: WebResourceRequest, tab: BrowserTab) {
 
 private fun handleReport(report: PageReport, tab: BrowserTab) {
     when (report) {
+        is PageReport.FileName -> tab.namedFile = report
+        is PageReport.Unclear ->
+            MediaSniffer.offerIfPlaylist(
+                SniffedMedia(
+                    url = report.url,
+                    pageUrl = tab.pageUrl,
+                    pageUserAgent = tab.userAgent,
+                    kind = SniffedKind.Stream,
+                    referer = PageScript.refererFor(report.frameUrl, report.url),
+                    pageTitle = tab.pageTitle,
+                    pageThumbnail = tab.pageThumbnail,
+                )
+            )
         is PageReport.Media -> {
             val name = Uri.parse(report.url).lastPathSegment.orEmpty()
             if (MediaSniffer.isPieceOfStream(report.url, name)) return
@@ -282,26 +331,29 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
             displayZoomControls = false
             loadWithOverviewMode = true
             useWideViewPort = true
-            // Allow http media on https pages so more sites play and can be detected.
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            tab.userAgent = identifyAsChrome(tab.isDesktop)
+            // As in Chrome: a secure page may show videos and pictures from http addresses, but not
+            // run scripts from there. People type their passwords here.
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         }
+        // Going back shows the page as it was, without loading it again.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE))
+            WebSettingsCompat.setBackForwardCacheEnabled(settings, true)
+        tab.applySiteVersion(this)
         // Players and "I am human" checks inside frames do not work without them.
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(this, ANTI_DETECTION_SCRIPT, setOf("*"))
-        }
-        PageScript.install(this) { handleReport(it, tab) }
+        addMissingParts()
+        tab.pageScript.install(this) { handleReport(it, tab) }
         webViewClient = TabWebViewClient(tab, host)
         webChromeClient = TabChromeClient(tab, host)
-        sniffServiceWorkers()
 
         setDownloadListener { url, userAgent, disposition, mimeType, length ->
             tab.nextUrl = null
             host.offerFile(
                 FileToDownload(
                     url = url,
-                    name = fileNameOf(url, disposition, mimeType),
+                    name =
+                        tab.namedFile?.takeIf { it.url == url }?.name
+                            ?: fileNameOf(url, disposition, mimeType),
                     mimeType = mimeType.orEmpty(),
                     sizeBytes = length.takeIf { it > 0 },
                     // A link that opens in a new tab was tapped on the page before.
@@ -345,22 +397,6 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
         }
     }
 
-/** Requests of service workers do not belong to a WebView, so they are attributed to the open tab. */
-private fun sniffServiceWorkers() {
-    ServiceWorkerController.getInstance()
-        .setServiceWorkerClient(
-            object : ServiceWorkerClient() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                    val tab = BrowserSession.current ?: return null
-                    if (AdBlocker.isBlocked(request.url.toString(), tab.pageUrl))
-                        return AdBlocker.emptyResponse()
-                    sniff(request, tab)
-                    return null
-                }
-            }
-        )
-}
-
 private class TabWebViewClient(private val tab: BrowserTab, private val host: BrowserHost) :
     WebViewClient() {
 
@@ -373,8 +409,8 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
         val openerUrl = tab.opener?.pageUrl.orEmpty()
         when {
             AdBlocker.isBlocked(url, openerUrl) -> mainThread.post { host.closeTab(tab) }
-            // "Open in a new tab" links of the same site need no question.
-            DownloadUtil.cookieDomain(url) == DownloadUtil.cookieDomain(openerUrl) -> {
+            // "Open in a new tab" links of the same site and "Continue with Google" need no question.
+            isSignIn(url) || DownloadUtil.cookieDomain(url) == DownloadUtil.cookieDomain(openerUrl) -> {
                 tab.accept()
                 host.openTab(tab)
                 return false
@@ -423,6 +459,7 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
             view.stopLoading()
             return
         }
+        view.addMissingPartsLate()
         tab.nextUrl = null
         if (BrowserSession.undecidedPopup?.opener === tab) BrowserSession.undecidedPopup = null
         if (url != tab.pageUrl) {
@@ -439,6 +476,8 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
         updateNavigation(view)
         tab.guessedUrl = null
         tab.historyIndex = view.copyBackForwardList().currentIndex
+        // The WebView does not say the title again when a page is only reloaded.
+        if (tab.title.isBlank()) tab.title = view.title.orEmpty()
         CookieManager.getInstance().flush()
     }
 
@@ -480,6 +519,14 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
         handler.cancel()
         if (error.url == tab.nextUrl) view.context.makeToast(R.string.browser_not_secure)
     }
+
+    /** Asked by servers without a login page of their own. Without this, only "401" is shown. */
+    override fun onReceivedHttpAuthRequest(
+        view: WebView,
+        handler: HttpAuthHandler,
+        site: String,
+        realm: String?,
+    ) = host.askForPassword(site, handler)
 
     /** Without this, a page that crashes or needs too much memory closes the whole app. */
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -529,6 +576,28 @@ private class TabChromeClient(private val tab: BrowserTab, private val host: Bro
     }
 
     override fun onCloseWindow(window: WebView) = host.closeTab(tab)
+
+    /** Chrome plays protected videos without asking. The camera and the microphone need an answer. */
+    override fun onPermissionRequest(request: PermissionRequest) {
+        val wanted = request.resources
+        val isDevice =
+            PermissionRequest.RESOURCE_VIDEO_CAPTURE in wanted ||
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE in wanted
+        when {
+            isDevice -> host.askForDevices(request)
+            PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in wanted ->
+                request.grant(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+            else -> request.deny()
+        }
+    }
+
+    override fun onPermissionRequestCanceled(request: PermissionRequest) = host.cancelDevices(request)
+
+    /** This app does not use the location. Without an answer, the page would wait for it forever. */
+    override fun onGeolocationPermissionsShowPrompt(
+        origin: String,
+        callback: GeolocationPermissions.Callback,
+    ) = callback.invoke(origin, false, false)
 
     override fun onShowFileChooser(
         webView: WebView,
