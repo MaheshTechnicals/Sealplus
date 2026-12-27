@@ -5,13 +5,16 @@ All notable changes (starting from v1.7.3) to stable releases will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [4.0.0] - 2026-12-27
+
+The biggest update so far: the whole app has a new design, downloads are several times faster, and the
+in-app browser finds videos on almost every site.
 
 ### 🎨 A New Look
 
 * **One Design for the Whole App** — Every page, dialog, sheet, menu and message was drawn again with the same type, spacing and colors: quiet surfaces, dark ink, and the red of the logo only where a download starts or runs. The gradients, glows and colored boxes are gone
 * **Navigation at the Bottom** — Home, Downloads, Tools and Settings are always one tap away. The side menu is gone. On tablets and in landscape the navigation is at the side
-* **Home** — Paste a link right at the top. Below it are the running downloads and the latest files, with more of them on one screen
+* **Home** — Paste a link right at the top. Below it are the running downloads and the latest files, with more of them on one screen. The version of the app is next to its name
 * **Normal Sizes** — Page titles, buttons, rows and pictures have standard sizes instead of filling the screen
 * **Choosing a Format** — What you chose, its size and the download button stay at the bottom while you scroll
 * **Every Screen** — Pages fit small phones, large text, landscape, foldable phones and tablets
@@ -62,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Your Languages or All** — "Preset" takes the languages of your settings, and the automatic captions when nobody wrote subtitles. "Custom" lists every language of the video, with a search
 * **File Type** — Keep the original file, or get SRT, VTT, ASS or LRC. From YouTube, SRT comes without the repeated lines of converted captions
 * **Lists and Many Links** — Also for whole playlists and for several links at once
-* **In More Tools** — "Subtitle Download" opens the sheet with this choice
+* **In Tools** — "Subtitles" opens the sheet with this choice
 * **Clear Messages** — When a video has no subtitles in your languages, the app says which ones it has
 
 ### 🌍 Blocked in Your Country
@@ -81,8 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Servers That Slow You Down** — Many video sites send only the first megabytes of each connection fast. Files from them now come in small parts, each at full speed. With Aria2 on, such a download became slow after some seconds. A video of 550 MB took 110 seconds and takes 38 now
 * **Servers With a Limit** — When a site does not accept so many connections, the app goes on with fewer instead of only one
 * **Keeps Going** — When single parts of a file fail, only these are loaded again, and what is there already is kept
-* **Full Speed** — YouTube sends the start of each request fast and the rest slowly, and many other sites limit each connection. Files are loaded in small parts now, eight at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many
-* **Steady Speed** — Some videos were much slower than others. While a server is slow, the app now uses up to 24 connections, as long as that helps, and replaces a connection that hangs or is much slower than the others. YouTube formats that come as one file are preferred to slower streams, also when Aria2 is on
+* **Full Speed** — YouTube sends the start of each request fast and the rest slowly, and many other sites limit each connection. Files are loaded in small parts now, 16 at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many
+* **Steady Speed** — Some videos were much slower than others. While a server is slow, the app now uses up to 24 connections for YouTube and 32 for other sites, as long as that helps, and replaces a connection that hangs or is much slower than the others. YouTube formats that come as one file are preferred to slower streams, also when Aria2 is on
 * **Fast from the First Download** — The first download after an update of the app or of yt-dlp was slower than all others
 * **Screen Off** — Downloads longer than two hours no longer stall when the screen is off, and up to Android 13 the Wi-Fi keeps its full speed
 * **Merging Several Times Faster** — Video and audio were written to the file up to six times: for merging, subtitles and metadata, each time once more to move its index to the front. It is done in one go now, which took 8 seconds instead of 37 for a video of 1 GB
@@ -139,6 +142,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Smooth Format List after Sharing** — When a link was shared from YouTube, that app went on drawing behind the format list, which made scrolling slow and let the page flicker. It is stopped now while the list is open. The cards also need much less work, and the next ones are ready before they are scrolled to
 * **Straight to Home** — Tapping a notification opens the app without the start animation
 * **Update Dialog** — Tapping "Update" shows the progress at once instead of nothing until GitHub answers, tapping again no longer starts a second download of the same file, and closing the dialog stops the download
+
+### 🛠️ Project
+
+* **Website and README** — Both have the new look and new screenshots
+* **Release Texts** — The notes of a release and the Telegram message are files in `.github/release`. The workflow stops when they are not about the version that is built
 
 ## [3.2.0] - 2026-12-25
 

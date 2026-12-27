@@ -5,6 +5,9 @@ run-name: Build Release APK (${{ inputs.release_type || github.event.release.tag
 # To go public, press "Publish release" on that draft: the same APKs are released and Telegram
 # is told. "release" builds and goes public at once. "telegram" builds nothing and only sends the
 # Telegram message for the latest public release again.
+#
+# What people read is in .github/release: notes.md for GitHub and the update dialog of the app,
+# telegram.html for the channel. Both have to name the version that is released.
 on:
   workflow_dispatch:
     inputs:
@@ -84,6 +87,18 @@ jobs:
         fi
         echo "MODE=${MODE}" >> "$GITHUB_OUTPUT"
 
+    - name: Check the release texts
+      if: steps.release_config.outputs.MODE != 'apk'
+      env:
+        TAG: v${{ steps.version.outputs.VERSION }}
+      run: |
+        for FILE in .github/release/notes.md .github/release/telegram.html; do
+          if ! grep -qwF "$TAG" "$FILE"; then
+            echo "::error file=$FILE::This text is not about $TAG. Write what is new in $TAG first."
+            exit 1
+          fi
+        done
+
     - name: Set up JDK 21
       uses: actions/setup-java@v6
       with:
@@ -132,6 +147,16 @@ jobs:
         ls -lh app/build/outputs/apk/generic/release/*.apk
         echo "BUILT_ON=$(date -u '+%B %d, %Y at %H:%M UTC')" >> "$GITHUB_OUTPUT"
 
+    - name: Write the release notes
+      if: steps.release_config.outputs.MODE != 'apk'
+      env:
+        BUILT_ON: ${{ steps.apks.outputs.BUILT_ON }}
+      run: |
+        {
+          cat .github/release/notes.md
+          printf '\n---\n\nBuilt on: %s\nCommit: %s\n' "$BUILT_ON" "$GITHUB_SHA"
+        } > "$RUNNER_TEMP/notes.md"
+
     - name: Create Release
       id: create_release
       if: steps.release_config.outputs.MODE != 'apk'
@@ -140,56 +165,7 @@ jobs:
         tag_name: v${{ steps.version.outputs.VERSION }}
         target_commitish: ${{ github.sha }}
         name: Seal Plus v${{ steps.version.outputs.VERSION }}
-        body: |
-          ## ✨ Seal Plus v3.2.0 - In-App Browser, 16 KB Devices, More Sites, Safer Downloads
-          
-          ---
-          
-          ### 🌐 In-App Browser
-          
-          * **Browser with Media Detection** — Open any site inside the app. Videos, audio and HLS/DASH streams are listed with resolution, bitrate, length and size
-          * **Smart File Names** — Downloads get the title and thumbnail of the page they were found on
-          * **Long-Press Downloads** — Long-press an image or a link to download it
-          
-          ### 🎬 Downloads
-          
-          * **New Phones Supported** — Downloads work on devices with 16 KB memory pages, where they always failed at the end
-          * **More Sites** — Browser impersonation for Dailymotion, TikTok and others on 64-bit ARM phones (#33, thanks @UnnamedPeople-Chin, PR #42)
-          * **aria2c Works** — Up to 16 connections per download
-          * **Format Sorting & Suggested Format** — Edit format sorting in the download sheet, also for playlists (#47). "Suggested" follows your quality settings
-          * **Subtitles, Playlists & Covers** — Automatic captions, playlist order and folders, and square covers work as expected (#38, thanks @UnnamedPeople-Chin, PR #45)
-          * **No More Failed Saves** — A download gets a new name when Android protects the old file (#50)
-          
-          ### 🔁 Queue & Background
-          
-          * **Retry Crash Fixed** — Retrying downloads no longer crashes the app, and the queue survives a restart (#36, thanks @UnnamedPeople-Chin, PR #43)
-          * **Quick Download** — Keeps running in the background and accepts a second link (thanks @UnnamedPeople-Chin, PR #46)
-          * **Battery Reminder Only Once** — The dialog no longer comes back on every start
-          
-          ### 🏠 Home, App Lock & Settings
-          
-          * **Clear All** — Empty "Recent downloads" at once (#37, thanks @UnnamedPeople-Chin, PR #44)
-          * **Reasons for Errors** — Failed downloads show why they failed
-          * **App Lock** — One wrong PIN no longer blocks the keypad, and biometric unlock is off until you turn it on (#48)
-          * **Settings That Did Nothing** — Notification sounds, cellular downloads, App Lock switches and more now work
-          * **Themed Icon** — The launcher icon follows the system colours (thanks @TreeNinjaPRO, PR #40)
-          
-          ### 📦 Installation
-          
-          Download the appropriate APK for your device:
-          - **Universal APK**: Works on all devices (recommended)
-          - **arm64-v8a**: For 64-bit ARM devices (most modern phones)
-          - **armeabi-v7a**: For 32-bit ARM devices
-          - **x86_64**: For 64-bit x86 devices
-          - **x86**: For 32-bit x86 devices
-          
-          ### 📜 Full Changelog
-          See [CHANGELOG.md](https://github.com/MaheshTechnicals/Sealplus/blob/main/CHANGELOG.md) for complete version history.
-          
-          ---
-          
-          Built on: ${{ steps.apks.outputs.BUILT_ON }}
-          Commit: ${{ github.sha }}
+        body_path: ${{ runner.temp }}/notes.md
         draft: ${{ steps.release_config.outputs.MODE == 'draft' }}
         prerelease: false
         # GitHub does not accept a draft as the latest release
@@ -275,9 +251,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read # look up the latest release
+      contents: read # look up the latest release and read the text
 
     steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+        sparse-checkout: .github/release
+
     - name: Send Telegram Notification to Channel
       continue-on-error: true
       env:
@@ -295,40 +276,17 @@ jobs:
         # "telegram" was chosen: there is no build to take the version from
         TAG=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
         
-        # Create a beautiful Telegram message with HTML formatting
-        MESSAGE="<b>🎉 New Release Available!</b> 🚀\n\n"
-        MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        MESSAGE+="📱 <b>App Name:</b> Seal Plus\n\n"
-        MESSAGE+="🏷️ <b>Version:</b> $TAG\n\n"
-        MESSAGE+="⬇️ <b>Download:</b> https://sealplus.in/\n\n"
-        MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        MESSAGE+="📋 <b>Changelog (v3.2):</b>\n\n"
-        MESSAGE+="<b>🌐 In-App Browser</b>\n"
-        MESSAGE+="  ➤ Finds videos, audio and streams on any page\n"
-        MESSAGE+="  ➤ File names and thumbnails come from the page\n\n"
-        MESSAGE+="<b>🎬 Downloads</b>\n"
-        MESSAGE+="  ➤ Work on new phones with 16 KB memory pages\n"
-        MESSAGE+="  ➤ More sites: Dailymotion, TikTok and others (thanks @UnnamedPeople-Chin)\n"
-        MESSAGE+="  ➤ aria2c with up to 16 connections\n"
-        MESSAGE+="  ➤ Format sorting for playlists, better subtitles\n\n"
-        MESSAGE+="<b>🔁 Queue &amp; Background</b>\n"
-        MESSAGE+="  ➤ Retry no longer crashes, the queue survives a restart\n"
-        MESSAGE+="  ➤ Battery reminder appears only once\n\n"
-        MESSAGE+="<b>🔐 App Lock &amp; Settings</b>\n"
-        MESSAGE+="  ➤ Keypad works after a wrong PIN, biometrics are opt-in\n"
-        MESSAGE+="  ➤ Notification and network switches work\n"
-        MESSAGE+="  ➤ Clear All on Home, themed icon (thanks @TreeNinjaPRO)\n\n"
-        MESSAGE+="━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        MESSAGE+="💡 <b>Note:</b> If your downloads failed at 100% on a new Android phone, this update fixes it.\n\n"
-        MESSAGE+="🕐 <i>Released: $(date -u '+%B %d, %Y at %H:%M UTC')</i>"
-        
-        # URL encode the message to avoid HTML parsing issues
-        MESSAGE_ENCODED=$(echo -ne "$MESSAGE" | jq -sRr @uri)
+        # On main, the text may already be about the next version
+        TEXT=.github/release/telegram.html
+        if ! grep -qwF "$TAG" "$TEXT"; then
+          echo "::error file=$TEXT::This text is not about $TAG, nothing was sent"
+          exit 1
+        fi
         
         # Send ONLY to Channel
         curl -sS --fail-with-body --retry 3 -X POST "https://api.telegram.org/bot${TGTOKEN}/sendMessage" \
           -d "chat_id=${TGCHANNEL}" \
-          -d "text=${MESSAGE_ENCODED}" \
+          --data-urlencode "text@$TEXT" \
           -d "parse_mode=HTML" \
           -d "disable_web_page_preview=false" \
           && echo "Telegram Channel notification sent" \
