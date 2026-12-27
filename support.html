@@ -119,6 +119,7 @@
     }
 
     .method-card {
+      scroll-margin-top: 90px; /* below the navigation, for links to #upi and #usdt */
       background: rgba(239,236,233,.04);
       border: 1px solid rgba(239,236,233,.08);
       border-radius: var(--radius-md);
@@ -307,7 +308,7 @@
       </p>
 
       <div class="methods-grid" aria-label="Support payment options">
-        <div class="method-card">
+        <div class="method-card" id="upi">
           <div class="method-header">
             <div class="method-logo">
               <img src="site/assets/img/google_pay.webp" alt="UPI logo" width="36" height="36" loading="lazy" />
@@ -355,7 +356,7 @@
           </div>
         </div>
 
-        <div class="method-card">
+        <div class="method-card" id="usdt">
           <div class="method-header">
             <div class="method-logo" style="background:#ffffff; padding:6px;">
               <img src="site/assets/img/bitcoin.webp" alt="Crypto logo" width="36" height="36" loading="lazy" />

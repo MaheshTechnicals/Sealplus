@@ -1,66 +1,139 @@
 <div align="center">
 
-<img src="site/assets/img/icon-192.png" width="88" alt="">
+<img src="site/assets/img/icon-192.png" width="88" alt="Seal Plus app icon">
 
-# Seal Plus
+# Seal Plus: open source video downloader for Android
 
-**Videos and music from more than 1,000 sites, saved on your Android phone.**<br>
-Free, open source, no ads, no account.
+**Download videos, music, playlists and subtitles from YouTube, Instagram, Facebook, TikTok, X (Twitter) and more than 1,000 other sites.**<br>
+Free, no ads in the app, no account. Powered by yt-dlp.
 
-[![Release](https://img.shields.io/github/v/release/MaheshTechnicals/Sealplus?style=flat-square&label=release&color=D22F3A)](https://github.com/MaheshTechnicals/Sealplus/releases/latest)
+[![Latest version of Seal Plus](https://img.shields.io/github/v/release/MaheshTechnicals/Sealplus?style=flat-square&label=release&color=D22F3A)](https://github.com/MaheshTechnicals/Sealplus/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/MaheshTechnicals/Sealplus/total?style=flat-square&color=2b2a28)](https://github.com/MaheshTechnicals/Sealplus/releases)
 [![Stars](https://img.shields.io/github/stars/MaheshTechnicals/Sealplus?style=flat-square&color=2b2a28)](https://github.com/MaheshTechnicals/Sealplus/stargazers)
-[![Android 7+](https://img.shields.io/badge/Android-7.0%2B-2b2a28?style=flat-square)](#download)
+[![Android 7+](https://img.shields.io/badge/Android-7.0%2B-2b2a28?style=flat-square)](#download-seal-plus-apk-latest-version)
 [![License](https://img.shields.io/github/license/MaheshTechnicals/Sealplus?style=flat-square&color=2b2a28)](LICENSE)
 
-**[Download](#download)** · [Website](https://sealplus.in/) · [What's new](CHANGELOG.md) · [Telegram](https://t.me/maheshtechnicals) · [YouTube](https://youtube.com/@maheshtechnicals)
+**[Download APK](https://sealplus.in/download.html)** · [Website](https://sealplus.in/) · [What's new](CHANGELOG.md) · [Telegram](https://t.me/maheshtechnicals) · [YouTube](https://youtube.com/@maheshtechnicals)
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/hero-dark.webp">
-  <img src=".github/images/hero-light.webp" width="900" alt="Seal Plus 4.0: the home page, the download sheet, the formats of a video and the in-app browser">
+  <img src=".github/images/hero-light.webp" width="900" alt="Seal Plus video downloader for Android: home page, download options, video formats up to 4K and the in-app browser">
 </picture>
 
+<br><br>
+
+<a href="https://www.paypal.com/paypalme/Varma161"><img src=".github/images/donate-paypal.png" width="158" alt="Donate to Seal Plus with PayPal"></a>
+<a href="https://github.com/sponsors/MaheshTechnicals"><img src=".github/images/donate-github.png" width="158" alt="Sponsor Seal Plus on GitHub"></a>
+<a href="https://sealplus.in/support.html#upi"><img src=".github/images/donate-upi.png" width="158" alt="Donate to Seal Plus with UPI"></a>
+<a href="https://sealplus.in/support.html#usdt"><img src=".github/images/donate-usdt.png" width="158" alt="Donate to Seal Plus with USDT"></a>
+
 </div>
 
-## What it does
+**Seal Plus** (also written *SealPlus*) is a free and open source video and audio downloader for Android. It is a complete app around [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste or share a link, choose video, audio or only the subtitles, and the file is saved on your phone. It is based on the [Seal app](https://github.com/JunkFood02/Seal) and adds a browser that finds videos, much faster downloads, proxies for blocked videos, App Lock and a new design.
+
+## Contents
+
+- [Download Seal Plus APK](#download-seal-plus-apk-latest-version)
+- [Features](#features)
+- [New in Seal Plus 4.0](#new-in-seal-plus-40)
+- [Supported sites](#supported-sites)
+- [How to use it](#how-to-use-it)
+- [Seal Plus vs Seal](#seal-plus-vs-seal)
+- [Questions and answers](#questions-and-answers)
+- [Support the project](#support-the-project)
+- [Build it yourself](#build-it-yourself)
+
+## Download Seal Plus APK (latest version)
+
+Get the APK from **[sealplus.in/download](https://sealplus.in/download.html)** or from the [releases on GitHub](https://github.com/MaheshTechnicals/Sealplus/releases/latest). Seal Plus needs Android 7.0 or newer and works without root.
+
+| APK | For |
+|---|---|
+| `arm64-v8a` | Almost every phone since 2017. **Take this one.** |
+| `armeabi-v7a` | Older phones with 32 bits |
+| `x86_64`, `x86` | Emulators and a few tablets |
+| `universal` | All of them, but three times as large |
+
+**To install it:** open the APK, allow installation from this source when Android asks, and tap **Install**. Later versions are offered inside the app, so you do not have to look for updates.
+
+> [!WARNING]
+> Only these two pages have the real app. Its package name is `com.maheshtechnicals.sealplus`. Do not install a "Seal Plus mod APK" from other sites: everything in the app is free already.
+
+## Features
 
 <div align="center">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="32%" alt="Home with running and finished downloads">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="32%" alt="The download sheet">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="32%" alt="The in-app browser with the videos of a page">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-home.jpg" width="32%" alt="Seal Plus home page with a running video download and recent files">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-download-sheet.jpg" width="32%" alt="Download options for video, audio, subtitles and playlists">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-browser.jpg" width="32%" alt="In-app browser that finds the videos of a web page">
 </div>
 
-### Paste a link, choose, done
+### Video downloader up to 4K and more
 
-Paste or share a link from any app. Take the video, only the sound, only the subtitles or a whole playlist. A preset downloads with one tap; **Custom** lists every format with its size.
+- Every format of a video in one list, with resolution, codec and size: 4K, 1440p, 1080p, 720p and smaller
+- Presets that download with one tap, in the quality and format you like (MP4, WebM or MKV)
+- The original sound of videos with dubbed tracks. Other languages can be picked
+- Clips from a part of a video, chapters, and SponsorBlock to leave out sponsored parts
+- Recording of live streams, with **Stop and save**
 
-- Up to 4K and more, with the original sound of dubbed videos
-- MP3, M4A and Opus, with cover and metadata
-- Subtitles as SRT, VTT, ASS or LRC, in the file or next to it
-- Clips, chapters, SponsorBlock and live recordings
+### Music and audio: MP3, M4A and Opus
 
-### A browser that finds the videos
+- Save only the sound of a video, or convert it to MP3
+- Cover picture, title and artist are written into the file
+- Whole playlists and albums from sites such as YouTube Music, SoundCloud and Bandcamp
 
-Open any site inside the app. Videos, songs and streams on the page are listed with their quality and size, also behind a login.
+### Browser with a built-in video downloader
 
-- Tabs, bookmarks, history, desktop site and an ad blocker
-- YouTube, Instagram, TikTok, X, Facebook and [the other sites of yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
-- Your own proxies for videos that are blocked in your country
+- Open any site in the app. Videos, songs and streams on the page are listed with quality and size
+- Finds MP4 files, HLS (M3U8) and DASH streams, also inside frames and behind a login
+- Tabs, bookmarks, history, find in page, desktop site and an ad blocker
+- Saves other files too, such as PDF and ZIP
 
-### Fast, and it keeps going
+### Playlists, channels and many links at once
 
-Files are loaded in many small parts at once, so servers that slow down a connection hardly matter. Downloads go on in the background, survive a restart, and continue where they stopped.
+- Choose single videos of a playlist or channel, or take all of them
+- Import many links in one go
+- Up to 8 downloads at the same time, the rest waits in the queue
 
-- Queue with pause, resume and retry, also from the notification
-- Only on Wi-Fi, a speed limit, and up to 8 downloads at a time
-- App Lock with PIN or fingerprint, and hidden files
+### Subtitles without the video
 
-## New in 4.0
+- Download subtitles or automatic captions in any language the video has
+- As SRT, VTT, ASS, LRC or the original file, next to the video or inside it
+
+### Fast downloads that keep going
+
+- Files are loaded in many small parts at once, so that servers which slow down a connection hardly matter
+- Pause, resume and retry, also from the notification. Downloads survive a restart of the phone
+- Optional Aria2, a speed limit, and downloads only on Wi-Fi
+
+### Videos that are blocked in your country
+
+- Add your own HTTP or SOCKS5 proxies. Each one is tested and shown with its country
+- For a blocked video, the app takes a proxy from the right country by itself. A VPN app works too
+
+### Private
+
+- App Lock with PIN or fingerprint, and a hidden list for downloads that nobody else should see
+- No ads, no trackers, no account
+
+<details>
+<summary><b>More screenshots</b></summary>
+<br>
+<div align="center">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-formats.jpg" width="30%" alt="Video formats from 144p to 4K with file sizes">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-downloads.jpg" width="30%" alt="List of downloaded videos and music">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6-subtitles.jpg" width="30%" alt="Subtitle languages of a video, to download as SRT, VTT, ASS or LRC">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7-playlist.jpg" width="30%" alt="Playlist downloader with selected videos">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8-proxies.jpg" width="30%" alt="Proxies by country for blocked videos">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9-light-theme.jpg" width="30%" alt="Seal Plus with the light theme">
+</div>
+</details>
+
+## New in Seal Plus 4.0
 
 - **A new design.** Every page was drawn again: calm, compact, with the navigation at the bottom. It fits small phones, tablets and landscape, and runs at 90 or 120 Hz.
-- **Several times faster.** Downloads in parts from every site, merging in one go, and YouTube formats that appear in seconds.
+- **Several times faster.** Downloads in parts, merging of video and audio in one go, and YouTube formats that appear in seconds.
 - **A real browser.** It finds videos inside frames, playlists and signed links, and sites see it as Chrome.
 - **Only the subtitles.** A download type of its own, also for playlists.
 - **Blocked in your country?** Add your proxies, and the app takes the right one by itself.
@@ -68,87 +141,116 @@ Files are loaded in many small parts at once, so servers that slow down a connec
 
 Everything else is in the [changelog](CHANGELOG.md).
 
-<details>
-<summary><b>More screenshots</b></summary>
-<br>
-<div align="center">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="30%" alt="The formats of a video">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="30%" alt="Finished downloads">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg" width="30%" alt="The languages of a video, for its subtitles">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.jpg" width="30%" alt="The videos of a playlist">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.jpg" width="30%" alt="Proxies of the user with their countries">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.jpg" width="30%" alt="The home page with the light theme">
-</div>
-</details>
+## Supported sites
 
-## Download
+Seal Plus uses yt-dlp, which knows more than 1,000 sites. Some of them:
 
-Get the APK from **[sealplus.in](https://sealplus.in/download.html)** or from the [releases on GitHub](https://github.com/MaheshTechnicals/Sealplus/releases/latest). It needs Android 7.0 or newer.
-
-| File | For |
+| | |
 |---|---|
-| `arm64-v8a` | Almost every phone since 2017. **Take this one.** |
-| `armeabi-v7a` | Older phones with 32 bits |
-| `x86_64`, `x86` | Emulators and a few tablets |
-| `universal` | All of them, but three times as large |
+| **Video** | YouTube, YouTube Shorts, Vimeo, Dailymotion, Rumble, Odysee, BiliBili, Niconico, TED, Archive.org |
+| **Social media** | Instagram (posts, Reels, stories), Facebook, TikTok, X (Twitter), Reddit, Pinterest, Tumblr, Bluesky, LinkedIn, VK, Snapchat Spotlight |
+| **Music** | YouTube Music, SoundCloud, Bandcamp, Mixcloud, Audiomack, JioSaavn |
+| **Live and clips** | Twitch, Kick, Streamable, Imgur, 9GAG, Coub |
 
-Open the file and allow the installation when Android asks. The app tells you when there is a new version, and installs it if you want.
+The full list is on the page [supported sites of yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). A site that is not on it often works with the in-app browser. Some sites need you to log in, and sites change often, so not every site works on every day.
 
-> [!WARNING]
-> Only these two pages have the real app. Do not install Seal Plus from other sites.
+## How to use it
 
-## Questions
+### How to download a video on Android
 
-<details>
-<summary><b>A download fails. What can I do?</b></summary>
-<br>
+1. In YouTube, Instagram or any other app, tap **Share** and choose **Seal Plus**. Or copy the link and paste it in the app.
+2. Choose **Video**. **Preset** downloads at once, **Custom** shows all formats.
+3. Tap **Download**. The file is saved in `Download/SealPlus` and appears in your gallery.
+
+### How to save a video as MP3
+
+Share the link, choose **Audio** and tap **Download**. To always get MP3, turn on the conversion in **Settings → Format**.
+
+### How to download a whole playlist
+
+Share the link of the playlist, choose **Playlist**, select the videos and tap **Download**.
+
+### How to download only the subtitles
+
+Share the link and choose **Subtitles**. **Preset** takes your languages, **Custom** lists every language of the video.
+
+### How to download a video from any website
+
+Open **Tools → Browser**, go to the page and play the video. Then tap **Downloads** at the bottom right, and choose the quality.
+
+### How to download private posts of your own account
+
+Open **Settings → Network → Cookies → Generate new cookies**, log in on the site and tap **Done**. The app then downloads what your account may see.
+
+## Seal Plus vs Seal
+
+Seal Plus is based on [Seal](https://github.com/JunkFood02/Seal) by JunkFood02. Both are free, open source and use yt-dlp. This is what is different:
+
+| | Seal Plus | Seal |
+|---|---|---|
+| In-app browser | Finds and downloads the videos of a page | Only to log in |
+| Subtitles without the video | Yes | No |
+| Proxies | Several, chosen by country | One for everything |
+| Downloads at the same time | 1 to 8, you choose | Up to 3 |
+| App Lock and hidden files | Yes | No |
+| Thumbnails, comments and video info | Tools of their own | No |
+| Design | Own colors, or those of the wallpaper | Material You |
+
+## Questions and answers
+
+### Is Seal Plus free and safe?
+
+Yes. The app is free and has no ads. Its source code is in this repository, and every APK is built from it by GitHub. Take the APK only from [sealplus.in](https://sealplus.in/) or from [GitHub](https://github.com/MaheshTechnicals/Sealplus/releases/latest).
+
+### Does it collect data?
+
+No. The app talks to the sites you open or download from, and to GitHub for updates and the list of sponsors. SponsorBlock and the test of your proxies are asked only when you use them.
+
+### Is Seal Plus on Google Play or F-Droid?
+
+No. You get it from the website and from GitHub, and the app updates itself.
+
+### Is there a version for PC, Windows or iPhone?
+
+No, Seal Plus is only for Android. On a computer you can use [yt-dlp](https://github.com/yt-dlp/yt-dlp) itself.
+
+### Is it an alternative to YTDLnis, NewPipe or 1DM?
+
+It can be. Like [YTDLnis](https://github.com/deniscerri/ytdlnis), it is an open source app for yt-dlp. [NewPipe](https://github.com/TeamNewPipe/NewPipe) is first of all a player, Seal Plus is made for downloading. Like 1DM, it has a browser that finds videos, and it is open source.
+
+### A download fails. What can I do?
 
 1. Update yt-dlp in **Settings → General**. Sites change often, and this solves most problems.
 2. Tap **Retry**. The app then tries other ways to get the file.
 3. If the site needs an account, log in with **Settings → Network → Cookies → Generate new cookies**.
 4. Still not working? Open the menu of the download, tap **Copy report**, and paste it into a [new issue](https://github.com/MaheshTechnicals/Sealplus/issues/new/choose).
 
-</details>
-
-<details>
-<summary><b>What is different from Seal?</b></summary>
-<br>
-
-Seal Plus is based on [Seal](https://github.com/JunkFood02/Seal) by JunkFood02. It adds the in-app browser, proxies per country, downloads in parts, App Lock and hidden files, tools for thumbnails, comments and video info, updates inside the app, and the new design.
-
-</details>
-
-<details>
-<summary><b>Does it collect data?</b></summary>
-<br>
-
-No. There are no ads, no trackers and no account. The app talks to the sites you open or download from, and to GitHub for updates and the list of sponsors. SponsorBlock and the test of your proxies are asked only when you use them. You can check it in the source code.
-
-</details>
-
-<details>
-<summary><b>Can it download from Netflix or other sites with DRM?</b></summary>
-<br>
+### Can it download from Netflix or other sites with DRM?
 
 No. Files protected by DRM cannot be saved, and the app says so when it finds one.
 
-</details>
-
-<details>
-<summary><b>Can I use my own yt-dlp commands?</b></summary>
-<br>
+### Can I use my own yt-dlp commands?
 
 Yes. Turn on **Settings → Custom command** and save as many templates as you like. They then appear in the download sheet.
 
-</details>
+### Am I allowed to download every video?
 
-Please download only what you are allowed to.
+No. Please download only what is yours, what is free to use, or what you have permission for, and follow the rules of the site.
 
 ## Support the project
 
-Seal Plus is free and stays free. If it helps you, you can [support the development](https://sealplus.in/support.html) with UPI, [PayPal](https://www.paypal.com/paypalme/Varma161), [GitHub Sponsors](https://github.com/sponsors/MaheshTechnicals) or USDT. Thank you to all [sponsors](https://sealplus.in/#sponsor-strip)!
+Seal Plus is free and stays free. If it helps you, your donation pays for its updates and tests.
 
-A star, a [translation](https://hosted.weblate.org/projects/seal/) or a good bug report helps as well.
+<div align="center">
+
+<a href="https://www.paypal.com/paypalme/Varma161"><img src=".github/images/donate-paypal.png" width="158" alt="Donate to Seal Plus with PayPal"></a>
+<a href="https://github.com/sponsors/MaheshTechnicals"><img src=".github/images/donate-github.png" width="158" alt="Sponsor Seal Plus on GitHub"></a>
+<a href="https://sealplus.in/support.html#upi"><img src=".github/images/donate-upi.png" width="158" alt="Donate to Seal Plus with UPI"></a>
+<a href="https://sealplus.in/support.html#usdt"><img src=".github/images/donate-usdt.png" width="158" alt="Donate to Seal Plus with USDT"></a>
+
+</div>
+
+Thank you to all [sponsors](https://sealplus.in/#sponsor-strip)! A star, a [translation](https://hosted.weblate.org/projects/seal/) or a good bug report helps as well.
 
 ## Build it yourself
 
