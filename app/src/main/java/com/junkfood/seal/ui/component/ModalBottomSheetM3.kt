@@ -16,13 +16,21 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** Every sheet that comes from below. On a wide screen it stays in the middle. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,6 +43,14 @@ fun SealModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
+    // When a row appears at the moment when the sheet comes to rest, the sheet stays where it was, and
+    // its buttons end below the screen. So it looks for its place again after each change.
+    var height by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sheetState, height) {
+        delay(300)
+        if (sheetState.targetValue == SheetValue.Expanded) sheetState.expand()
+    }
+
     ModalBottomSheet(
         modifier = modifier,
         onDismissRequest = onDismissRequest,
@@ -46,7 +62,13 @@ fun SealModalBottomSheet(
         contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = { SheetHandle() },
     ) {
-        Column(modifier = Modifier.padding(contentPadding).padding(bottom = 16.dp), content = content)
+        Column(
+            modifier =
+                Modifier.onSizeChanged { height = it.height }
+                    .padding(contentPadding)
+                    .padding(bottom = 16.dp),
+            content = content,
+        )
     }
 }
 

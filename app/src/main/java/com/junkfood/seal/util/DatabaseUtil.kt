@@ -7,6 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.junkfood.seal.App
 import com.junkfood.seal.App.Companion.applicationScope
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.R
@@ -20,10 +21,12 @@ import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.database.objects.OptionShortcut
 import com.junkfood.seal.database.objects.SavedCommentSet
 import com.junkfood.seal.database.objects.SavedVideoInfo
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(database: SupportSQLiteDatabase) {
@@ -227,6 +230,11 @@ object DatabaseUtil {
     fun getTemplateFlow() = dao.getTemplateFlow()
 
     fun getCookiesFlow() = dao.getCookieProfileFlow()
+
+    /** Known before the download sheet opens, so that it has its full height from the start. */
+    val cookieProfiles =
+        dao.getCookieProfileFlow()
+            .stateIn(App.applicationScope, SharingStarted.Eagerly, emptyList())
 
     fun getShortcuts() = dao.getOptionShortcuts()
 

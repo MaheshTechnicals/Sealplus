@@ -81,6 +81,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -573,7 +574,24 @@ fun HomePage(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SealDrawing(size = 30.dp, color = MaterialTheme.sealColors.action)
-                        Text("Seal Plus", style = MaterialTheme.typography.titleLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Seal Plus",
+                                modifier = Modifier.alignByBaseline(),
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                            )
+                            // Without "-debug" and the like.
+                            val version = App.packageInfo.versionName?.substringBefore('-')
+                            Text(
+                                text = "v$version",
+                                modifier = Modifier.alignByBaseline(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 },
                 actions = {

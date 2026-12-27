@@ -916,7 +916,7 @@ private fun AdditionalSettings(
     onNavigateToCookieGeneratorPage: (String) -> Unit = {},
     onPreferenceUpdate: () -> Unit,
 ) {
-    val cookiesProfiles by DatabaseUtil.getCookiesFlow().collectAsStateWithLifecycle(emptyList())
+    val cookiesProfiles by DatabaseUtil.cookieProfiles.collectAsStateWithLifecycle()
     var showCookiesDialog by rememberSaveable { mutableStateOf(false) }
 
     // A download of the subtitles alone always has them, and a command says it itself.

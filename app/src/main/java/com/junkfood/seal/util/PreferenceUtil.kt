@@ -303,7 +303,8 @@ private val BooleanPreferenceDefaults =
 private val IntPreferenceDefaults =
     mapOf(
         TEMPLATE_ID to 0,
-        CONCURRENT to 8,
+        // Parts of a file at the same time. More are added while a server is slow.
+        CONCURRENT to 16,
         LANGUAGE to SYSTEM_DEFAULT,
         PALETTE_STYLE to 0,
         DARK_THEME_VALUE to DarkThemePreference.ON,
