@@ -164,6 +164,11 @@
       "id": 33,
       "name": "LemynLyme",
       "METHOD": "PAYPAL"
+    },
+    {
+      "id": 34,
+      "name": "ASSIST.HUB",
+      "METHOD": "PAYPAL"
     }
   ]
 }
