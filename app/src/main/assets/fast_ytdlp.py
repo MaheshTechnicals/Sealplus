@@ -5,14 +5,16 @@
 2. yt-dlp can keep YouTube's player, which takes most of the time of reading a video. This is off
    because yt-dlp does not delete old players. The app does that itself (FastYtDlp.kt).
 3. YouTube sends the first megabytes of each request fast and the rest slowly, and many other
-   sites limit each connection. The copy asks for small parts, several at once.
+   sites limit each connection. The copy asks for small parts, several at once. A server that is
+   fast but takes long to answer, such as Google Drive, is asked for several parts in one go.
 4. Some servers are far away or busy. The copy then uses more connections, as long as that helps,
    and replaces a connection that hangs or is much slower than the others.
 5. A live stream is recorded by ffmpeg, which kept to itself how much it has. The copy prints it.
 6. To join picture and sound, yt-dlp wrote the whole file up to six times: for the sound, the
    subtitles and the metadata, each time once more to move the index to the start. The copy does
    all of it at once, and says how far it is.
-7. A file that is there is not given up because its picture or its metadata cannot be added.
+7. A file that is there is not given up because its picture or its metadata cannot be added, or
+   because it cannot be turned into another kind of file.
 8. Many sites look at the country only for their pages. The file then comes without the proxy of the
    user, which is faster and does not use up the data of their plan.
 
@@ -26,7 +28,7 @@ import zipfile
 EJS = 'yt_dlp/extractor/youtube/jsc/_builtin/ejs.py'
 DOWNLOAD = 'yt_dlp/YoutubeDL.py'
 FRAGMENTS = 'yt_dlp/downloader/fragment.py'
-DASH = 'yt_dlp/downloader/dash.py'
+PARTS = 'yt_dlp/downloader/parts.py'
 HTTP = 'yt_dlp/downloader/http.py'
 EXTERNAL = 'yt_dlp/downloader/external.py'
 NETWORK = 'yt_dlp/networking/_requests.py'
@@ -38,6 +40,10 @@ CHANGES = {
 ''', '''    def dl(self, name, info, subtitle=False, test=False):
         if not subtitle and not test and not info.get('is_ready'):
             return _download(self, name, info)
+''', 1),
+        ('''        fd = get_suitable_downloader(info, params, to_stdout=(name == '-'))(self, params)
+''', '''        fd = (PartsFD if info.get('in_parts') else get_suitable_downloader(
+            info, params, to_stdout=(name == '-')))(self, params)
 ''', 1),
         ('''            if self.params.get('ignoreerrors') is True:
                 self.report_error(e)
@@ -63,22 +69,6 @@ CHANGES = {
                 raise IncompleteRead(0)
             request = Request(url, request_data, headers, extensions=request_extensions)
 ''', 1),
-        # An error of a site that may not like several connections. One connection then goes on.
-        ('''                elif err.status < 500 or err.status >= 600:
-                    # Unexpected HTTP error
-''', '''                elif err.status < 500 or err.status >= 600 or watch and watch.is_optional:
-                    # Unexpected HTTP error
-''', 1),
-        ('''                data_len = int(data_len) + ctx.resume_len
-''', '''                data_len = int(data_len) + ctx.resume_len
-                if info_dict.get('size') not in (None, data_len):
-                    # Not the part that was asked for
-                    if os.path.exists(ctx.tmpfilename):
-                        os.remove(ctx.tmpfilename)
-                    raise IncompleteRead(data_len, info_dict['size'])
-''', 1),
-        ("RetryManager(self.params.get('retries'), self.report_retry)",
-         "RetryManager(2 if watch and watch.is_optional else self.params.get('retries'), self.report_retry)", 1),
         ('    HTTPError,\n    TransportError,\n', '    HTTPError,\n    IncompleteRead,\n    TransportError,\n', 1),
         # A large block would hide for a long time that the connection has become slow.
         ('''                    block_size = self.best_block_size(after - before, len(data_block))
@@ -99,28 +89,17 @@ CHANGES = {
                     raise NextFragment
 ''', 1),
     ),
-    DASH: (
-        ('''                'url': fragment_url,
-            }
-''', '''                'url': fragment_url,
-                'byte_range': fragment.get('byte_range'),
-            }
-''', 1),
-    ),
     # Connections that do not fit in here are closed after each part.
     NETWORK: (
         ('            max_retries=urllib3.util.retry.Retry(False),\n',
          '            max_retries=urllib3.util.retry.Retry(False),\n            pool_maxsize=32,\n', 1),
     ),
     FRAGMENTS: (
-        ('class FragmentFD(FileDownloader):\n',
-         'class FragmentFD(FileDownloader):\n    NEEDS_ALL_PARTS = True\n', 1),
         ('import contextlib\n', 'import collections\nimport contextlib\n', 1),
         ('import struct\nimport time\n', 'import struct\nimport threading\nimport time\n', 1),
         ('''            'downloader_options': info_dict.get('downloader_options', {}),
 ''', '''            'downloader_options': info_dict.get('downloader_options', {}),
             'watch': ctx.get('watch'),
-            'size': traverse_obj(info_dict, ('fragments', ctx['fragment_index'] - 1, 'size')),
 ''', 1),
         # The other parts are not needed any more.
         ('''                self.report_error(f'fragment {frag_index} not found, unable to continue')
@@ -158,18 +137,12 @@ CHANGES = {
             if not part.endswith('.part'))
         progress = ProgressCalculator(resume_len)
 ''', 1),
-        ('''                    if not self._download_fragment(
-                            ctx, fragment['url'], info_dict, headers, info_dict.get('request_data')):
-''', '''                    if not ctx['watch'].download(
-                            self._download_fragment, frag_index,
-                            ctx, fragment['url'], info_dict, headers, info_dict.get('request_data')):
-''', 1),
         # A link that YouTube refuses stays refused. The app then gets a new one.
         ('''                except (HTTPError, IncompleteRead) as err:
 ''', '''                except (HTTPError, IncompleteRead) as err:
                     # The server may not like so many connections.
                     ctx['watch'].top = ctx['watch'].threads
-                    if ctx['watch'].is_optional or getattr(err, 'status', None) == 403 and (
+                    if getattr(err, 'status', None) == 403 and (
                             info_dict.get('filesize') or YOUTUBE in fragment['url']):
                         raise
 ''', 1),
@@ -213,9 +186,27 @@ CHANGES = {
         if returncode not in variadic(expected_retcodes):
 ''', '''        stderr, returncode = _run_and_report(cmd, self.to_screen)
         if returncode and 'codec not currently supported in container' in stderr and '0' in cmd:
-            # Captions of US television. They are in the picture as well.
-            stderr, returncode = _run_and_report([*cmd[:-1], '-map', '-0:s', cmd[-1]], self.to_screen)
+            # Captions of US television are in the picture as well. Others are kept: MP4 has its own
+            # kind of subtitles.
+            change = ['-map', '-0:s'] if 'eia_608' in stderr else ['-c:s', 'mov_text']
+            stderr, returncode = _run_and_report([*cmd[:-1], *change, cmd[-1]], self.to_screen)
         if returncode not in variadic(expected_retcodes):
+''', 1),
+        # MP4 cannot hold everything, for example the fonts of subtitles. The file is good as it is.
+        ('''        self.run_ffmpeg(filename, outpath, self._options(target_ext))
+
+        info['filepath'] = outpath
+''', '''        try:
+            self.run_ffmpeg(filename, outpath, self._options(target_ext))
+        except FFmpegPostProcessorError as error:
+            if self._ACTION != 'remuxing':
+                raise
+            if os.path.exists(outpath):
+                os.remove(outpath)
+            self.report_warning(f'{error}. The file stays {source_ext}')
+            return [], info
+
+        info['filepath'] = outpath
 ''', 1),
         ('''        self.run_ffmpeg_multiple_files(info['__files_to_merge'], temp_filename, args)
         os.rename(temp_filename, filename)
@@ -251,9 +242,6 @@ CHANGES = {
 WATCH = '''
 
 YOUTUBE = '.googlevideo.com/'
-NO_LIMIT = 1000
-# So many parts show that a server can be asked for parts.
-PROVEN = 4
 
 
 class _Watch:
@@ -263,18 +251,12 @@ class _Watch:
 
     def __init__(self, info, threads):
         is_youtube = YOUTUBE in (info.get('url') or '')
-        # A download in parts from a site that did not ask for it. One connection works as well.
-        self.is_optional = bool(info.get('is_optional'))
         self.is_over = False
-        self.first_timeout = 6 if is_youtube else 8 if self.is_optional else 15
+        self.first_timeout = 6 if is_youtube else 15
         # Many sites give each connection only a little, whatever the phone can take.
         self.threads = threads
-        self.most = self.top = max(threads, 24 if is_youtube else 32 if self.is_optional else 16)
+        self.most = self.top = max(threads, 24 if is_youtube else 16)
         self.pool, self.lock = None, threading.Lock()
-        self.limit, self.running, self.waiting, self.refused = NO_LIMIT, set(), set(), set()
-        self.free, self.refused_at = threading.Condition(), 0
-        # The caller has this list too.
-        self.done = info.get('done') or []
         self.time, self.bytes, self.best = 0, 0, 0
         self.speeds = collections.deque(maxlen=12)
 
@@ -290,7 +272,7 @@ class _Watch:
         with self.lock:
             now = time.monotonic()
             seconds, speed = now - self.time, (downloaded - self.bytes) / (now - self.time)
-            if seconds < self.SECONDS or self.threads >= self.top or self.limit < NO_LIMIT:
+            if seconds < self.SECONDS or self.threads >= self.top:
                 return
             is_first, self.time, self.bytes = not self.time, now, downloaded
             if is_first:
@@ -317,59 +299,9 @@ class _Watch:
             # Another version of Python
             self.top = self.threads
 
-    def download(self, fetch, part, *args):
-        \"\"\"Gets one part. When the server does not like so many connections, there will be fewer\"\"\"
-        failures = 0
-        while True:
-            self._wait_for_turn(part)
-            try:
-                return fetch(*args)
-            except (HTTPError, IncompleteRead):
-                if not self._can_do_with_fewer(part):
-                    self.is_over = self.is_over or self.is_optional
-                    raise
-            except DownloadError:
-                # The server has sent other parts. This one deserves some more time.
-                failures += 1
-                if not self.is_optional or self.is_over or len(self.done) <= PROVEN or failures > 3:
-                    self.is_over = self.is_over or self.is_optional
-                    raise
-            finally:
-                with self.free:
-                    self.running.discard(part)
-                    self.free.notify_all()
-            time.sleep(2 * failures or 0.5)
-
-    def _wait_for_turn(self, part):
-        with self.free:
-            self.waiting.add(part)
-            # The first part is the next one to be written.
-            while not self.is_over and (len(self.running) >= self.limit or part != min(self.waiting)):
-                self.free.wait(1)
-            self.waiting.remove(part)
-            self.running.add(part)
-            self.free.notify_all()
-
-    def _can_do_with_fewer(self, part):
-        if not self.is_optional or self.is_over:
-            return False
-        with self.free:
-            now, is_second_time = time.monotonic(), part in self.refused
-            self.refused.add(part)
-            if is_second_time and not self.speeds and self.running <= self.refused:
-                # Not too many: the server does not answer anyone.
-                return False
-            # All that were too many are refused at the same time.
-            if now - self.refused_at > 1:
-                if self.limit == 1:
-                    return False
-                self.limit, self.refused_at = max(min(self.limit, len(self.running)) // 2, 1), now
-            return True
-
     def on_finished(self, size, seconds):
         if size and seconds:
             self.speeds.append(size / seconds)
-            self.done.append(size)
 
     def should_reconnect(self, part, seconds, size):
         if seconds < 3 or len(self.speeds) < 4 or part.get('reconnects', 0) >= 3:
@@ -382,12 +314,11 @@ class _Watch:
 IN_PARTS = '''
 
 from .downloader import get_suitable_downloader
-from .downloader.fragment import PROVEN, FragmentFD
+from .downloader.parts import (
+    PART_SIZE, PROVEN, PageInstead, PartsFD, give_up, page_instead, prepare, state_file)
 from .networking import Request as _Request
-from .utils import parse_http_range, parse_qs, update_url_query, urljoin
+from .utils import parse_http_range, parse_qs, urljoin
 
-# Paused downloads count in parts of this size.
-PART_SIZE = 2 << 20
 PART_LINKS = re.compile(r'https://[^/]+\\.googlevideo\\.com/videoplayback\\?')
 
 
@@ -459,91 +390,477 @@ def _download_fast(ydl, name, info):
     done = [0]
     try:
         result = ydl.dl(name, {**parts, 'is_ready': True, 'done': done})
-        if result[0] or not parts.get('is_optional') or len(done) > PROVEN:
+        if result[0] or parts.get('in_parts') != 'other' or len(done) > PROVEN:
             return result
-    except Exception:
+    except Exception as error:
         # What is there already is kept for the next try. aria2c would begin again.
-        if not parts.get('is_optional') or len(done) > PROVEN:
+        if parts.get('in_parts') != 'other' or len(done) > PROVEN or isinstance(error, PageInstead):
             raise
     ydl.to_screen('[download] Going on without parts')
     # Nothing has failed yet.
     ydl._download_retcode = exit_code
-    # What is there so far has no gaps. The parts after it are not needed any more.
-    folder, start = os.path.split(f'{name}.part-Frag')
-    for file in os.listdir(folder or '.'):
-        if file.startswith(start):
-            os.remove(os.path.join(folder, file))
-    if os.path.exists(f'{name}.ytdl'):
-        os.remove(f'{name}.ytdl')
+    give_up(f'{name}.part')
     return ydl.dl(name, {**info, 'is_ready': True})
 
 
 def _in_parts(ydl, name, info):
-    \"\"\"The same download as a list of small parts, or unchanged if that is not possible
+    \"\"\"The same download for PartsFD, or unchanged if that is not possible\"\"\"
+    part = f'{name}.part'
+    size = _size_for_parts(ydl, info, os.path.exists(state_file(part)))
+    if not size or not prepare(part, size):
+        # A single connection cannot go on with a file that has gaps.
+        give_up(part)
+        return info
+    return {
+        **info,
+        'filesize': size,
+        'downloader_options': {},
+        'in_parts': 'youtube' if PART_LINKS.match(info['url']) else 'other',
+    }
+
+
+def _size_for_parts(ydl, info, has_begun):
+    \"\"\"The size of a file that can be loaded in parts, else None
 
     Also when aria2c is on. It asks each connection for a long piece of the file, and many servers
     are only fast at the beginning of an answer. It gets what cannot be loaded in parts.
     \"\"\"
     url = info.get('url') or ''
-    is_youtube = PART_LINKS.match(url)
     other_downloader = ydl.params.get('external_downloader') or {}
     if (info.get('protocol') not in ('http', 'https') or info.get('fragments')
             or info.get('is_live') or info.get('request_data') or info.get('impersonate')
             or info.get('section_start') or info.get('section_end')
             or (ydl.params.get('concurrent_fragment_downloads') or 1) < 2
-            or isinstance(other_downloader, str)
-            or not getattr(FragmentFD, 'NEEDS_ALL_PARTS', False)
-            or not _can_go_on_in_parts(name)):
-        return info
-    if is_youtube:
+            or isinstance(other_downloader, str)):
+        return None
+    if PART_LINKS.match(url):
         size = info.get('filesize') or int_or_none(parse_qs(url).get('clen', [None])[0])
     else:
-        size = _size_if_parts_work(ydl, info)
-    if not size or size < 2 * PART_SIZE:
-        return info
-    ranges = [(start, min(start + PART_SIZE, size)) for start in range(0, size, PART_SIZE)]
-    return {
-        **info,
-        'protocol': 'http_dash_segments',
-        'filesize': size,
-        'downloader_options': {},
-        'is_optional': not is_youtube,
-        'fragments': [{
-            'url': update_url_query(url, {'range': f'{start}-{end - 1}'}),
-            'size': end - start,
-        } if is_youtube else {
-            'url': url,
-            'byte_range': {'start': start, 'end': end},
-            'size': end - start,
-        } for start, end in ranges],
-    }
+        size = _size_if_parts_work(ydl, info, has_begun)
+    return size if size and size >= 2 * PART_SIZE else None
 
 
-def _size_if_parts_work(ydl, info):
+def _size_if_parts_work(ydl, info, has_begun):
     headers = {**(info.get('http_headers') or {}), 'Range': 'bytes=0-1', 'Accept-Encoding': 'identity'}
     try:
         with contextlib.closing(ydl.urlopen(_Request(info['url'], headers=headers))) as response:
             start, end, size = parse_http_range(response.headers.get('Content-Range'))
-            return size if response.status == 206 and (start, end) == (0, 1) else None
+            if response.status == 206 and (start, end) == (0, 1):
+                return size
+            page = page_instead(response)
+    except Exception:
+        if has_begun:
+            # Parts have worked before. What is there is worth another try.
+            raise
+        return None
+    if page:
+        # It would be saved as the video.
+        raise page
+    return None
+'''
+NEW_FILE = '''import collections
+import contextlib
+import os
+import re
+import threading
+import time
+
+from .common import FileDownloader
+from ..networking import Request
+from ..networking.exceptions import HTTPError, IncompleteRead, TransportError
+from ..utils import DownloadError, parse_http_range, update_url_query
+from ..utils.progress import ProgressCalculator
+
+PART_SIZE = 2 << 20
+# Up to 32 MB with one request
+MOST_AT_ONCE = 16
+# So many parts show that a server can be asked for parts.
+PROVEN = 4
+NO_LIMIT = 1000
+TO_DO, RUNNING, DONE = range(3)
+
+
+class NotThePart(TransportError):
+    \"\"\"The answer is not what was asked for\"\"\"
+
+
+class PageInstead(TransportError):
+    \"\"\"The site sent a page, which says itself what is wrong. Another try gets the same page\"\"\"
+
+
+def page_instead(answer):
+    if 'html' not in (answer.headers.get('Content-Type') or ''):
+        return None
+    try:
+        text = answer.read(20000).decode('utf-8', 'replace').lstrip()
     except Exception:
         return None
+    title = text[:1] == '<' and re.search('<title>([^<]+)', text)
+    return PageInstead(f'The site sent a page instead of the file: {title[1].strip()}') if title else None
 
 
-def _can_go_on_in_parts(name):
-    unfinished = f'{name}.part'
-    if not os.path.exists(unfinished):
+class PartsFD(FileDownloader):
+    \"\"\"Gets one file with several connections, each of which writes to its own place in the file
+
+    A file for each part would be simpler. But in the Downloads folder of a phone, making, renaming
+    and deleting a file takes longer than filling it. "<file>.part-done" says which parts are there.
+    \"\"\"
+    FAST_ENOUGH = 5 << 19  # 2.5 MB/s for each connection
+
+    def real_download(self, filename, info):
+        self.info, self.size, self.is_youtube = info, info['filesize'], info['in_parts'] == 'youtube'
+        self.threads = self.params.get('concurrent_fragment_downloads') or 1
+        # Many sites give each connection only a little, whatever the phone can take.
+        self.most = self.top = max(self.threads, 24 if self.is_youtube else 32)
+        self.rate_limit = self.params.get('ratelimit')
+        self.at_once, self.most_at_once = 1, 1 if self.is_youtube or self.rate_limit else MOST_AT_ONCE
+        self.lock = threading.Condition()
+        self.is_over, self.error = False, None
+        self.running, self.idle, self.limit, self.refused_at = set(), 0, NO_LIMIT, 0
+        self.refused, self.failures = set(), collections.Counter()
+        self.waits, self.speeds = collections.deque(maxlen=8), collections.deque(maxlen=12)
+        self.reconnects, self.slow_at = collections.Counter(), collections.deque(maxlen=3)
+        self.try_more_at, self.patience, self.usual_wait = 0, 15, 0
+        self.looked_at, self.bytes, self.best = 0, 0, 0
+        self.received, self.began, self.last_data = 0, time.monotonic(), time.monotonic()
+        # The caller looks at this.
+        self.finished = info.get('done', [])
+
+        name = self.temp_name(filename)
+        self.report_destination(filename)
+        self.file = os.open(name, os.O_RDWR | os.O_CREAT, 0o666)
+        self.state = _open_state(name, self.size)
+        marks = os.pread(self.state, -(-self.size // PART_SIZE), len(_head(self.size)))
+        self.parts = [DONE if mark == 49 else TO_DO for mark in marks]
+        self.have = [self._length(part) if state == DONE else 0 for part, state in enumerate(self.parts)]
+        self.downloaded, self.next, self.to_do = sum(self.have), 0, self.parts.count(TO_DO)
+        progress = ProgressCalculator(self.downloaded)
+        progress.total = self.size
+
+        workers = []
+        self._start(workers, self.threads)
+        while any(worker.is_alive() for worker in workers) and not self.error:
+            time.sleep(0.1)
+            self._look(workers)
+            progress.update(self.downloaded - progress._initial)
+            self._hook_progress({
+                'status': 'downloading', 'filename': filename, 'tmpfilename': name,
+                'downloaded_bytes': self.downloaded, 'total_bytes': self.size,
+                'speed': progress.speed.smooth or None, 'eta': progress.eta.smooth,
+                'elapsed': progress.elapsed,
+            }, info)
+        for worker in workers:
+            # Nobody may write to the file when others go on with it.
+            worker.join(10)
+        if any(worker.is_alive() for worker in workers):
+            raise self.error or DownloadError('A connection does not end')
+        if not self.error:
+            os.truncate(self.file, self.size)
+        os.close(self.file)
+        os.close(self.state)
+        if self.error:
+            raise self.error
+        os.remove(state_file(name))
+        self.try_rename(name, filename)
+        self._hook_progress({
+            'status': 'finished', 'filename': filename, 'downloaded_bytes': self.size,
+            'total_bytes': self.size, 'elapsed': time.monotonic() - self.began,
+        }, info)
         return True
-    try:
-        with open(f'{name}.ytdl', encoding='utf-8') as file:
-            count = json.load(file)['downloader']['current_fragment']['index']
-        # A download that was stopped while it wrote has a piece of the next part at the end.
-        if os.path.getsize(unfinished) < count * PART_SIZE:
+
+    def _length(self, part):
+        return min(self.size - part * PART_SIZE, PART_SIZE)
+
+    def _start(self, workers, count):
+        for _ in range(count):
+            workers.append(threading.Thread(target=self._work, daemon=True))
+            workers[-1].start()
+
+    def _look(self, workers):
+        \"\"\"Adds connections while they are slow, until that does not help any more\"\"\"
+        now = time.monotonic()
+        seconds = now - self.looked_at
+        if seconds < 2 or self.threads >= self.top or self.limit < NO_LIMIT or self.rate_limit:
+            return
+        is_first, speed = not self.looked_at, (self.downloaded - self.bytes) / seconds
+        self.looked_at, self.bytes = now, self.downloaded
+        if is_first:
+            return
+        if speed < self.best * 0.6:
+            # The server was fast only at the beginning. More connections can help now.
+            self.most, self.best = self.top, 0
+        if self.threads >= self.most:
+            return
+        if speed < self.best * 1.15:
+            self.most = self.threads
+            return
+        self.best = speed
+        if speed / self.threads < self.FAST_ENOUGH:
+            count = min(self.threads, self.most - self.threads)
+            self.threads += count
+            self._start(workers, count)
+
+    def _work(self):
+        try:
+            while parts := self._take():
+                self._get(parts)
+        except BaseException as error:
+            with self.lock:
+                self.error = self.error or error
+                self.is_over = True
+                self.lock.notify_all()
+
+    def _take(self):
+        \"\"\"The next parts to get with one request, or none when there is nothing left\"\"\"
+        with self.lock:
+            while not self.is_over:
+                while self.next < len(self.parts) and self.parts[self.next] == DONE:
+                    self.next += 1
+                if self.next == len(self.parts):
+                    return None
+                first = len(self.running) < self.limit and next(
+                    (part for part in range(self.next, len(self.parts)) if self.parts[part] == TO_DO), None)
+                if first is False or first is None:
+                    # Another connection may leave something to this one.
+                    self.idle += first is None
+                    self.lock.wait(1)
+                    self.idle -= first is None
+                    continue
+                # At the end, all connections should have something to do.
+                last = first + max(min(self.at_once, self.to_do // self.threads), 1)
+                taken = [first]
+                while taken[-1] + 1 < min(last, len(self.parts)) and self.parts[taken[-1] + 1] == TO_DO:
+                    taken.append(taken[-1] + 1)
+                for part in taken:
+                    self.parts[part] = RUNNING
+                self.to_do -= len(taken)
+                self.running.add(first)
+                return taken
+        return None
+
+    def _get(self, parts):
+        first, error = parts[0], None
+        start, end = first * PART_SIZE + self.have[first], parts[-1] * PART_SIZE + self._length(parts[-1])
+        asked_at = time.monotonic()
+        try:
+            with contextlib.closing(self._ask(start, end)) as answer:
+                waited = time.monotonic() - asked_at
+                count = 0
+                while count < len(parts):
+                    if not self._save(answer, parts[count]):
+                        self._on_slower(count)
+                        break
+                    count += 1
+                    self._share(parts, count)
+                else:
+                    self._learn(len(parts), waited, time.monotonic() - asked_at)
+        except (HTTPError, TransportError) as problem:
+            error = problem
+        finally:
+            with self.lock:
+                together = len(self.running)
+                self.running.discard(first)
+                for part in parts:
+                    if self.parts[part] == RUNNING:
+                        self.parts[part] = TO_DO
+                        self.to_do += 1
+                self.lock.notify_all()
+        if error and not self.is_over:
+            time.sleep(self._pause_after(error, first, together))
+
+    def _share(self, parts, count):
+        \"\"\"Leaves half of what is still to come to a connection that has nothing to do\"\"\"
+        with self.lock:
+            left = len(parts) - count
+            if not self.idle or self.to_do or left < 2 or len(self.speeds) < 4:
+                return
+            # The other one has to wait for the server first.
+            seconds = left * PART_SIZE / sorted(self.speeds)[len(self.speeds) // 2]
+            if seconds < 2 * self.usual_wait:
+                return
+            keep = count + (left + 1) // 2
+            for part in parts[keep:]:
+                self.parts[part] = TO_DO
+            self.to_do += len(parts) - keep
+            del parts[keep:]
+            self.lock.notify_all()
+
+    def _ask(self, start, end):
+        url, headers = self.info['url'], {**self.info['http_headers'], 'Accept-Encoding': 'identity'}
+        if self.is_youtube:
+            url = update_url_query(url, {'range': f'{start}-{end - 1}'})
+        else:
+            headers['Range'] = f'bytes={start}-{end - 1}'
+        # A server that has shown that it can answer gets less time.
+        timeout = 6 if self.is_youtube or len(self.speeds) >= 4 else 8
+        answer = self.ydl.urlopen(Request(url, headers=headers, extensions={'timeout': timeout}))
+        size = answer.headers.get('Content-Length')
+        if self.is_youtube and size == str(end - start) or not self.is_youtube and answer.status == 206 and (
+                parse_http_range(answer.headers.get('Content-Range'))[:2] == (start, end - 1)):
+            return answer
+        with contextlib.closing(answer):
+            raise page_instead(answer) or NotThePart(f'{size} bytes sent, {end - start} expected')
+
+    def _save(self, answer, part):
+        \"\"\"Writes one part. Returns False if a new connection should go on with it\"\"\"
+        began, before = time.monotonic(), self.have[part]
+        while (left := self._length(part) - self.have[part]) > 0:
+            block = answer.read(min(left, 16384 if self.rate_limit else 131072))
+            if not block:
+                raise IncompleteRead(self.have[part], left)
+            if self.is_over:
+                return False
+            position = part * PART_SIZE + self.have[part]
+            while block:
+                written = os.pwrite(self.file, block, position)
+                block, position = block[written:], position + written
+            now = time.monotonic()
+            with self.lock:
+                count = position - part * PART_SIZE - self.have[part]
+                self.have[part] += count
+                self.downloaded += count
+                self.received += count
+                self.last_data = now
+                ahead = self.rate_limit and self.received / self.rate_limit - (now - self.began)
+            if ahead and ahead > 0:
+                time.sleep(min(ahead, 5))
+            elif left > count and self._is_too_slow(part, now - began, self.have[part] - before):
+                return False
+        os.pwrite(self.state, b'1', len(_head(self.size)) + part)
+        with self.lock:
+            self.parts[part] = DONE
+            self.speeds.append(max(self.have[part] - before, 1) / max(time.monotonic() - began, 0.001))
+            self.finished.append(part)
+        return True
+
+    def _is_too_slow(self, part, seconds, size):
+        \"\"\"Whether the other connections are much faster\"\"\"
+        if seconds < 2 or len(self.speeds) < 4 or self.reconnects[part] >= 3:
             return False
-        os.truncate(unfinished, count * PART_SIZE)
-    except (OSError, ValueError, KeyError):
-        # It was begun in one piece.
+        if size / seconds > sorted(self.speeds)[len(self.speeds) // 2] / 4:
+            return False
+        self.reconnects[part] += 1
+        return True
+
+    def _learn(self, count, waited, seconds):
+        \"\"\"Asks for more at once while much of the time goes by before the server sends anything\"\"\"
+        with self.lock:
+            if self.most_at_once < MOST_AT_ONCE and 0 < self.try_more_at < time.monotonic():
+                # It may have been the network. If not, the next try comes later.
+                self.most_at_once *= 2
+                self.patience *= 2
+                self.try_more_at = time.monotonic() + self.patience
+            self.usual_wait = waited
+            if count < self.at_once:
+                return
+            self.waits.append(waited / seconds)
+            usual = sorted(self.waits)[len(self.waits) // 2]
+            if len(self.waits) < 4 or usual < 0.08:
+                return
+            self.at_once = min(self.at_once * (4 if usual > 0.3 else 2), self.most_at_once)
+            self.waits.clear()
+
+    def _on_slower(self, count):
+        \"\"\"Some servers send only the first megabytes of each answer fast: then it is always the same part\"\"\"
+        with self.lock:
+            self.slow_at.append(count)
+            if count and len(self.slow_at) == 3 and max(self.slow_at) - min(self.slow_at) <= 1:
+                self.most_at_once = max(min(self.slow_at), 1)
+                self.at_once = min(self.at_once, self.most_at_once)
+                self.try_more_at = time.monotonic() + self.patience
+                self.slow_at.clear()
+
+    def _pause_after(self, error, part, together):
+        \"\"\"How long to wait before the next try. Raises the error if that is no use\"\"\"
+        with self.lock:
+            now = time.monotonic()
+            self.failures[part] += 1
+            failures, status = self.failures[part], getattr(error, 'status', None)
+            if isinstance(error, PageInstead):
+                raise error
+            if self.is_youtube:
+                # A link that YouTube refuses stays refused. The app then gets a new one.
+                if status == 403 or failures > 10:
+                    raise error
+                return min(2 ** failures / 2, 30)
+            if isinstance(error, (HTTPError, NotThePart)):
+                # The server may not like so many connections.
+                is_second_time = part in self.refused
+                self.refused.add(part)
+                if is_second_time and not self.speeds and self.running <= self.refused:
+                    # Not too many: the server does not answer anyone.
+                    raise error
+                # All that were too many are refused at the same time.
+                if now - self.refused_at > 1:
+                    if self.limit == 1:
+                        raise error
+                    self.limit, self.refused_at = max(min(self.limit, together) // 2, 1), now
+                return 0.5
+            # The network is gone, or the server does not want to go on.
+            if failures > 2 and (len(self.finished) <= PROVEN or failures > 5 and now - self.last_data > 60):
+                raise error
+            return min(2 ** failures / 2, 8)
+
+
+def state_file(name):
+    return f'{name}-done'
+
+
+def _head(size):
+    return b'%020d\\n' % size
+
+
+def _open_state(name, size):
+    state = os.open(state_file(name), os.O_RDWR | os.O_CREAT, 0o666)
+    count = -(-size // PART_SIZE)
+    if os.pread(state, 21, 0) != _head(size) or os.fstat(state).st_size != 21 + count:
+        os.truncate(state, 0)
+        os.pwrite(state, _head(size) + b'0' * count, 0)
+    return state
+
+
+def prepare(name, size):
+    \"\"\"Makes the parts out of what an earlier version, or a single connection, has left behind
+
+    Returns False if it is not known what is there.\"\"\"
+    if any(os.path.exists(f'{file}.aria2') for file in (name, name.removesuffix('.part'))):
         return False
+    if os.path.exists(state_file(name)) or not os.path.exists(name):
+        return True
+    complete = min(os.path.getsize(name), size) // PART_SIZE
+    index = re.compile(re.escape(os.path.basename(name)) + r'-Frag(\\d+)')
+    folder = os.path.dirname(name) or '.'
+    state, file = _open_state(name, size), os.open(name, os.O_RDWR)
+    try:
+        os.pwrite(state, b'1' * complete, 21)
+        for entry in os.listdir(folder):
+            part = index.fullmatch(entry)
+            path = os.path.join(folder, entry)
+            number = int(part[1]) - 1 if part else -1
+            if number >= complete and os.path.getsize(path) == min(size - number * PART_SIZE, PART_SIZE):
+                with open(path, 'rb') as content:
+                    os.pwrite(file, content.read(), number * PART_SIZE)
+                os.pwrite(state, b'1', 21 + number)
+            if entry.startswith(f'{os.path.basename(name)}-Frag'):
+                os.remove(path)
+    finally:
+        os.close(file)
+        os.close(state)
+    # The list of an earlier version
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(f'{name.removesuffix(".part")}.ytdl')
     return True
+
+
+def give_up(name):
+    \"\"\"Keeps what is there without gaps, for a single connection to go on with\"\"\"
+    if os.path.exists(state_file(name)):
+        with open(state_file(name), 'rb') as state:
+            marks = state.read()[21:]
+        complete = len(marks) - len(marks.lstrip(b'1'))
+        if os.path.exists(name):
+            os.truncate(name, min(complete * PART_SIZE, os.path.getsize(name)))
+        os.remove(state_file(name))
 '''
 ALL_AT_ONCE = '''
 
@@ -686,6 +1003,12 @@ def change(name, source):
     return (text + ADDITIONS.get(name, '')).encode()
 
 
+def add_compiled(copy, name, source):
+    code = compile(source, name, 'exec', dont_inherit=True)
+    source_hash = importlib.util.source_hash(source)
+    copy.writestr(name + 'c', bootstrap._code_to_hash_pyc(code, source_hash, False))
+
+
 def main(original, copy):
     with open(copy, 'wb') as file:
         file.write(b'#!/usr/bin/env python3\n')
@@ -694,9 +1017,9 @@ def main(original, copy):
             source = change(name, old.read(name))
             new.writestr(name, source)
             if is_needed_by_every_run(name):
-                code = compile(source, name, 'exec', dont_inherit=True)
-                source_hash = importlib.util.source_hash(source)
-                new.writestr(name + 'c', bootstrap._code_to_hash_pyc(code, source_hash, False))
+                add_compiled(new, name, source)
+        new.writestr(PARTS, NEW_FILE)
+        add_compiled(new, PARTS, NEW_FILE.encode())
 
 
 main(*sys.argv[1:])

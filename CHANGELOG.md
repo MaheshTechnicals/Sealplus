@@ -5,6 +5,22 @@ All notable changes (starting from v1.7.3) to stable releases will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### ⚡ Speed
+
+* **As Fast as Other Download Managers** — In the Downloads folder, Android needs longer to make, rename and delete a small file than to fill it, and the app did that for every 2 MB. Now all connections write into one file. In a test with a file of 1.2 GB, the speed in the app went from 50 to about 100 MB/s. YouTube downloads work the same way
+* **Google Drive** — Servers that take long to answer but are fast then are asked for more at once. Before, the connections were waiting for most of the time
+* **Full Speed Until the End** — A connection that has nothing left to do takes over half of the work of another one
+* **Paused Downloads** — Those that were begun with an earlier version go on from where they were
+
+### 🐛 Fixes
+
+* **No More Endless "Fetching"** — A download could stay at "Fetching video info…" for ever when its link had been read while the sheet was open, and the whole queue waited behind it
+* **MKV and WebM Files** — Some cannot be turned into MP4, for example those with fonts for their subtitles. They ended with "Download error" after everything was there. Now they are saved as they are
+* **Subtitles Inside Films** — An MKV file with subtitles lost them when it was turned into MP4. They are kept now
+* **No More Pages Saved as Videos** — When a site sends a page instead of the file, for example "Google Drive - Quota exceeded", the app says so. It saved the page as a video of 2 KB
+
 ## [4.0.0] - 2026-12-27
 
 The biggest update so far: the whole app has a new design, downloads are several times faster, and the

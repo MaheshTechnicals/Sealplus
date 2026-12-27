@@ -42,6 +42,7 @@ import com.junkfood.seal.util.YtDlpProcess
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.collections.set
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -757,7 +758,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val playlistIndex =
             (taskInfo as? TypeInfo.Playlist)?.takeUnless { it.hasOwnLink }?.index
         scope
-            .launch(ytDlpDispatcher) {
+            .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
                 DownloadUtil.fetchVideoInfoFromUrl(
                         url = url,
@@ -843,7 +844,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     }
             }
             .also { job ->
+                // A link that was read before is done at once. Its result must not come before this.
                 downloadState = FetchingInfo(job = job, taskId = id)
+                job.start()
                 if (!isEarly) showNotification()
             }
     }
@@ -860,7 +863,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             return
         }
         scope
-            .launch(ytDlpDispatcher) {
+            .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
                 val avoidRefusedClient = refusedTasks.remove(id)
                 DownloadUtil.downloadVideo(
@@ -967,6 +970,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 // Restore progress if this download was resumed from a paused state
                 val initialProgress = resumedProgressMap.remove(id) ?: -1f
                 downloadState = Running(job = job, taskId = id, progress = initialProgress)
+                job.start()
                 // yt-dlp prints nothing in its first second.
                 showNotification()
             }
@@ -1122,7 +1126,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         if (downloadState != Idle && downloadState != ReadyWithInfo) return
         val template = type.template
         scope
-            .launch(ytDlpDispatcher) {
+            .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
                 DownloadUtil.executeCustomCommandTask(
                         url,
@@ -1163,6 +1167,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         )
                     }
             }
-            .also { downloadState = Running(job = it, taskId = id) }
+            .also { job ->
+                downloadState = Running(job = job, taskId = id)
+                job.start()
+            }
     }
 }
