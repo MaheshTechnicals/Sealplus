@@ -1,10 +1,11 @@
 <b>Features</b>
-Download videos and audio files from video platforms supported by yt-dlp
-Embed metadata and video thumbnail into extracted audio files
-Download all videos in the playlist with one click
-Use embedded aria2c as external downloader for all your downloads
-Embed subtitles into downloaded videos
+Download videos, music, playlists or only the subtitles from the sites supported by yt-dlp
+Choose from every format with its size, or use a preset with one tap
+Find the videos of a page with the in-app browser, with tabs, bookmarks and an ad blocker
+Fast downloads in many small parts, with pause, resume and retry
+Notifications with progress, speed and buttons
+Add your own proxies for videos that are blocked in your country
+Embed subtitles, chapters, metadata and thumbnails
+Lock the app with a PIN or fingerprint and hide downloads
 Execute custom yt-dlp commands with templates
-Manage in-app downloads and custom command templates
-Easy to use and user-friendly
-Material Design 3 style UI, with dynamic color theme
+A calm design for phones and tablets, light or dark, with dynamic color

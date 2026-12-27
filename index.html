@@ -8,12 +8,12 @@
   <title>Seal Plus APK Download — Official Android Video Downloader</title>
 
   <meta name="description"
-    content="Download the latest Seal Plus APK free. Official site by Mahesh Technicals. Premium Seal app upgrade with App Lock, private vault, gradient dark theme &amp; yt-dlp for 1000+ sites." />
+    content="Download the latest Seal Plus APK free. Official site by Mahesh Technicals. The Seal app with a new design, an in-app browser, faster downloads, App Lock &amp; yt-dlp for 1000+ sites." />
   <meta name="keywords"
     content="Seal app, Sealplus, Seal apk, Seal video downloader, Seal app download, yt-dlp GUI, Android, APK, Seal app alternative, Mahesh Technicals" />
   <meta name="author" content="Mahesh Technicals" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <meta name="theme-color" content="#04060e" />
+  <meta name="theme-color" content="#121110" />
   <meta name="google-site-verification" content="MjMPOo0iw0PRIKBM2NhpgGjtoJYFUeZ0qURxQu1Uygg" />
   <link rel="canonical" href="https://sealplus.in/" />
   <link rel="sitemap" type="application/xml" href="https://sealplus.in/sitemap.xml" />
@@ -22,7 +22,7 @@
   <meta property="og:type"        content="website" />
   <meta property="og:url"         content="https://sealplus.in/" />
   <meta property="og:title"       content="Seal Plus APK — Official Android Video &amp; Audio Downloader" />
-  <meta property="og:description" content="Download the latest Seal Plus APK free. Premium upgrade to Seal app with App Lock, private vault, gradient dark theme &amp; yt-dlp for 1000+ sites." />
+  <meta property="og:description" content="Download the latest Seal Plus APK free. The Seal app with a new design, an in-app browser, faster downloads, App Lock &amp; yt-dlp for 1000+ sites." />
   <meta property="og:image"       content="https://sealplus.in/site/assets/img/og-image.jpg" />
   <meta property="og:image:width"  content="1200" />
   <meta property="og:image:height" content="630" />
@@ -34,7 +34,7 @@
   <meta name="twitter:card"        content="summary_large_image" />
   <meta name="twitter:site"        content="@MaheshTechnical" />
   <meta name="twitter:title"       content="Seal Plus APK — Official Android Video Downloader" />
-  <meta name="twitter:description" content="Download Seal Plus APK free. 1000+ sites, App Lock, gradient dark theme &amp; Material Design 3. Better than Seal app." />
+  <meta name="twitter:description" content="Download Seal Plus APK free. 1000+ sites, a new design, an in-app browser that finds videos, and App Lock." />
   <meta name="twitter:image"       content="https://sealplus.in/site/assets/img/og-image.jpg" />
 
   <!-- ── Favicon ────────────────────────────────────────── -->
@@ -46,7 +46,7 @@
   <link rel="preload" href="site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
 
   <!-- ── Stylesheet ─────────────────────────────────────── -->
-  <link rel="stylesheet" href="site/assets/css/style.css?v=20261223" />
+  <link rel="stylesheet" href="site/assets/css/style.css?v=20261228" />
 
   <!-- ── JSON-LD Structured Data ────────────────────────── -->
   <script type="application/ld+json">
@@ -57,19 +57,22 @@
     "alternateName": ["Sealplus", "Seal Plus APK", "Seal Plus App"],
     "operatingSystem": "Android 7.0+",
     "applicationCategory": "MultimediaApplication",
-    "description": "Seal Plus APK is the official premium upgrade to the open-source Seal app by JunkFood02. A powerful Android video and audio downloader powered by yt-dlp. Features exclusive gradient dark theme, App Lock with PIN and biometric, hidden content vault, auto-updates, Material Design 3, and supports 1000+ sites including YouTube, TikTok, Instagram, and more.",
+    "description": "Seal Plus is a free, open-source video and audio downloader for Android, based on the Seal app by JunkFood02 and powered by yt-dlp. It has a clear new design, an in-app browser that finds the videos of a page, fast downloads in parts, subtitles, playlists, proxies for blocked videos, and App Lock with PIN and biometrics. More than 1000 sites, no ads in the app.",
     "url": "https://sealplus.in/",
     "downloadUrl": "https://sealplus.in/download.html",
-    "screenshot": "https://sealplus.in/site/assets/img/screenshots/1-540.webp",
+    "screenshot": "https://sealplus.in/site/assets/img/screenshots/home-540.webp",
     "image": "https://sealplus.in/site/assets/img/icon-512.png",
     "releaseNotes": "https://github.com/MaheshTechnicals/Sealplus/blob/main/CHANGELOG.md",
     "featureList": [
-      "Exclusive gradient glassmorphism dark theme",
+      "New design for phones, tablets and landscape, light and dark",
+      "In-app browser that finds videos, audio and streams on a page",
+      "Downloads of subtitles alone",
+      "Proxies for videos that are blocked in a country",
       "In-app auto-update system",
       "App Lock with PIN and biometric authentication",
       "Hidden content vault protected by App Lock",
       "Network type restriction — WiFi only or mobile only",
-      "Configurable concurrent downloads (1–5 or unlimited)",
+      "1 to 8 downloads at the same time",
       "Aria2c multi-connection download support",
       "Notification customization — sound, vibrate, LED",
       "yt-dlp powered with 1000+ site support",
@@ -97,9 +100,6 @@
 <body>
 
   <!-- ── Animated Background ──────────────────────────────── -->
-  <div class="bg-canvas" aria-hidden="true">
-    <div class="bg-star"></div>
-  </div>
 
   <!-- ── Toast Container ──────────────────────────────────── -->
   <div class="toast-container" aria-live="polite" aria-atomic="true"></div>
@@ -132,7 +132,8 @@
 
     <div class="nav-actions">
       <button class="btn-sponsor-nav" data-sponsor-modal aria-label="Support development">
-        ❤️ Sponsor
+        <svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg>
+        Sponsor
       </button>
       <button class="nav-toggle" aria-label="Toggle mobile menu" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -162,12 +163,12 @@
         </h1>
 
         <p class="hero-desc">
-          <strong>Seal Plus</strong> is the official premium upgrade to the popular <strong>Seal app</strong>. Download the latest <strong>Seal Plus APK</strong> free — a powerful Android video downloader powered by yt-dlp supporting 1000+ sites. Also known as <strong>sealplus</strong>, it adds App Lock, a private vault, and an exclusive gradient dark theme not found in the original Seal app.
+          <strong>Seal Plus</strong> is the official premium upgrade to the popular <strong>Seal app</strong>. Download the latest <strong>Seal Plus APK</strong> free — a powerful Android video downloader powered by yt-dlp supporting 1000+ sites. Also known as <strong>sealplus</strong>, it adds a clear new design, an in-app browser that finds the videos of a page, much faster downloads, App Lock and a private vault.
         </p>
 
         <div class="hero-buttons">
           <a href="download.html"
-             class="btn btn-primary">
+             class="btn btn-red">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -206,16 +207,17 @@
       <!-- Visual -->
       <div class="hero-visual" aria-hidden="true">
         <div class="hero-mockup-wrap">
-          <div class="hero-glow-ring"></div>
           <img
             class="hero-app-icon"
             src="site/assets/img/icon-360.webp"
             alt=""
             width="180" height="180"
           />
-          <div class="hero-float-badge badge-1">🎨 Gradient Dark Theme</div>
-          <div class="hero-float-badge badge-2">⚡ yt-dlp Powered</div>
-          <div class="hero-float-badge badge-3">✅ Auto-Update</div>
+          <!-- Only on wide screens. Lazy, so that a phone does not load them. -->
+          <div class="hero-phones">
+            <div class="phone phone-back"><img src="site/assets/img/screenshots/formats-540.webp" alt="" width="540" height="1204" loading="lazy" decoding="async" /></div>
+            <div class="phone phone-front"><img src="site/assets/img/screenshots/home-540.webp" alt="" width="540" height="1204" loading="lazy" decoding="async" /></div>
+          </div>
         </div>
       </div>
 
@@ -236,7 +238,7 @@
       <div class="support-cta-content">
         <div class="section-tag reveal">Support</div>
         <h2 class="section-title reveal delay-1">
-          Help Keep <span class="grad-text">Seal Plus</span> Free
+          Help Keep Seal Plus Free
         </h2>
         <p class="section-sub reveal delay-2">
           Your contribution funds updates, testing, and long-term maintenance.
@@ -244,14 +246,15 @@
         </p>
         <div class="support-cta-actions reveal delay-3">
           <a class="btn btn-primary" href="support.html" aria-label="Support the developer">
-            ❤️ Support Developer
+            <svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg>
+            Support Developer
           </a>
           <a class="btn btn-secondary" href="support.html" aria-label="View support options">
             View Payment Options
           </a>
         </div>
       </div>
-      <div class="support-cta-card glass-card reveal delay-2" aria-hidden="true">
+      <div class="support-cta-card card reveal delay-2" aria-hidden="true">
         <div class="support-cta-stat">
           <span class="support-cta-label">Sustaining Updates</span>
           <span class="support-cta-value">24/7</span>
@@ -275,7 +278,7 @@
     <div class="section-header">
       <div class="section-tag reveal">Why Seal Plus?</div>
       <h2 class="section-title reveal delay-1">
-        Everything You Need,<br /><span class="grad-text">Nothing You Don't</span>
+        Everything You Need,<br />Nothing You Don't
       </h2>
       <p class="section-sub reveal delay-2">
         Built on the solid open-source foundation of the original <strong>Seal GitHub app</strong>, <strong>Sealplus</strong> brings exclusive premium enhancements, a better UI, and faster <strong>Seal APK</strong> updates.
@@ -284,17 +287,17 @@
 
     <div class="features-grid">
 
-      <article class="glass-card feature-card reveal">
-        <div class="feature-icon purple" aria-hidden="true">🎨</div>
-        <h3 class="feature-title">Exclusive Gradient Dark Theme</h3>
+      <article class="card feature-card reveal">
+        <div class="feature-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#phone"/></svg></div>
+        <h3 class="feature-title">A New Design</h3>
         <p class="feature-desc">
-          Premium glassmorphism UI with vibrant gradient accents. Material Design 3
-          implementation for a truly modern visual experience unique to Seal Plus.
+          Every page was drawn again for version 4.0: calm, compact and easy to read,
+          in light and dark, on phones, tablets and in landscape.
         </p>
       </article>
 
-      <article class="glass-card feature-card reveal delay-1">
-        <div class="feature-icon blue" aria-hidden="true">⚡</div>
+      <article class="card feature-card reveal delay-1">
+        <div class="feature-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#refresh"/></svg></div>
         <h3 class="feature-title">Auto-Update System</h3>
         <p class="feature-desc">
           Seamless in-app updates directly from the release page. Never miss
@@ -302,8 +305,8 @@
         </p>
       </article>
 
-      <article class="glass-card feature-card reveal delay-2">
-        <div class="feature-icon cyan" aria-hidden="true">🌍</div>
+      <article class="card feature-card reveal delay-2">
+        <div class="feature-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#globe"/></svg></div>
         <h3 class="feature-title">1000+ Supported Sites</h3>
         <p class="feature-desc">
           Powered by the latest yt-dlp engine, Seal Plus supports downloading
@@ -311,27 +314,26 @@
         </p>
       </article>
 
-      <article class="glass-card feature-card reveal delay-1">
-        <div class="feature-icon pink" aria-hidden="true">🚀</div>
-        <h3 class="feature-title">Performance Optimized</h3>
+      <article class="card feature-card reveal delay-1">
+        <div class="feature-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#zap"/></svg></div>
+        <h3 class="feature-title">Fast Downloads</h3>
         <p class="feature-desc">
-          Hardware-accelerated animations, ultra-fast downloads with speed
-          optimization, and advanced aria2c multi-threaded download support.
+          Files come in many small parts at once, so servers that slow down a
+          connection hardly matter. Video and sound are merged in one go.
         </p>
       </article>
 
-      <article class="glass-card feature-card reveal delay-2">
-        <div class="feature-icon green" aria-hidden="true">💎</div>
-        <h3 class="feature-title">Modern Architecture</h3>
+      <article class="card feature-card reveal delay-2">
+        <div class="feature-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#compass"/></svg></div>
+        <h3 class="feature-title">In-App Browser</h3>
         <p class="feature-desc">
-          Built with Android SDK 36, Kotlin 2.0, and Jetpack Compose.
-          Continuously maintained with the latest yt-dlp releases for
-          maximum compatibility.
+          Open any site and see its videos, songs and streams with their quality
+          and size, also behind a login. With tabs, bookmarks and an ad blocker.
         </p>
       </article>
 
-      <article class="glass-card feature-card reveal delay-3">
-        <div class="feature-icon orange" aria-hidden="true">🔒</div>
+      <article class="card feature-card reveal delay-3">
+        <div class="feature-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#lock"/></svg></div>
         <h3 class="feature-title">Privacy First</h3>
         <p class="feature-desc">
           No account required. No personal data collected. All downloads and
@@ -350,11 +352,10 @@
     <div class="section-header">
       <div class="section-tag reveal">Preview</div>
       <h2 class="section-title reveal delay-1">
-        See It in <span class="grad-text">Action</span>
+        See It in Action
       </h2>
       <p class="section-sub reveal delay-2">
-        Explore the premium glassmorphism UI, gradient dark theme, and
-        powerful download features — all on your Android device.
+        This is Seal Plus 4.0: from the link to the finished file in a few taps.
       </p>
     </div>
 
@@ -374,120 +375,102 @@
         <div class="ss-track" id="ssTrack">
 
           <div class="ss-slide" data-index="0">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/1-320.webp"
-                  srcset="site/assets/img/screenshots/1-320.webp 320w, site/assets/img/screenshots/1-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus APK home screen showing the download manager and active download queue" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/home-320.webp"
+                srcset="site/assets/img/screenshots/home-320.webp 320w, site/assets/img/screenshots/home-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus 4.0 home screen with a running download, a paused one and the recent files" />
             </div>
-            <p class="ss-caption">Home &amp; Download</p>
+            <p class="ss-caption">Home and queue</p>
           </div>
 
           <div class="ss-slide" data-index="1">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/2-320.webp"
-                  srcset="site/assets/img/screenshots/2-320.webp 320w, site/assets/img/screenshots/2-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus exclusive gradient glassmorphism dark theme — premium UI not in the original Seal app" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/download-sheet-320.webp"
+                srcset="site/assets/img/screenshots/download-sheet-320.webp 320w, site/assets/img/screenshots/download-sheet-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus download sheet: audio, video, subtitles, playlist or a command" />
             </div>
-            <p class="ss-caption">Gradient Dark Theme</p>
+            <p class="ss-caption">Download options</p>
           </div>
 
           <div class="ss-slide" data-index="2">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/3-320.webp"
-                  srcset="site/assets/img/screenshots/3-320.webp 320w, site/assets/img/screenshots/3-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus APK format selection screen — choose video quality and audio format before downloading" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/formats-320.webp"
+                srcset="site/assets/img/screenshots/formats-320.webp 320w, site/assets/img/screenshots/formats-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus format page with resolutions up to 4K, file sizes and subtitle languages" />
             </div>
-            <p class="ss-caption">Format Selection</p>
+            <p class="ss-caption">Every format</p>
           </div>
 
           <div class="ss-slide" data-index="3">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/4-320.webp"
-                  srcset="site/assets/img/screenshots/4-320.webp 320w, site/assets/img/screenshots/4-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus download history page showing completed video and audio downloads with file details" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/browser-320.webp"
+                srcset="site/assets/img/screenshots/browser-320.webp 320w, site/assets/img/screenshots/browser-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus in-app browser with the list of videos that it found on the page" />
             </div>
-            <p class="ss-caption">Download History</p>
+            <p class="ss-caption">In-app browser</p>
           </div>
 
           <div class="ss-slide" data-index="4">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/5-320.webp"
-                  srcset="site/assets/img/screenshots/5-320.webp 320w, site/assets/img/screenshots/5-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus settings page — configure network restrictions, App Lock, and notification preferences" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/subtitles-320.webp"
+                srcset="site/assets/img/screenshots/subtitles-320.webp 320w, site/assets/img/screenshots/subtitles-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus list of subtitle languages, with SRT, VTT, ASS and LRC files" />
             </div>
-            <p class="ss-caption">Settings</p>
+            <p class="ss-caption">Only subtitles</p>
           </div>
 
           <div class="ss-slide" data-index="5">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/6-320.webp"
-                  srcset="site/assets/img/screenshots/6-320.webp 320w, site/assets/img/screenshots/6-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus playlist download screen — select individual videos from a YouTube playlist to download" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/playlist-320.webp"
+                srcset="site/assets/img/screenshots/playlist-320.webp 320w, site/assets/img/screenshots/playlist-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus playlist page with seven videos selected for download" />
             </div>
-            <p class="ss-caption">Playlist Download</p>
+            <p class="ss-caption">Playlists</p>
           </div>
 
           <div class="ss-slide" data-index="6">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/7-320.webp"
-                  srcset="site/assets/img/screenshots/7-320.webp 320w, site/assets/img/screenshots/7-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus audio extraction — download audio only from YouTube and 1000+ sites as MP3 or M4A" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/downloads-320.webp"
+                srcset="site/assets/img/screenshots/downloads-320.webp 320w, site/assets/img/screenshots/downloads-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus list of downloaded videos and music with search and filters" />
             </div>
-            <p class="ss-caption">Audio Extraction</p>
+            <p class="ss-caption">Your files</p>
           </div>
 
           <div class="ss-slide" data-index="7">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/8-320.webp"
-                  srcset="site/assets/img/screenshots/8-320.webp 320w, site/assets/img/screenshots/8-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus live download progress screen showing speed, progress bar, and real-time status" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/proxies-320.webp"
+                srcset="site/assets/img/screenshots/proxies-320.webp 320w, site/assets/img/screenshots/proxies-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus page with the proxies of the user, their countries and speeds" />
             </div>
-            <p class="ss-caption">Live Progress</p>
+            <p class="ss-caption">Blocked in your country</p>
           </div>
 
           <div class="ss-slide" data-index="8">
-            <div class="ss-phone-frame">
-              <div class="ss-phone-screen">
-                <img src="site/assets/img/screenshots/9-320.webp"
-                  srcset="site/assets/img/screenshots/9-320.webp 320w, site/assets/img/screenshots/9-540.webp 540w"
-                  sizes="(max-width: 480px) 160px, (max-width: 768px) 190px, (max-width: 1024px) 220px, 260px"
-                  width="540" height="952" decoding="async"
-                  alt="Seal Plus custom yt-dlp command templates — advanced download configuration for power users" loading="lazy" />
-              </div>
+            <div class="phone">
+              <img src="site/assets/img/screenshots/light-320.webp"
+                srcset="site/assets/img/screenshots/light-320.webp 320w, site/assets/img/screenshots/light-540.webp 540w"
+                sizes="(max-width: 480px) 200px, (max-width: 768px) 210px, (max-width: 1024px) 230px, 270px"
+                width="540" height="1204" decoding="async" loading="lazy"
+                alt="Seal Plus 4.0 home screen in the light theme" />
             </div>
-            <p class="ss-caption">Custom Commands</p>
+            <p class="ss-caption">Light theme</p>
           </div>
 
         </div><!-- /ss-track -->
@@ -520,7 +503,7 @@
     <div class="section-header">
       <div class="section-tag reveal">Downloads</div>
       <h2 class="section-title reveal delay-1">
-        Latest <span class="grad-text">Releases</span>
+        Latest Releases
       </h2>
       <p class="section-sub reveal delay-2">
         All releases fetched live from GitHub. Download the universal APK
@@ -542,26 +525,26 @@
 
     <div class="releases-list" aria-live="polite" aria-label="Releases list">
       <!-- Shown at once and when GitHub cannot be reached; main.js replaces it with live data -->
-      <div class="glass-card release-card">
+      <div class="card release-card">
         <div class="release-header">
           <div class="release-meta">
-            <div class="release-version">v3.2.0</div>
-            <div class="release-name">Seal Plus v3.2.0</div>
-            <div class="release-date">December 25, 2026</div>
+            <div class="release-version">v4.0.0</div>
+            <div class="release-name">Seal Plus v4.0.0</div>
+            <div class="release-date">December 27, 2026</div>
           </div>
-          <div class="release-badges"><span class="release-badge latest">✦ Latest</span></div>
+          <div class="release-badges"><span class="release-badge latest">Latest</span></div>
         </div>
         <div class="release-changelog">
-          <div class="changelog-body">In-app browser that finds the videos on any page, downloads that work on the newest phones, support for more sites, and a queue that survives crashes and restarts. <a href="https://github.com/MaheshTechnicals/Sealplus/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Full changelog</a></div>
+          <div class="changelog-body">A new design for the whole app, much faster downloads and merging, subtitles without the video, proxies for blocked videos, and a better in-app browser. <a href="https://github.com/MaheshTechnicals/Sealplus/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Full changelog</a></div>
         </div>
         <div class="release-downloads">
           <div class="downloads-label">Download APK</div>
           <div class="downloads-grid">
-            <a href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-arm64-v8a.apk" class="btn btn-download universal">⬇️ ARM64-v8a <small>59.8 MB</small></a>
-            <a href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-universal.apk" class="btn btn-download">⬇️ Universal APK <small>189.8 MB</small></a>
-            <a href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-armeabi-v7a.apk" class="btn btn-download">⬇️ ARMv7 <small>48.9 MB</small></a>
-            <a href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-x86_64.apk" class="btn btn-download">⬇️ x86_64 <small>56.7 MB</small></a>
-            <a href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-x86.apk" class="btn btn-download">⬇️ x86 <small>52.1 MB</small></a>
+            <a href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-arm64-v8a.apk" class="btn btn-download universal"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg> ARM64-v8a <small>59.5 MB</small></a>
+            <a href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-universal.apk" class="btn btn-download"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg> Universal APK <small>189.5 MB</small></a>
+            <a href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-armeabi-v7a.apk" class="btn btn-download"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg> ARMv7 <small>48.6 MB</small></a>
+            <a href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-x86_64.apk" class="btn btn-download"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg> x86_64 <small>56.5 MB</small></a>
+            <a href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-x86.apk" class="btn btn-download"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg> x86 <small>51.9 MB</small></a>
           </div>
         </div>
       </div>
@@ -577,7 +560,7 @@
       <div class="about-content">
         <div class="section-tag reveal">About</div>
         <h2 class="section-title reveal delay-1">
-          Built with <span class="grad-text">Passion</span><br />
+          Built with Passion<br />
           for Power Users
         </h2>
         <p class="section-sub reveal delay-2">
@@ -587,7 +570,7 @@
         </p>
 
         <ul class="about-list reveal delay-2">
-          <li>Premium gradient glassmorphism UI — exclusive to Seal Plus</li>
+          <li>A clear, compact design for every screen size</li>
           <li>Actively maintained with frequent updates and yt-dlp upgrades</li>
           <li>Supports Android API 24 (Nougat) and higher</li>
           <li>Multiple architecture APKs for minimal install size</li>
@@ -602,63 +585,64 @@
             View on GitHub
           </a>
           <a class="btn btn-secondary" href="support.html" aria-label="Support the developer">
-            ❤️ Support Developer
+            <svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg>
+            Support Developer
           </a>
         </div>
       </div>
 
       <div class="about-visual reveal-right delay-2" aria-hidden="true">
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">🤖</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#phone"/></svg></span>
           <div>
-            <div class="tech-chip-label">Android SDK 36</div>
-            <div class="tech-chip-desc">Targets latest Android</div>
+            <div class="tech-chip-label">Android 17</div>
+            <div class="tech-chip-desc">Up to the latest version</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">⚙️</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#code"/></svg></span>
           <div>
-            <div class="tech-chip-label">Kotlin 2.0</div>
+            <div class="tech-chip-label">Kotlin 2.3</div>
             <div class="tech-chip-desc">Modern language features</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">🎨</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#layers"/></svg></span>
           <div>
             <div class="tech-chip-label">Jetpack Compose</div>
             <div class="tech-chip-desc">Declarative, reactive UI</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">📥</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg></span>
           <div>
             <div class="tech-chip-label">yt-dlp</div>
             <div class="tech-chip-desc">1000+ site support</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">🚀</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#zap"/></svg></span>
           <div>
             <div class="tech-chip-label">aria2c</div>
             <div class="tech-chip-desc">Multi-thread downloads</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">🔄</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#refresh"/></svg></span>
           <div>
             <div class="tech-chip-label">Auto-Update</div>
             <div class="tech-chip-desc">In-app release checks</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">🌙</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#moon"/></svg></span>
           <div>
             <div class="tech-chip-label">Material Design 3</div>
             <div class="tech-chip-desc">Dynamic theming &amp; Monet</div>
           </div>
         </div>
-        <div class="glass-card tech-chip">
-          <span class="chip-icon">🌍</span>
+        <div class="card tech-chip">
+          <span class="chip-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#globe"/></svg></span>
           <div>
             <div class="tech-chip-label">15+ Languages</div>
             <div class="tech-chip-desc">Community localized</div>
@@ -676,7 +660,7 @@
     <div class="section-header">
       <div class="section-tag reveal">Installation Guide</div>
       <h2 class="section-title reveal delay-1">
-        How to Install <span class="grad-text">Seal Plus APK</span>
+        How to Install Seal Plus APK
       </h2>
       <p class="section-sub reveal delay-2">
         Follow these simple steps to download and install the Seal Plus APK on any Android device.
@@ -698,7 +682,7 @@
             <span class="step-num">2</span>
             <div class="step-body">
               <strong>Download the Seal Plus APK</strong>
-              <p>Tap the <a href="download.html" style="color:var(--accent-blue);">Download APK</a> button above or go to the <a href="https://github.com/MaheshTechnicals/Sealplus/releases/latest" target="_blank" rel="noopener" style="color:var(--accent-blue);">GitHub Releases page</a>. Download the universal APK or the one matching your device architecture (arm64-v8a for most modern phones).</p>
+              <p>Tap the <a href="download.html" style="color:var(--strong);">Download APK</a> button above or go to the <a href="https://github.com/MaheshTechnicals/Sealplus/releases/latest" target="_blank" rel="noopener" style="color:var(--strong);">GitHub Releases page</a>. Download the universal APK or the one matching your device architecture (arm64-v8a for most modern phones).</p>
             </div>
           </li>
           <li class="install-step">
@@ -725,12 +709,12 @@
         </ol>
 
         <div class="install-actions">
-          <a href="download.html" class="btn btn-primary">Download Seal Plus APK</a>
+          <a href="download.html" class="btn btn-red">Download Seal Plus APK</a>
           <a href="contact.html" class="btn btn-secondary">Need Help? Contact Us</a>
         </div>
       </div>
 
-      <aside class="install-aside glass-card" aria-label="Install checklist">
+      <aside class="install-aside card" aria-label="Install checklist">
         <div class="install-aside-header">Quick Checklist</div>
         <ul class="install-checklist">
           <li><span class="check">OK</span> Android 7.0+ supported</li>
@@ -803,7 +787,7 @@
     <div class="section-header">
       <div class="section-tag reveal">Comparison</div>
       <h2 class="section-title reveal delay-1">
-        Seal Plus vs Seal App —<br /><span class="grad-text">What's the Difference?</span>
+        Seal Plus vs Seal App —<br />What's the Difference?
       </h2>
       <p class="section-sub reveal delay-2">
         Seal Plus is built on the same open-source foundation as the original Seal app but adds an entire layer of premium features. Here's how they compare side by side.
@@ -812,17 +796,17 @@
 
     <div class="comparison-wrap reveal">
       <div class="comparison-highlights">
-        <div class="glass-card comparison-card">
+        <div class="card comparison-card">
           <div class="comparison-card-title">Security</div>
           <p class="comparison-card-text">App Lock, biometric unlock, and a private vault for sensitive downloads.</p>
         </div>
-        <div class="glass-card comparison-card">
+        <div class="card comparison-card">
           <div class="comparison-card-title">Updates</div>
           <p class="comparison-card-text">In-app update flow keeps Seal Plus current without manual installs.</p>
         </div>
-        <div class="glass-card comparison-card">
+        <div class="card comparison-card">
           <div class="comparison-card-title">Design</div>
-          <p class="comparison-card-text">Exclusive gradient glassmorphism UI with premium polish.</p>
+          <p class="comparison-card-text">A calm, compact design with everything one tap away, in light and dark.</p>
         </div>
       </div>
 
@@ -838,8 +822,13 @@
         <tbody>
           <tr>
             <td data-label="Feature">UI Theme</td>
-            <td data-label="Seal Plus">Exclusive gradient glassmorphism dark theme</td>
+            <td data-label="Seal Plus">Own design, or the colors of your wallpaper</td>
             <td data-label="Seal (Original)">Standard Material You theme</td>
+          </tr>
+          <tr>
+            <td data-label="Feature">In-App Browser</td>
+            <td data-label="Seal Plus">Finds the videos of any page</td>
+            <td data-label="Seal (Original)">Only to log in</td>
           </tr>
           <tr>
             <td data-label="Feature">Auto-Update</td>
@@ -863,12 +852,12 @@
           </tr>
           <tr>
             <td data-label="Feature">Max Concurrent Downloads</td>
-            <td data-label="Seal Plus">Configurable 1–5 or unlimited</td>
+            <td data-label="Seal Plus">1 to 8 at the same time</td>
             <td data-label="Seal (Original)">Fixed at 1</td>
           </tr>
           <tr>
             <td data-label="Feature">Aria2c Connection Control</td>
-            <td data-label="Seal Plus">2 / 4 / 8 / 16 / 32 connections</td>
+            <td data-label="Seal Plus">2 / 4 / 8 / 16 connections</td>
             <td data-label="Seal (Original)">Basic aria2c support</td>
           </tr>
           <tr>
@@ -899,7 +888,7 @@
         If you're looking for a <strong>Seal app alternative</strong> with more control and security features, <strong>Seal Plus</strong> is the clear upgrade. It keeps everything great about the original Seal app and adds the features power users actually want — all still 100% free and open source.
       </p>
       <div class="comparison-cta">
-        <a href="download.html" class="btn btn-primary">Download Seal Plus APK Free</a>
+        <a href="download.html" class="btn btn-red">Download Seal Plus APK Free</a>
       </div>
     </div>
   </section>
@@ -911,7 +900,7 @@
     <div class="section-header">
       <div class="section-tag reveal">FAQ</div>
       <h2 class="section-title reveal delay-1">
-        Frequently Asked <span class="grad-text">Questions</span>
+        Frequently Asked Questions
       </h2>
       <p class="section-sub reveal delay-2">
         Everything you need to know about the Seal Plus APK, installation, safety, and how it compares to the Seal app.
@@ -920,64 +909,64 @@
 
     <div class="faq-wrap reveal">
       <div class="faq-list">
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">What is Seal Plus?</summary>
         <div class="faq-answer">
-          <p>Seal Plus (also written as "sealplus") is a free, open-source Android video and audio downloader app maintained by Mahesh Technicals. It is built on top of the original <strong>Seal app</strong> by JunkFood02 and extends it with exclusive premium features including App Lock, a gradient dark theme, and a hidden content vault. Like the Seal app, Seal Plus is powered by yt-dlp and supports downloading from 1000+ websites.</p>
+          <p>Seal Plus (also written as "sealplus") is a free, open-source Android video and audio downloader app maintained by Mahesh Technicals. It is built on top of the original <strong>Seal app</strong> by JunkFood02 and extends it with exclusive premium features including an in-app browser, faster downloads, App Lock, and a hidden content vault. Like the Seal app, Seal Plus is powered by yt-dlp and supports downloading from 1000+ websites.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">How do I download the Seal Plus APK?</summary>
         <div class="faq-answer">
-          <p>You can download the latest <strong>Seal Plus APK</strong> from our <a href="download.html" style="color:var(--accent-blue);">download page</a>, which lists the newest build from GitHub. You can also visit the <a href="https://github.com/MaheshTechnicals/Sealplus/releases/latest" target="_blank" rel="noopener" style="color:var(--accent-blue);">GitHub Releases page</a> directly. The universal APK works on all devices; architecture-specific APKs (arm64-v8a, armeabi-v7a, x86_64) are available for a smaller file size.</p>
+          <p>You can download the latest <strong>Seal Plus APK</strong> from our <a href="download.html" style="color:var(--strong);">download page</a>, which lists the newest build from GitHub. You can also visit the <a href="https://github.com/MaheshTechnicals/Sealplus/releases/latest" target="_blank" rel="noopener" style="color:var(--strong);">GitHub Releases page</a> directly. The universal APK works on all devices; architecture-specific APKs (arm64-v8a, armeabi-v7a, x86_64) are available for a smaller file size.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">Is Seal Plus safe to install?</summary>
         <div class="faq-answer">
-          <p>Yes, Seal Plus is completely safe. The full source code is publicly available on <a href="https://github.com/MaheshTechnicals/Sealplus" target="_blank" rel="noopener" style="color:var(--accent-blue);">GitHub</a> and can be audited by anyone. The app collects no personal data, requires no account, and does all downloading and processing locally on your device. The APK is built directly from the open-source repository — there is no closed source or hidden code.</p>
+          <p>Yes, Seal Plus is completely safe. The full source code is publicly available on <a href="https://github.com/MaheshTechnicals/Sealplus" target="_blank" rel="noopener" style="color:var(--strong);">GitHub</a> and can be audited by anyone. The app collects no personal data, requires no account, and does all downloading and processing locally on your device. The APK is built directly from the open-source repository — there is no closed source or hidden code.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">What is the difference between Seal Plus and Seal app?</summary>
         <div class="faq-answer">
-          <p>Both apps share the same yt-dlp download engine and GPL-3.0 open-source license. <strong>Seal Plus</strong> adds many features not found in the original Seal app: an exclusive gradient glassmorphism dark theme, in-app auto-update system, App Lock with PIN and biometric security, a hidden content vault, configurable concurrent downloads, customizable notifications, and network type restrictions. See the full <a href="#comparison" style="color:var(--accent-blue);">comparison table above</a> for a detailed breakdown.</p>
+          <p>Both apps share the same yt-dlp download engine and GPL-3.0 open-source license. <strong>Seal Plus</strong> adds many features not found in the original Seal app: a design of its own, an in-app browser that finds videos, proxies for blocked videos, an in-app auto-update system, App Lock with PIN and biometric security, a hidden content vault, configurable concurrent downloads, customizable notifications, and network type restrictions. See the full <a href="#comparison" style="color:var(--strong);">comparison table above</a> for a detailed breakdown.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">How do I install Seal Plus on Android?</summary>
         <div class="faq-answer">
-          <p>To install the <strong>Seal Plus APK</strong> on Android: (1) Go to Settings → Security and enable "Install unknown apps" for your browser or file manager. (2) Download the APK from the <a href="#releases" style="color:var(--accent-blue);">Releases section</a> on this page. (3) Open your file manager, tap the downloaded APK file, and tap Install. The full step-by-step guide is available in the <a href="#how-to-install" style="color:var(--accent-blue);">installation guide above</a>.</p>
+          <p>To install the <strong>Seal Plus APK</strong> on Android: (1) Go to Settings → Security and enable "Install unknown apps" for your browser or file manager. (2) Download the APK from the <a href="#releases" style="color:var(--strong);">Releases section</a> on this page. (3) Open your file manager, tap the downloaded APK file, and tap Install. The full step-by-step guide is available in the <a href="#how-to-install" style="color:var(--strong);">installation guide above</a>.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">Does Seal Plus support YouTube downloads?</summary>
         <div class="faq-answer">
           <p>Yes, Seal Plus supports YouTube through yt-dlp, including video downloads in multiple resolutions, audio-only extraction (MP3, M4A, OGG), subtitle downloads, and playlist downloads. Seal Plus also supports 1000+ other websites including TikTok, Instagram, Twitter/X, Reddit, Vimeo, SoundCloud, and many more. Please ensure you only download content you have the right to download and comply with each platform's terms of service.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">What Android version does Seal Plus require?</summary>
         <div class="faq-answer">
-          <p>Seal Plus requires Android 7.0 (API level 24) or higher. It is optimized for modern Android versions and targets Android API 36 (Android 16). The app works on all Android phones and tablets running Android Nougat or newer, including devices from Samsung, OnePlus, Xiaomi, Google Pixel, and other manufacturers.</p>
+          <p>Seal Plus requires Android 7.0 (API level 24) or higher. It is optimized for modern Android versions and targets Android API 37 (Android 17). The app works on all Android phones and tablets running Android Nougat or newer, including devices from Samsung, OnePlus, Xiaomi, Google Pixel, and other manufacturers.</p>
         </div>
         </details>
 
-        <details class="faq-item glass-card">
+        <details class="faq-item card">
         <summary class="faq-question">Where is the Seal Plus source code on GitHub?</summary>
         <div class="faq-answer">
-          <p>The complete <strong>Seal Plus source code</strong> is publicly hosted on GitHub at <a href="https://github.com/MaheshTechnicals/Sealplus" target="_blank" rel="noopener" style="color:var(--accent-blue);">github.com/MaheshTechnicals/Sealplus</a>. You can find all releases, the changelog, issue tracker, and contribution guidelines there. The project is open source under the GPL-3.0 license, meaning anyone can view, fork, and contribute to the code.</p>
+          <p>The complete <strong>Seal Plus source code</strong> is publicly hosted on GitHub at <a href="https://github.com/MaheshTechnicals/Sealplus" target="_blank" rel="noopener" style="color:var(--strong);">github.com/MaheshTechnicals/Sealplus</a>. You can find all releases, the changelog, issue tracker, and contribution guidelines there. The project is open source under the GPL-3.0 license, meaning anyone can view, fork, and contribute to the code.</p>
         </div>
         </details>
       </div>
 
-      <aside class="faq-aside glass-card" aria-label="FAQ help">
+      <aside class="faq-aside card" aria-label="FAQ help">
         <h3 class="faq-aside-title">Still have questions?</h3>
         <p class="faq-aside-text">Check the install guide or reach out if you need device-specific help.</p>
         <div class="faq-aside-actions">
@@ -998,7 +987,7 @@
           "name": "What is Seal Plus?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Seal Plus (sealplus) is a free, open-source Android video and audio downloader maintained by Mahesh Technicals. It extends the original Seal app with App Lock, gradient dark theme, hidden content vault, and more. Powered by yt-dlp, it supports 1000+ websites."
+            "text": "Seal Plus (sealplus) is a free, open-source Android video and audio downloader maintained by Mahesh Technicals. It extends the original Seal app with an in-app browser, faster downloads, App Lock, a hidden content vault, and more. Powered by yt-dlp, it supports 1000+ websites."
           }
         },
         {
@@ -1022,7 +1011,7 @@
           "name": "What is the difference between Seal Plus and Seal app?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Seal Plus adds App Lock with PIN and biometric security, exclusive gradient glassmorphism dark theme, in-app auto-update, hidden content vault, configurable concurrent downloads, and custom notification controls — none of which are in the original Seal app."
+            "text": "Seal Plus adds App Lock with PIN and biometric security, a design of its own, an in-app browser, in-app auto-update, hidden content vault, configurable concurrent downloads, and custom notification controls — none of which are in the original Seal app."
           }
         },
         {
@@ -1046,7 +1035,7 @@
           "name": "What Android version does Seal Plus require?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Seal Plus requires Android 7.0 (API 24) or higher and targets Android API 36. It works on all modern Android phones and tablets."
+            "text": "Seal Plus requires Android 7.0 (API 24) or higher and targets Android API 37. It works on all modern Android phones and tablets."
           }
         },
         {
@@ -1081,7 +1070,7 @@
     <div class="section-header">
       <div class="section-tag reveal">Sponsors</div>
       <h2 class="section-title reveal delay-1">
-        Our Amazing <span class="grad-text">Sponsors</span>
+        Our Amazing Sponsors
       </h2>
       <p class="section-sub reveal delay-2">
         Thank you to the incredible people who support Seal Plus development ❤️
@@ -1097,7 +1086,8 @@
         View All Sponsors
       </button>
       <a class="btn btn-primary" href="support.html" aria-label="Support Seal Plus development">
-        ❤️ Support Developer
+        <svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg>
+        Support Developer
       </a>
     </div>
   </section>
@@ -1135,7 +1125,7 @@
              href="https://github.com/sponsors/MaheshTechnicals"
              target="_blank" rel="noopener noreferrer"
              aria-label="Sponsor on GitHub" title="GitHub Sponsors">
-            ❤️
+            <svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg>
           </a>
         </div>
       </div>
@@ -1193,7 +1183,7 @@
       <button class="modal-close modal-close-x" aria-label="Close sponsor dialog">&times;</button>
 
       <div class="modal-body">
-        <span class="modal-icon" aria-hidden="true">❤️</span>
+        <span class="modal-icon"><svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg></span>
         <h2 class="modal-title" id="modal-title">Support Seal Plus</h2>
         <p class="modal-desc" id="modal-desc">
           Seal Plus is developed and maintained entirely for free. If you find
@@ -1209,7 +1199,8 @@
           <a href="support.html"
              class="btn btn-primary"
              aria-label="Support the developer">
-            ❤️ Support Developer
+            <svg class="ico heart" aria-hidden="true"><use href="site/assets/img/icons.svg#heart"/></svg>
+            Support Developer
           </a>
           <button class="btn btn-secondary modal-close" aria-label="Maybe later">
             Maybe Later
@@ -1220,7 +1211,7 @@
   </div>
 
   <!-- ── Scripts ─────────────────────────────────────────── -->
-  <script src="site/assets/js/main.js?v=20261225" defer></script>
+  <script src="site/assets/js/main.js?v=20261228" defer></script>
   <script src="site/assets/js/ads.js?v=20261223" data-cfasync="false" data-ads data-social defer></script>
 
 </body>

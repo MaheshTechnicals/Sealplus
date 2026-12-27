@@ -10,7 +10,7 @@
   <meta name="description"
     content="Seal Plus privacy policy. The app collects no personal data, requires no account and processes downloads on your device. Also covers ads on sealplus.in." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <meta name="theme-color" content="#04060e" />
+  <meta name="theme-color" content="#121110" />
   <link rel="canonical" href="https://sealplus.in/privacy.html" />
   <link rel="sitemap" type="application/xml" href="https://sealplus.in/sitemap.xml" />
 
@@ -30,7 +30,7 @@
   <link rel="preload" href="site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
 
   <!-- ── Shared Stylesheet ─────────────────────────────── -->
-  <link rel="stylesheet" href="site/assets/css/style.css?v=20261223" />
+  <link rel="stylesheet" href="site/assets/css/style.css?v=20261228" />
 
   <!-- ── Privacy-page-specific styles ─────────────────── -->
   <style>
@@ -42,8 +42,8 @@
     .privacy-hero .section-tag { margin-bottom: 20px; }
     .privacy-hero h1 {
       font-size: clamp(2rem, 5vw, 3rem);
-      font-weight: 900;
-      letter-spacing: -.5px;
+      font-weight: 700;
+      letter-spacing: -.03em;
       margin-bottom: 12px;
     }
     .privacy-hero p {
@@ -66,7 +66,7 @@
     .policy-card h2 {
       font-size: 1.15rem;
       font-weight: 700;
-      color: var(--accent-blue);
+      color: var(--strong);
       margin-bottom: 14px;
       display: flex;
       align-items: center;
@@ -79,7 +79,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: rgba(79,172,254,.12);
+      background: rgba(239,236,233,.05);
       font-size: 1rem;
       flex-shrink: 0;
     }
@@ -112,18 +112,18 @@
       width: 20px; height: 20px;
       flex-shrink: 0;
       border-radius: 50%;
-      background: rgba(0,230,118,.12);
-      color: var(--accent-green);
+      background: rgba(140,199,154,.12);
+      color: var(--green);
       font-size: .72rem;
-      font-weight: 900;
+      font-weight: 700;
       margin-top: 2px;
     }
 
     .policy-card a {
-      color: var(--accent-blue);
+      color: var(--strong);
       transition: color .3s;
     }
-    .policy-card a:hover { color: var(--accent-cyan); }
+    .policy-card a:hover { color: var(--strong); }
 
     /* Back button area */
     .back-bar {
@@ -143,9 +143,6 @@
 <body>
 
   <!-- ── Animated Background ──────────────────────────── -->
-  <div class="bg-canvas" aria-hidden="true">
-    <div class="bg-star"></div>
-  </div>
 
   <!-- ── Navigation ───────────────────────────────────── -->
   <nav class="navbar" aria-label="Main navigation">
@@ -168,8 +165,9 @@
     </ul>
 
     <div class="nav-actions">
-      <a href="download.html" class="btn-sponsor-nav" aria-label="Download Seal Plus">
-        ⬇️ Download
+      <a href="download.html" class="btn-sponsor-nav btn-red" aria-label="Download Seal Plus">
+        <svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg>
+        Download
       </a>
       <button class="nav-toggle" aria-label="Toggle mobile menu" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -181,7 +179,7 @@
   <header class="privacy-hero">
     <div class="section-tag reveal">Legal</div>
     <h1 class="reveal delay-1">
-      <span class="grad-text">Privacy</span> Policy
+      Privacy Policy
     </h1>
     <p class="reveal delay-2">Last Updated: December 2026</p>
   </header>
@@ -195,8 +193,8 @@
   <!-- ── Policy Content ───────────────────────────────── -->
   <main class="privacy-content" aria-label="Privacy policy content">
 
-    <article class="glass-card policy-card reveal">
-      <h2><span class="card-icon" aria-hidden="true">👋</span> Introduction</h2>
+    <article class="card policy-card reveal">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#info"/></svg></span> Introduction</h2>
       <p>
         Seal Plus respects your privacy and is committed to protecting user data.
         This Privacy Policy explains how the application handles information when
@@ -204,8 +202,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal delay-1">
-      <h2><span class="card-icon" aria-hidden="true">🔒</span> Information Collection</h2>
+    <article class="card policy-card reveal delay-1">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#database"/></svg></span> Information Collection</h2>
       <p>
         Seal Plus does not collect personal information such as name, email,
         location, or identity data.
@@ -217,8 +215,8 @@
       </ul>
     </article>
 
-    <article class="glass-card policy-card reveal delay-2">
-      <h2><span class="card-icon" aria-hidden="true">⚙️</span> How Seal Plus Works</h2>
+    <article class="card policy-card reveal delay-2">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#phone"/></svg></span> How Seal Plus Works</h2>
       <p>
         Seal Plus processes media links locally on your device. Downloads and
         processing activities occur directly on your device without transferring
@@ -226,8 +224,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal">
-      <h2><span class="card-icon" aria-hidden="true">📱</span> Permissions Usage</h2>
+    <article class="card policy-card reveal">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#lock"/></svg></span> Permissions Usage</h2>
       <ul>
         <li>Storage Permission — Save downloaded media files to your device</li>
         <li>Network Access — Download requested content from the internet</li>
@@ -240,8 +238,8 @@
       <div class="ad-slot" data-ad="300x250"></div>
     </section>
 
-    <article class="glass-card policy-card reveal delay-1">
-      <h2><span class="card-icon" aria-hidden="true">🌍</span> Third-Party Services</h2>
+    <article class="card policy-card reveal delay-1">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#globe"/></svg></span> Third-Party Services</h2>
       <p>
         Seal Plus may interact with external websites only when users provide
         links manually. The developer does not control third-party platform
@@ -250,8 +248,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal">
-      <h2><span class="card-icon" aria-hidden="true">📢</span> Advertising on This Website</h2>
+    <article class="card policy-card reveal">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#tag"/></svg></span> Advertising on This Website</h2>
       <p>
         This section is about the sealplus.in website, not the Seal Plus app.
         The website shows ads from Adsterra to fund development. Adsterra and its
@@ -267,8 +265,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal delay-2">
-      <h2><span class="card-icon" aria-hidden="true">🛡️</span> Data Security</h2>
+    <article class="card policy-card reveal delay-2">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#shield"/></svg></span> Data Security</h2>
       <p>
         All downloads and processing occur locally on the user's device.
         Seal Plus does not store user information on remote servers.
@@ -276,8 +274,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal">
-      <h2><span class="card-icon" aria-hidden="true">👧</span> Children's Privacy</h2>
+    <article class="card policy-card reveal">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#users"/></svg></span> Children's Privacy</h2>
       <p>
         Seal Plus does not knowingly collect data from children under
         13 years of age. The application is designed for general use
@@ -285,8 +283,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal delay-1">
-      <h2><span class="card-icon" aria-hidden="true">🔄</span> Policy Updates</h2>
+    <article class="card policy-card reveal delay-1">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#refresh"/></svg></span> Policy Updates</h2>
       <p>
         This Privacy Policy may be updated periodically to reflect changes
         in the application or applicable regulations. Changes will be
@@ -294,8 +292,8 @@
       </p>
     </article>
 
-    <article class="glass-card policy-card reveal delay-2">
-      <h2><span class="card-icon" aria-hidden="true">✉️</span> Contact</h2>
+    <article class="card policy-card reveal delay-2">
+      <h2><span class="card-icon"><svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#mail"/></svg></span> Contact</h2>
       <p>
         If you have questions about this Privacy Policy, please reach out:
       </p>
@@ -308,9 +306,9 @@
 
     <div class="back-bar reveal">
       <a href="index.html" class="btn btn-secondary" aria-label="Back to Seal Plus home">
-        ← Back to Home
+        Back to Home
       </a>
-      <a href="download.html" class="btn btn-primary" style="margin-left:12px;" aria-label="Download Seal Plus APK">
+      <a href="download.html" class="btn btn-red" style="margin-left:12px;" aria-label="Download Seal Plus APK">
         Download Seal Plus APK
       </a>
     </div>
@@ -324,19 +322,19 @@
   </section>
 
   <!-- ── Footer ───────────────────────────────────────── -->
-  <footer style="padding: 30px 5%; text-align: center; border-top: 1px solid var(--glass-border);">
+  <footer style="padding: 30px 5%; text-align: center; border-top: 1px solid var(--line);">
     <p style="font-size:.85rem; color:var(--text-muted);">
       &copy; 2026
       <a href="https://github.com/MaheshTechnicals" target="_blank" rel="noopener"
-         style="color:var(--accent-blue);">Mahesh Technicals</a>.
+         style="color:var(--strong);">Mahesh Technicals</a>.
       Seal Plus is licensed under
       <a href="https://github.com/MaheshTechnicals/Sealplus/blob/main/LICENSE"
-         target="_blank" rel="noopener" style="color:var(--accent-blue);">GPL-3.0</a>.
+         target="_blank" rel="noopener" style="color:var(--strong);">GPL-3.0</a>.
     </p>
   </footer>
 
   <!-- ── Scripts ──────────────────────────────────────── -->
-  <script src="site/assets/js/main.js?v=20261225" defer></script>
+  <script src="site/assets/js/main.js?v=20261228" defer></script>
   <script src="site/assets/js/ads.js?v=20261223" data-cfasync="false" data-ads data-social defer></script>
 
 </body>

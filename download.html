@@ -10,7 +10,7 @@
   <meta name="description"
     content="Download the latest Seal Plus APK for Android 7.0+. Choose arm64-v8a, ARMv7, x86 or universal. Official files from GitHub Releases with SHA-256 checksum." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <meta name="theme-color" content="#04060e" />
+  <meta name="theme-color" content="#121110" />
   <link rel="canonical" href="https://sealplus.in/download.html" />
 
   <meta property="og:type"         content="website" />
@@ -28,7 +28,7 @@
 
   <!-- ── Styles ───────────────────────────────────────── -->
   <link rel="preload" href="site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="site/assets/css/style.css?v=20261223" />
+  <link rel="stylesheet" href="site/assets/css/style.css?v=20261228" />
   <!-- Ads load straight away on this page, so open the connection early -->
   <link rel="preconnect" href="https://bellnewyork.org" />
 
@@ -51,7 +51,7 @@
       font-size: clamp(1.45rem, 4vw, 2.1rem);
       font-weight: 800;
       line-height: 1.2;
-      letter-spacing: -.4px;
+      letter-spacing: -.03em;
     }
     .dl-title p { color: var(--text-muted); font-size: .92rem; margin-top: 4px; }
 
@@ -78,7 +78,7 @@
       border-radius: var(--radius-sm);
       font-size: .9rem;
     }
-    #dl-options .btn-primary { grid-column: 1 / -1; justify-content: center; font-size: 1rem; padding: 15px; }
+    #dl-options .btn-red { grid-column: 1 / -1; justify-content: center; font-size: 1rem; padding: 15px; }
     #dl-options [hidden] { display: none; }
     #dl-options small { font-weight: 500; opacity: .8; }
 
@@ -87,20 +87,20 @@
     .dl-ring circle { fill: none; stroke-width: 8; }
     .dl-ring .track { stroke: rgba(255,255,255,.1); }
     .dl-ring .bar {
-      stroke: var(--accent-cyan);
+      stroke: var(--strong);
       stroke-linecap: round;
       stroke-dasharray: 100;
       stroke-dashoffset: 100;
     }
     [data-state="wait"] .bar { animation: dl-fill var(--dl-wait, 10s) linear forwards; }
-    [data-state="done"] .bar { stroke: var(--accent-green); stroke-dashoffset: 0; }
+    [data-state="done"] .bar { stroke: var(--green); stroke-dashoffset: 0; }
     @keyframes dl-fill { to { stroke-dashoffset: 0; } }
     #dl-count, .dl-tick {
       position: absolute; inset: 0;
       display: flex; align-items: center; justify-content: center;
       font-size: 2.6rem; font-weight: 800; font-variant-numeric: tabular-nums;
     }
-    .dl-tick { display: none; color: var(--accent-green); }
+    .dl-tick { display: none; color: var(--green); }
     [data-state="done"] #dl-count { display: none; }
     [data-state="done"] .dl-tick  { display: flex; }
 
@@ -109,21 +109,21 @@
     .dl-actions { margin-top: 14px; display: flex; flex-direction: column-reverse; gap: 6px; justify-content: center; align-items: center; }
     #dl-again { visibility: hidden; padding: 11px 22px; font-size: .9rem; }
     [data-state="done"] #dl-again { visibility: visible; }
-    #dl-change { color: var(--accent-blue); font-size: .88rem; font-weight: 600; padding: 12px; }
+    #dl-change { color: var(--strong); font-size: .88rem; font-weight: 600; padding: 12px; }
 
     .dl-note { text-align: center; color: var(--text-muted); font-size: .82rem; margin-top: 12px; }
 
     .dl-block { padding: 26px; margin-top: 20px; }
     .dl-block:hover { transform: none; }
-    .dl-block h2 { font-size: 1.15rem; font-weight: 700; margin-bottom: 12px; color: var(--accent-blue); }
+    .dl-block h2 { font-size: 1.15rem; font-weight: 700; margin-bottom: 12px; color: var(--strong); }
     .dl-block p, .dl-block li { color: var(--text-muted); font-size: .94rem; line-height: 1.75; }
     .dl-block ol { padding-left: 20px; display: grid; gap: 8px; }
     .dl-block strong, .dl-block dt { color: var(--text-primary); }
-    .dl-block a { color: var(--accent-blue); }
+    .dl-block a { color: var(--strong); }
     .dl-block dl { display: grid; gap: 12px; }
     .dl-block dt { font-weight: 600; font-size: .95rem; }
     .dl-block dd { color: var(--text-muted); font-size: .92rem; }
-    #dl-hash { display: block; margin-top: 10px; font-size: .8rem; color: var(--accent-cyan); overflow-wrap: anywhere; }
+    #dl-hash { display: block; margin-top: 10px; font-size: .8rem; color: var(--strong); overflow-wrap: anywhere; }
     .dl-block .faq-item { margin-top: 10px; }
 
     @media (min-width: 1200px) {
@@ -154,9 +154,6 @@
 <body>
 
   <!-- ── Background ───────────────────────────────────── -->
-  <div class="bg-canvas" aria-hidden="true">
-    <div class="bg-star"></div>
-  </div>
 
   <!-- ── Navigation ───────────────────────────────────── -->
   <nav class="navbar" aria-label="Main navigation">
@@ -195,7 +192,7 @@
     <main class="dl-main">
 
       <header class="dl-title">
-        <h1>Download <span class="grad-text">Seal Plus APK</span></h1>
+        <h1>Download Seal Plus APK</h1>
         <p>Official files from GitHub Releases. Free, Android 7.0+.</p>
       </header>
 
@@ -207,17 +204,17 @@
 
       <!-- ── Timer ────────────────────────────────────── -->
       <div class="dl-wrap">
-        <section id="dl-card" class="glass-card" data-state="pick" data-wait="10" aria-label="Download">
+        <section id="dl-card" class="card" data-state="pick" data-wait="10" aria-label="Download">
 
           <div class="dl-pick">
-            <h2 class="dl-card-title">Choose your APK <span id="dl-version" class="grad-text">v3.2.0</span></h2>
+            <h2 class="dl-card-title">Choose your APK <span id="dl-version">v4.0.0</span></h2>
             <p class="dl-hint">Not sure? ARM64 is right for most phones made since 2017.</p>
             <div id="dl-options">
-              <a class="btn btn-primary"   data-abi="ARM64-v8a"     href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-arm64-v8a.apk">Download for ARM64 <small>59.8 MB</small></a>
-              <a class="btn btn-secondary" data-abi="Universal APK" href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-universal.apk">Universal <small>189.8 MB</small></a>
-              <a class="btn btn-secondary" data-abi="ARMv7"         href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-armeabi-v7a.apk">ARMv7 (32-bit) <small>48.9 MB</small></a>
-              <a class="btn btn-secondary" data-abi="x86_64"        href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-x86_64.apk">x86_64 <small>56.7 MB</small></a>
-              <a class="btn btn-secondary" data-abi="x86"           href="download.html?tag=v3.2.0&amp;file=SealPlus-3.2.0-x86.apk">x86 <small>52.1 MB</small></a>
+              <a class="btn btn-red"       data-abi="ARM64-v8a"     href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-arm64-v8a.apk">Download for ARM64 <small>59.5 MB</small></a>
+              <a class="btn btn-secondary" data-abi="Universal APK" href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-universal.apk">Universal <small>189.5 MB</small></a>
+              <a class="btn btn-secondary" data-abi="ARMv7"         href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-armeabi-v7a.apk">ARMv7 (32-bit) <small>48.6 MB</small></a>
+              <a class="btn btn-secondary" data-abi="x86_64"        href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-x86_64.apk">x86_64 <small>56.5 MB</small></a>
+              <a class="btn btn-secondary" data-abi="x86"           href="download.html?tag=v4.0.0&amp;file=SealPlus-4.0.0-x86.apk">x86 <small>51.9 MB</small></a>
             </div>
             <noscript>
               <p class="dl-note">The countdown needs JavaScript. You can also download from
@@ -237,7 +234,7 @@
             <p id="dl-status" role="status"></p>
             <p class="dl-meta"><strong id="dl-label"></strong> <span id="dl-size"></span><br /><span id="dl-file"></span></p>
             <div class="dl-actions">
-              <a id="dl-again" class="btn btn-primary" href="https://github.com/MaheshTechnicals/Sealplus/releases/latest">Not started? Download again</a>
+              <a id="dl-again" class="btn btn-red" href="https://github.com/MaheshTechnicals/Sealplus/releases/latest">Not started? Download again</a>
               <button id="dl-change" type="button">Choose another APK</button>
             </div>
           </div>
@@ -254,7 +251,7 @@
 
       <div class="dl-wrap">
 
-        <section class="glass-card dl-block">
+        <section class="card dl-block">
           <h2>After the download: install in 3 steps</h2>
           <ol>
             <li>Open the <strong>SealPlus APK</strong> from your notifications or the Downloads folder.</li>
@@ -264,7 +261,7 @@
           <p style="margin-top:12px;">Need more detail? Read the <a href="index.html#how-to-install">full install guide</a>.</p>
         </section>
 
-        <section class="glass-card dl-block">
+        <section class="card dl-block">
           <h2>Which APK do I need?</h2>
           <dl>
             <div><dt>ARM64-v8a</dt><dd>Most Android phones and tablets made since 2017. Start here.</dd></div>
@@ -282,7 +279,7 @@
       </section>
 
       <div class="dl-wrap">
-        <section class="glass-card dl-block">
+        <section class="card dl-block">
           <h2>Check that the file is genuine</h2>
           <p>
             Every APK is built from the public source code and hosted on GitHub. After you choose a file,
@@ -291,17 +288,17 @@
           <code id="dl-hash"></code>
         </section>
 
-        <section class="glass-card dl-block">
+        <section class="card dl-block">
           <h2>Download questions</h2>
-          <details class="faq-item glass-card">
+          <details class="faq-item card">
             <summary class="faq-question">Why is there a countdown?</summary>
             <div class="faq-answer"><p>It gives the ads on this page time to show. They help fund Seal Plus, which has no paid version. You never have to click an ad to get the file.</p></div>
           </details>
-          <details class="faq-item glass-card">
+          <details class="faq-item card">
             <summary class="faq-question">The download did not start. What now?</summary>
             <div class="faq-answer"><p>Tap “Not started? Download again” above, or get the same file from <a href="https://github.com/MaheshTechnicals/Sealplus/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</p></div>
           </details>
-          <details class="faq-item glass-card">
+          <details class="faq-item card">
             <summary class="faq-question">Android says “App not installed”. Why?</summary>
             <div class="faq-answer"><p>Usually the APK does not match your processor, or storage is low. Try the ARM64 file first and the Universal file second. Still stuck? <a href="contact.html">Contact us</a>.</p></div>
           </details>
@@ -336,15 +333,15 @@
   <footer style="padding: 30px 5%; text-align: center;">
     <p style="font-size:.85rem; color:var(--text-muted);">
       &copy; 2026 Mahesh Technicals.
-      <a href="privacy.html" style="color:var(--accent-blue);">Privacy Policy</a> ·
-      <a href="contact.html" style="color:var(--accent-blue);">Contact</a> ·
-      <a href="https://github.com/MaheshTechnicals/Sealplus" target="_blank" rel="noopener" style="color:var(--accent-blue);">Source code</a>
+      <a href="privacy.html" style="color:var(--strong);">Privacy Policy</a> ·
+      <a href="contact.html" style="color:var(--strong);">Contact</a> ·
+      <a href="https://github.com/MaheshTechnicals/Sealplus" target="_blank" rel="noopener" style="color:var(--strong);">Source code</a>
     </p>
   </footer>
 
   <!-- ── Scripts ──────────────────────────────────────── -->
-  <script src="site/assets/js/main.js?v=20261225" defer></script>
-  <script src="site/assets/js/download.js?v=20261225" defer></script>
+  <script src="site/assets/js/main.js?v=20261228" defer></script>
+  <script src="site/assets/js/download.js?v=20261228" defer></script>
   <script src="site/assets/js/ads.js?v=20261223" data-cfasync="false" data-ads data-eager data-social defer></script>
 
 </body>

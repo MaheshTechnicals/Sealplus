@@ -103,6 +103,10 @@ function whenNear(el, callback, margin = '600px 0px') {
   targets.forEach(el => observer.observe(el));
 })();
 
+/* An icon of site/assets/img/icons.svg */
+const icon = (name, extra = '') =>
+  `<svg class="ico ${extra}" aria-hidden="true"><use href="site/assets/img/icons.svg#${name}"/></svg>`;
+
 /* ── Toast Notifications ────────────────────────────────────── */
 const toast = (() => {
   let container = document.querySelector('.toast-container');
@@ -114,7 +118,7 @@ const toast = (() => {
 
   return function(message, type = 'info', duration = 3500) {
     const el = document.createElement('div');
-    const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+    const icons = { success: icon('check'), error: icon('info'), info: icon('info') };
     el.className = `toast ${type}`;
     el.innerHTML = `<span>${icons[type] || icons.info}</span><span>${message}</span>`;
     container.appendChild(el);
@@ -145,16 +149,7 @@ const toast = (() => {
   document.querySelectorAll('[data-sponsor-modal]').forEach(b => b.addEventListener('click', loadOnce));
 
   /* Palette for avatar backgrounds */
-  const avatarColors = [
-    'linear-gradient(135deg, #7b2ff7, #4facfe)',
-    'linear-gradient(135deg, #f72585, #ff6f91)',
-    'linear-gradient(135deg, #00e676, #00c853)',
-    'linear-gradient(135deg, #ff9800, #ff5722)',
-    'linear-gradient(135deg, #4facfe, #00f2fe)',
-    'linear-gradient(135deg, #e040fb, #7c4dff)',
-    'linear-gradient(135deg, #ffd600, #ff6d00)',
-    'linear-gradient(135deg, #00bcd4, #2196f3)',
-  ];
+  const avatarColors = ['#4a4541', '#5b4a3f', '#3f4d47', '#54434a', '#434a57', '#57503c'];
 
   function getInitials(name) {
     return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
@@ -180,7 +175,7 @@ const toast = (() => {
           return `<div class="sponsor-card${hidden}">
             <div class="sponsor-avatar" style="background:${bg}">${escapeHtml(initials)}</div>
             <div class="sponsor-name">${escapeHtml(s.name)}</div>
-            <div class="sponsor-badge"><span class="heart" aria-hidden="true">❤️</span> Sponsor</div>
+            <div class="sponsor-badge">${icon('heart', 'heart')} Sponsor</div>
           </div>`;
         }).join('');
         stripContainer.innerHTML = stripHTML;
@@ -220,7 +215,7 @@ const toast = (() => {
           return `<div class="sponsor-card">
             <div class="sponsor-avatar" style="background:${bg}">${escapeHtml(initials)}</div>
             <div class="sponsor-name">${escapeHtml(s.name)}</div>
-            <div class="sponsor-badge"><span class="heart" aria-hidden="true">❤️</span> Sponsor</div>
+            <div class="sponsor-badge">${icon('heart', 'heart')} Sponsor</div>
           </div>`;
         }).join('');
         supportContainer.innerHTML = supportHTML;
@@ -434,8 +429,8 @@ function renderReleaseCard(release, index) {
   const isLongChangelog = body.length > 400;
 
   const badgesHtml = [
-    isLatest     ? `<span class="release-badge latest">✦ Latest</span>` : '',
-    isPrerelease ? `<span class="release-badge prerelease">⚡ Pre-release</span>` : '',
+    isLatest     ? `<span class="release-badge latest">Latest</span>` : '',
+    isPrerelease ? `<span class="release-badge prerelease">Pre-release</span>` : '',
   ].join('');
 
   const changelogClass = isLongChangelog ? 'release-changelog expandable' : 'release-changelog';
@@ -458,7 +453,7 @@ function renderReleaseCard(release, index) {
              return `<a href="${escapeHtml(downloadPageUrl(version, asset.name))}"
                         class="btn btn-download${main}"
                         title="${escapeHtml(asset.name)}">
-                       ⬇️ ${apkLabel(asset.name)}${size ? ` <small>${size}</small>` : ''}
+                       ${icon('download')} ${apkLabel(asset.name)}${size ? ` <small>${size}</small>` : ''}
                      </a>`;
            }).join('')}
          </div>
@@ -468,7 +463,7 @@ function renderReleaseCard(release, index) {
        </p>`;
 
   return `
-    <div class="glass-card release-card reveal">
+    <div class="card release-card reveal">
       <div class="release-header">
         <div class="release-meta">
           <div class="release-version">${escapeHtml(version)}</div>

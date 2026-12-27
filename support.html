@@ -10,7 +10,7 @@
   <meta name="description"
     content="Get help with Seal Plus APK. Find installation support, report issues, and support the Mahesh Technicals developer who builds and maintains the Seal Plus Android app." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <meta name="theme-color" content="#04060e" />
+  <meta name="theme-color" content="#121110" />
   <link rel="canonical" href="https://sealplus.in/support.html" />
   <link rel="sitemap" type="application/xml" href="https://sealplus.in/sitemap.xml" />
 
@@ -30,7 +30,7 @@
   <link rel="preload" href="site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
 
   <!-- ── Shared Stylesheet ─────────────────────────────── -->
-  <link rel="stylesheet" href="site/assets/css/style.css?v=20261223" />
+  <link rel="stylesheet" href="site/assets/css/style.css?v=20261228" />
 
   <!-- ── Support-page-specific styles ─────────────────── -->
   <style>
@@ -41,8 +41,8 @@
     .support-hero .section-tag { margin-bottom: 18px; }
     .support-hero h1 {
       font-size: clamp(2rem, 5vw, 3rem);
-      font-weight: 900;
-      letter-spacing: -.5px;
+      font-weight: 700;
+      letter-spacing: -.03em;
       margin-bottom: 12px;
     }
     .support-hero p {
@@ -68,7 +68,7 @@
     .support-card h2 {
       font-size: 1.1rem;
       font-weight: 700;
-      color: var(--accent-blue);
+      color: var(--strong);
       margin-bottom: 14px;
       display: flex;
       align-items: center;
@@ -81,7 +81,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: rgba(79,172,254,.12);
+      background: rgba(239,236,233,.05);
       font-size: .95rem;
       flex-shrink: 0;
     }
@@ -106,7 +106,7 @@
 
     .support-card li::before {
       content: '•';
-      color: var(--accent-green);
+      color: var(--green);
       font-weight: 800;
       margin-top: 2px;
     }
@@ -119,8 +119,8 @@
     }
 
     .method-card {
-      background: rgba(79,172,254,.08);
-      border: 1px solid rgba(79,172,254,.18);
+      background: rgba(239,236,233,.04);
+      border: 1px solid rgba(239,236,233,.08);
       border-radius: var(--radius-md);
       padding: 18px;
       display: grid;
@@ -168,7 +168,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 1px;
-      color: var(--accent-cyan);
+      color: var(--strong);
     }
 
     .method-value {
@@ -216,9 +216,6 @@
 <body>
 
   <!-- ── Animated Background ──────────────────────────── -->
-  <div class="bg-canvas" aria-hidden="true">
-    <div class="bg-star"></div>
-  </div>
 
   <!-- ── Navigation ───────────────────────────────────── -->
   <nav class="navbar" aria-label="Main navigation">
@@ -241,7 +238,8 @@
     </ul>
 
     <div class="nav-actions">
-      <a href="download.html" class="btn-sponsor-nav" aria-label="Download Seal Plus">
+      <a href="download.html" class="btn-sponsor-nav btn-red" aria-label="Download Seal Plus">
+        <svg class="ico" aria-hidden="true"><use href="site/assets/img/icons.svg#download"/></svg>
         Download
       </a>
       <button class="nav-toggle" aria-label="Toggle mobile menu" aria-expanded="false">
@@ -254,13 +252,13 @@
   <header class="support-hero">
     <div class="section-tag">Support</div>
     <h1>
-      Keep <span class="grad-text">Seal Plus</span> Growing
+      Keep Seal Plus Growing
     </h1>
     <p>
       Seal Plus is built and maintained independently. Your support keeps the project
       fast, secure, and regularly updated for everyone. Need the app?
-      <a href="download.html" style="color:var(--accent-blue); font-weight:600;">Download the latest Seal Plus APK</a> or
-      <a href="index.html#faq" style="color:var(--accent-blue); font-weight:600;">read the FAQ</a>.
+      <a href="download.html" style="color:var(--strong); font-weight:600;">Download the latest Seal Plus APK</a> or
+      <a href="index.html#faq" style="color:var(--strong); font-weight:600;">read the FAQ</a>.
     </p>
   </header>
 
@@ -273,7 +271,7 @@
   <!-- ── Support Content ──────────────────────────────── -->
   <main class="support-content" aria-label="Support the developer">
 
-    <section class="glass-card support-card">
+    <section class="card support-card">
       <h2><span class="card-icon" aria-hidden="true">1</span> Why support is needed</h2>
       <p>
         Seal Plus is free and open source. Supporting the project helps cover the
@@ -288,7 +286,7 @@
       </ul>
     </section>
 
-    <section class="glass-card support-card">
+    <section class="card support-card">
       <h2><span class="card-icon" aria-hidden="true">2</span> How your support helps</h2>
       <p>
         Every contribution directly improves the app. It keeps updates flowing and
@@ -301,7 +299,7 @@
       </ul>
     </section>
 
-    <section class="glass-card support-card">
+    <section class="card support-card">
       <h2><span class="card-icon" aria-hidden="true">3</span> Payment methods</h2>
       <p>
         Choose any option below. All support is optional, and every contribution is
@@ -365,7 +363,7 @@
             <div class="method-label">Crypto</div>
           </div>
           <div class="method-value">USDT (BEP20)</div>
-          <div class="method-value" style="font-size:.85rem; color:var(--accent-cyan); word-break:break-all; margin-top:-6px;">0x8c857c0FaDc6B3d58678Af5F5A28905a75Cc0c16</div>
+          <div class="method-value" style="font-size:.85rem; color:var(--strong); word-break:break-all; margin-top:-6px;">0x8c857c0FaDc6B3d58678Af5F5A28905a75Cc0c16</div>
           <div style="text-align:center; margin:12px 0;">
             <img src="site/assets/img/usdt-qr.png" alt="QR code for the USDT (BEP20) address, opens in Trust Wallet" width="160" height="160" style="border-radius:12px; background:#ffffff; padding:8px; margin:0 auto; width:160px; height:160px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" loading="lazy" />
           </div>
@@ -382,7 +380,7 @@
       </div>
     </section>
 
-    <section class="glass-card support-card">
+    <section class="card support-card">
       <h2><span class="card-icon" aria-hidden="true">4</span> Current sponsors</h2>
       <p>
         Your support keeps Seal Plus moving forward. Thank you to everyone who helps.
@@ -397,7 +395,7 @@
       <div class="ad-slot" data-ad="300x250"></div>
     </section>
 
-    <section class="glass-card support-card">
+    <section class="card support-card">
       <h2><span class="card-icon" aria-hidden="true">5</span> Thank you</h2>
       <p>
         Thanks for supporting independent software. Your help keeps Seal Plus open
@@ -417,7 +415,7 @@
   </section>
 
   <!-- ── Scripts ─────────────────────────────────────────── -->
-  <script src="site/assets/js/main.js?v=20261225" defer></script>
+  <script src="site/assets/js/main.js?v=20261228" defer></script>
   <script src="site/assets/js/ads.js?v=20261223" data-cfasync="false" data-ads defer></script>
 
 </body>
