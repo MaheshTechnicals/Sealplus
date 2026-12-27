@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Nothing Behind the Keyboard** — Fields at the bottom of a page, often the password, move above the keyboard
 * **Back Is Instant** — Going back shows the page as you left it, without loading it again
 * **The Site's Name Stays Visible** — A long address is shown from its start
+* **A Real Name for Direct Links** — A video that is opened by its own link is saved with the name of its file, not with the whole link
 * **Files Made by the Page** — Files that a site creates in the browser are saved, with their own name
 * **Servers with a Password** — Sites that ask for a user name and a password before they show anything can be opened
 * **No Endless Waiting** — Sites that ask for your location get a "no" at once. Protected videos play as in Chrome
@@ -77,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ⚡ Speed
 
+* **Servers That Slow You Down** — Many video sites send only the first megabytes of each connection fast. Files from them now come in small parts, each at full speed. With Aria2 on, such a download became slow after some seconds. A video of 550 MB took 110 seconds and takes 38 now
+* **Servers With a Limit** — When a site does not accept so many connections, the app goes on with fewer instead of only one
+* **Keeps Going** — When single parts of a file fail, only these are loaded again, and what is there already is kept
 * **Full Speed** — YouTube sends the start of each request fast and the rest slowly, and many other sites limit each connection. Files are loaded in small parts now, eight at once, instead of one after the other. "Multi-threaded download" in Settings > Network sets how many
 * **Steady Speed** — Some videos were much slower than others. While a server is slow, the app now uses up to 24 connections, as long as that helps, and replaces a connection that hangs or is much slower than the others. YouTube formats that come as one file are preferred to slower streams, also when Aria2 is on
 * **Fast from the First Download** — The first download after an update of the app or of yt-dlp was slower than all others

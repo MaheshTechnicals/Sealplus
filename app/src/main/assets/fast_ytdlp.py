@@ -59,7 +59,8 @@ CHANGES = {
          "ctx.block_size = 65536 if watch else self.params.get('buffersize', 1024)", 1),
         ('''            request = Request(url, request_data, headers, extensions=request_extensions)
 ''', '''            if watch and watch.is_over:
-                raise RetryDownload(Exception('Another part has failed'))
+                # Another part has failed. Not worth another try.
+                raise IncompleteRead(0)
             request = Request(url, request_data, headers, extensions=request_extensions)
 ''', 1),
         # An error of a site that may not like several connections. One connection then goes on.
@@ -91,7 +92,11 @@ CHANGES = {
                     break
 
                 if watch and watch.should_reconnect(info_dict, now - start, byte_counter - ctx.resume_len):
-                    retry(TransportError('This connection is much slower than the others'))
+                    # Goes on with a new connection at once. That is no error, and needs no pause.
+                    close_stream()
+                    ctx.data.close()
+                    ctx.resume_len = byte_counter
+                    raise NextFragment
 ''', 1),
     ),
     DASH: (
@@ -153,11 +158,17 @@ CHANGES = {
             if not part.endswith('.part'))
         progress = ProgressCalculator(resume_len)
 ''', 1),
+        ('''                    if not self._download_fragment(
+                            ctx, fragment['url'], info_dict, headers, info_dict.get('request_data')):
+''', '''                    if not ctx['watch'].download(
+                            self._download_fragment, frag_index,
+                            ctx, fragment['url'], info_dict, headers, info_dict.get('request_data')):
+''', 1),
         # A link that YouTube refuses stays refused. The app then gets a new one.
         ('''                except (HTTPError, IncompleteRead) as err:
 ''', '''                except (HTTPError, IncompleteRead) as err:
                     # The server may not like so many connections.
-                    ctx['watch'].most = ctx['watch'].threads
+                    ctx['watch'].top = ctx['watch'].threads
                     if ctx['watch'].is_optional or getattr(err, 'status', None) == 403 and (
                             info_dict.get('filesize') or YOUTUBE in fragment['url']):
                         raise
@@ -240,6 +251,9 @@ CHANGES = {
 WATCH = '''
 
 YOUTUBE = '.googlevideo.com/'
+NO_LIMIT = 1000
+# So many parts show that a server can be asked for parts.
+PROVEN = 4
 
 
 class _Watch:
@@ -253,8 +267,14 @@ class _Watch:
         self.is_optional = bool(info.get('is_optional'))
         self.is_over = False
         self.first_timeout = 6 if is_youtube else 8 if self.is_optional else 15
-        self.threads, self.most = threads, max(threads, 24 if is_youtube else 16)
+        # Many sites give each connection only a little, whatever the phone can take.
+        self.threads = threads
+        self.most = self.top = max(threads, 24 if is_youtube else 32 if self.is_optional else 16)
         self.pool, self.lock = None, threading.Lock()
+        self.limit, self.running, self.waiting, self.refused = NO_LIMIT, set(), set(), set()
+        self.free, self.refused_at = threading.Condition(), 0
+        # The caller has this list too.
+        self.done = info.get('done') or []
         self.time, self.bytes, self.best = 0, 0, 0
         self.speeds = collections.deque(maxlen=12)
 
@@ -270,10 +290,15 @@ class _Watch:
         with self.lock:
             now = time.monotonic()
             seconds, speed = now - self.time, (downloaded - self.bytes) / (now - self.time)
-            if seconds < self.SECONDS or self.threads >= self.most:
+            if seconds < self.SECONDS or self.threads >= self.top or self.limit < NO_LIMIT:
                 return
             is_first, self.time, self.bytes = not self.time, now, downloaded
             if is_first:
+                return
+            if speed < self.best * 0.6:
+                # The server was fast only at the beginning. More connections can help now.
+                self.most, self.best = self.top, 0
+            if self.threads >= self.most:
                 return
             if speed < self.best * 1.15:
                 self.most = self.threads
@@ -290,11 +315,61 @@ class _Watch:
             self.threads += count
         except AttributeError:
             # Another version of Python
-            self.most = self.threads
+            self.top = self.threads
+
+    def download(self, fetch, part, *args):
+        \"\"\"Gets one part. When the server does not like so many connections, there will be fewer\"\"\"
+        failures = 0
+        while True:
+            self._wait_for_turn(part)
+            try:
+                return fetch(*args)
+            except (HTTPError, IncompleteRead):
+                if not self._can_do_with_fewer(part):
+                    self.is_over = self.is_over or self.is_optional
+                    raise
+            except DownloadError:
+                # The server has sent other parts. This one deserves some more time.
+                failures += 1
+                if not self.is_optional or self.is_over or len(self.done) <= PROVEN or failures > 3:
+                    self.is_over = self.is_over or self.is_optional
+                    raise
+            finally:
+                with self.free:
+                    self.running.discard(part)
+                    self.free.notify_all()
+            time.sleep(2 * failures or 0.5)
+
+    def _wait_for_turn(self, part):
+        with self.free:
+            self.waiting.add(part)
+            # The first part is the next one to be written.
+            while not self.is_over and (len(self.running) >= self.limit or part != min(self.waiting)):
+                self.free.wait(1)
+            self.waiting.remove(part)
+            self.running.add(part)
+            self.free.notify_all()
+
+    def _can_do_with_fewer(self, part):
+        if not self.is_optional or self.is_over:
+            return False
+        with self.free:
+            now, is_second_time = time.monotonic(), part in self.refused
+            self.refused.add(part)
+            if is_second_time and not self.speeds and self.running <= self.refused:
+                # Not too many: the server does not answer anyone.
+                return False
+            # All that were too many are refused at the same time.
+            if now - self.refused_at > 1:
+                if self.limit == 1:
+                    return False
+                self.limit, self.refused_at = max(min(self.limit, len(self.running)) // 2, 1), now
+            return True
 
     def on_finished(self, size, seconds):
         if size and seconds:
             self.speeds.append(size / seconds)
+            self.done.append(size)
 
     def should_reconnect(self, part, seconds, size):
         if seconds < 3 or len(self.speeds) < 4 or part.get('reconnects', 0) >= 3:
@@ -307,7 +382,7 @@ class _Watch:
 IN_PARTS = '''
 
 from .downloader import get_suitable_downloader
-from .downloader.fragment import FragmentFD
+from .downloader.fragment import PROVEN, FragmentFD
 from .networking import Request as _Request
 from .utils import parse_http_range, parse_qs, update_url_query, urljoin
 
@@ -380,14 +455,17 @@ def _start_of(ydl, url, headers):
 
 def _download_fast(ydl, name, info):
     parts, exit_code = _in_parts(ydl, name, info), ydl._download_retcode
+    # Not empty, else it would not be the same list in the end.
+    done = [0]
     try:
-        result = ydl.dl(name, {**parts, 'is_ready': True})
-        if result[0] or not parts.get('is_optional'):
+        result = ydl.dl(name, {**parts, 'is_ready': True, 'done': done})
+        if result[0] or not parts.get('is_optional') or len(done) > PROVEN:
             return result
     except Exception:
-        if not parts.get('is_optional'):
+        # What is there already is kept for the next try. aria2c would begin again.
+        if not parts.get('is_optional') or len(done) > PROVEN:
             raise
-    ydl.to_screen('[download] Going on with one connection')
+    ydl.to_screen('[download] Going on without parts')
     # Nothing has failed yet.
     ydl._download_retcode = exit_code
     # What is there so far has no gaps. The parts after it are not needed any more.
@@ -401,7 +479,11 @@ def _download_fast(ydl, name, info):
 
 
 def _in_parts(ydl, name, info):
-    \"\"\"The same download as a list of small parts, or unchanged if that is not possible\"\"\"
+    \"\"\"The same download as a list of small parts, or unchanged if that is not possible
+
+    Also when aria2c is on. It asks each connection for a long piece of the file, and many servers
+    are only fast at the beginning of an answer. It gets what cannot be loaded in parts.
+    \"\"\"
     url = info.get('url') or ''
     is_youtube = PART_LINKS.match(url)
     other_downloader = ydl.params.get('external_downloader') or {}
@@ -409,7 +491,7 @@ def _in_parts(ydl, name, info):
             or info.get('is_live') or info.get('request_data') or info.get('impersonate')
             or info.get('section_start') or info.get('section_end')
             or (ydl.params.get('concurrent_fragment_downloads') or 1) < 2
-            or isinstance(other_downloader, str) or 'http' in other_downloader and not is_youtube
+            or isinstance(other_downloader, str)
             or not getattr(FragmentFD, 'NEEDS_ALL_PARTS', False)
             or not _can_go_on_in_parts(name)):
         return info

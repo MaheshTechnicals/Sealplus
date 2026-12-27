@@ -257,8 +257,16 @@ internal fun startLinkDownload(downloader: DownloaderV2, target: LongPressTarget
 }
 
 /** The name that is suggested for [media]: the title of its page, as in 1DM. */
-internal fun suggestedName(media: SniffedMedia): String =
-    cleanBaseName(media.pageTitle.ifBlank { media.fileName.substringBeforeLast('.') })
+internal fun suggestedName(media: SniffedMedia): String {
+    val hasTitle = media.pageTitle.isNotBlank() && !isAddress(media.pageTitle, media.url)
+    return cleanBaseName(if (hasTitle) media.pageTitle else media.fileName.substringBeforeLast('.'))
+}
+
+/** A video that is opened by its own link has no page. Its title is then the link. */
+internal fun isAddress(title: String, url: String): Boolean {
+    val text = title.trim().substringAfter("://").trimEnd('/', '…')
+    return '/' in text && url.substringAfter("://").startsWith(text)
+}
 
 /**
  * Starts a download for a sniffed file with the saved preferences. The Referer, Origin, User-Agent

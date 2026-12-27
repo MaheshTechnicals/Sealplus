@@ -236,7 +236,7 @@
     <string name="app_update_failed">Failed to update to the latest version</string>
     <string name="update">Update</string>
     <string name="aria2" translatable="false">Aria2</string>
-    <string name="aria2_desc">Use aria2c for files from other sites. YouTube videos have a way of their own that is as fast</string>
+    <string name="aria2_desc">For files that the app cannot download in parts by itself. Its own way is faster on most sites</string>
     <string name="cookies">Cookies</string>
     <string name="cookies_desc">Use Netscape formatted cookies for downloads</string>
     <string name="cookies_file_name" translatable="false">cookies.txt</string>
@@ -734,7 +734,7 @@
     <string name="concurrent_downloads_desc">At most %d at the same time</string>
     <string name="unlimited_concurrent">Unlimited simultaneous downloads</string>
     <string name="aria2c_connections">Aria2c Connections</string>
-    <string name="aria2c_connections_desc">%d connections per download</string>
+    <string name="aria2c_connections_desc">Up to %d connections for a file that Aria2 downloads</string>
     <string name="aria2c_connections_off">Has no effect while Aria2 is off. Turn it on in Settings &gt; Network</string>
     
     <!-- Sponsor Support Dialog -->

@@ -1034,8 +1034,10 @@ object DownloadUtil {
         //
         // PROTOCOL SCOPING: aria2c excels at contiguous HTTP(S)/FTP downloads but adds
         // little for fragmented DASH/HLS (e.g. YouTube high-res, live streams), where
-        // yt-dlp's native --concurrent-fragments is more reliable. The same is true for all of
-        // YouTube, see assets/fast_ytdlp.py. We therefore restrict
+        // yt-dlp's native --concurrent-fragments is more reliable. The same is true for every file
+        // that a server sends in parts: many servers slow a connection down after the first
+        // megabytes, and aria2c keeps each connection for a long piece of the file. See
+        // assets/fast_ytdlp.py, which leaves aria2c what cannot be loaded in parts. We restrict
         // aria2c to direct protocols only and let native handle fragmented streams, so
         // both paths can run their respective parallelism (see the call site).
         //

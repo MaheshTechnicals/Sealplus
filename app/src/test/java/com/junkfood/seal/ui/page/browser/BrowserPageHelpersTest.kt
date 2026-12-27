@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.page.browser
 
+import org.junit.Assert.assertFalse
 import com.junkfood.seal.ui.common.chromeUserAgent
 import com.junkfood.seal.ui.common.desktopUserAgent
 import com.junkfood.seal.ui.page.settings.network.withoutSecondScheme
@@ -193,5 +194,16 @@ class BrowserPageHelpersTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `the link of a video is not taken for its title`() {
+        val url = "https://cdn.example.com/91/31/a-nice-video-720p.mp4?rs=269k&secure=t-s7=,17"
+        assertTrue(isAddress("cdn.example.com/91/31/a-nice-video-720p.mp4?rs=269k&secure=t-s7=,17", url))
+        assertTrue(isAddress(url, url))
+        assertTrue(isAddress("cdn.example.com/91/31/a-nice-vid…", url))
+        assertFalse(isAddress("A nice video", url))
+        assertFalse(isAddress("AC/DC - Thunderstruck", url))
+        assertFalse(isAddress("cdn.example.com", url))
     }
 }
