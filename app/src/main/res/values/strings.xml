@@ -401,6 +401,9 @@
     <string name="unknown_error_title">Oops! Something went wrong</string>
     <string name="copy_and_exit">Copy and exit</string>
     <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
     <string name="new_task">New download task</string>
     <string name="start">Start</string>
     <string name="edit_template">Edit \"%1$s\"</string>
@@ -619,6 +622,10 @@
     <plurals name="item_count">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="subtitle_count">
+        <item quantity="one">%d subtitle</item>
+        <item quantity="other">%d subtitles</item>
     </plurals>
     <plurals name="video_count">
         <item quantity="one">%d video</item>
@@ -984,7 +991,14 @@
     <string name="status_downloading_video">Downloading video…</string>
     <string name="status_downloading_audio">Downloading audio…</string>
     <string name="status_downloading_subtitles">Downloading subtitles…</string>
+    <string name="status_waiting_for_subtitles">Waiting for subtitles…</string>
     <string name="no_subtitles">This video has no subtitles.</string>
+    <string name="translated_captions">Translated by machine (can take a minute)</string>
+    <string name="subtitles_left_out">The site does not send the subtitles now. The video comes without them.</string>
+    <string name="these_subtitles_left_out">The site did not send these subtitles: %1$s</string>
+    <string name="some_subtitles_left_out">The site did not send all subtitles.</string>
+    <string name="subtitles_refused">The site does not send these subtitles now: %1$s. Try again later.</string>
+    <string name="translated_subtitles_refused">YouTube does not send these subtitles now: %1$s. It translates them by machine and limits how many it sends. Try again later, or choose the language of the video.</string>
     <string name="no_subtitles_in_languages">No subtitles for %1$s. This video has: %2$s. Choose “Custom” to pick one of them.</string>
     <string name="subtitles_custom_desc">Choose from all languages of this video</string>
     <string name="subtitles_video_language">language of the video</string>

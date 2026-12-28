@@ -1,14 +1,19 @@
 package com.junkfood.seal.util
 
+import com.junkfood.seal.download.DownloadProgress
 import com.junkfood.seal.download.Stage
 import com.junkfood.seal.download.StageTracker
+import com.junkfood.seal.download.Task
 import com.junkfood.seal.download.TaskFactory
 import com.junkfood.seal.download.isTransientError
+import com.junkfood.seal.download.stageText
+import com.junkfood.seal.download.withoutLists
 import com.junkfood.seal.util.DownloadUtil.DownloadPreferences
 import java.io.File
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -141,5 +146,100 @@ class SubtitlesTest {
         assertEquals(Stage.Subtitles, stageAfter(subtitle, line))
         assertEquals(Stage.Video, stageAfter(subtitle, line, "[download] Destination: /a/Title.f137.mp4", line))
         assertTrue(isTransientError("ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests"))
+    }
+
+    /** A video in Hindi, as YouTube has it. */
+    private fun hindiVideo() =
+        VideoInfo(
+            automaticCaptions =
+                mapOf(
+                    "en" to listOf(SubtitleFormat("vtt", "https://youtube.com/api/timedtext?lang=hi&tlang=en", "English")),
+                    "hi-orig" to listOf(SubtitleFormat("vtt", "https://youtube.com/api/timedtext?lang=hi", "Hindi (Original)")),
+                    "hi" to listOf(SubtitleFormat("vtt", "https://youtube.com/api/timedtext?lang=hi", "Hindi")),
+                )
+        )
+
+    @Test
+    fun translationsAreOnlyTakenWhenWantedOrAlone() {
+        val video = hindiVideo()
+        assertTrue(video.isTranslatedByMachine("en"))
+        assertFalse(video.isTranslatedByMachine("hi"))
+        assertEquals(setOf("hi-orig"), video.subtitlesToDownload("en.*,.*-orig", false))
+        assertEquals(setOf("en", "hi-orig"), video.subtitlesToDownload("en.*,.*-orig", false, includeTranslations = true))
+        assertEquals(setOf("en"), video.subtitlesToDownload("en", false))
+    }
+
+    @Test
+    fun aRefusedVideoIsNotOneWithoutSubtitles() {
+        val messages =
+            """
+            WARNING: [youtube] No title found in player responses
+            WARNING: [youtube] Sign in to confirm you're not a bot. Use --cookies
+            WARNING: No video formats found!
+            WARNING: Requested format is not available
+            """
+                .trimIndent()
+        assertEquals("ERROR: [youtube] Sign in to confirm you're not a bot. Use --cookies", whyThereIsNothing(messages))
+        assertEquals("ERROR: No video formats found", whyThereIsNothing("WARNING: No video formats found!"))
+        assertNull(whyThereIsNothing("WARNING: [youtube] No title found in player responses"))
+        assertTrue(hindiVideo().hasSubtitles)
+        assertFalse(VideoInfo().hasSubtitles)
+    }
+
+    @Test
+    fun aSavedDownloadKeepsItsSubtitles() {
+        val picked =
+            DownloadPreferences.EMPTY.copy(subtitlesOnly = true, subtitleLanguage = "en", autoTranslatedSubtitles = true)
+        val saved = hindiVideo().withoutLists(picked)
+        assertEquals(setOf("en"), saved.automaticCaptions.keys)
+        assertEquals(setOf("en"), saved.subtitlesToDownload("en", false, includeTranslations = true))
+        assertTrue(hindiVideo().withoutLists(DownloadPreferences.EMPTY).automaticCaptions.isEmpty())
+    }
+
+    @Test
+    fun refusedSubtitlesAreFound() {
+        assertEquals(setOf("en", "pt-BR"), refusedSubtitles("[download] 100%\n[subtitles] Refused: en, pt-BR\n[Merger] x"))
+        val error = "WARNING: x\nERROR: The site refused the subtitles en: HTTP Error 429: Too Many Requests"
+        assertEquals(setOf("en"), refusedSubtitles(error))
+        assertFalse(isTransientError(error))
+        assertEquals(emptySet<String>(), refusedSubtitles("[info] Writing video subtitles to: Refused: en.vtt"))
+        assertEquals("English, Hindi (Original)", hindiVideo().namesOfSubtitles(listOf("en", "hi-orig")))
+    }
+
+    @Test
+    fun theCardSaysWhichSubtitleIsLoading() {
+        val tracker = StageTracker(false).apply { onLine("[subtitles] 2/4") }
+        assertEquals(Stage.Subtitles, tracker.stage)
+        assertEquals("2/4", tracker.part.toString())
+        // The bar goes on from one language to the next.
+        val part = tracker.part!!
+        assertEquals(25f, part.percentOfAll(null), 0.01f)
+        val line = "[download]  50.0% of   20.00KiB at   10.00KiB/s ETA 00:01"
+        val all = part.progressOfAll(DownloadProgress.parse(line)!!)
+        assertEquals(37.5f, all.percent, 0.01f)
+        assertNull(all.total)
+        tracker.onLine(line)
+        assertEquals("2/4", tracker.part.toString())
+        val running = Task.DownloadState.Running(taskId = "1", stage = Stage.Subtitles, part = "2/4")
+        assertEquals("Downloading subtitles 2/4", running.stageText { "Downloading subtitles…" })
+        assertEquals("Retrying… (1/2)", running.copy(part = null, attempt = "1/2").stageText { "Retrying…" })
+        // The video after it has no number.
+        tracker.onLine("[download] Destination: /a/Title.mp4")
+        tracker.onLine(line)
+        assertEquals(Stage.Video, tracker.stage)
+        assertNull(tracker.part)
+    }
+
+    @Test
+    fun theCardCountsDownWhileItWaitsForSubtitles() {
+        val tracker = StageTracker(false).apply { onLine("[subtitles] 42") }
+        assertEquals(Stage.WaitingForSubtitles, tracker.stage)
+        assertEquals(42, DownloadProgress.parse("[subtitles] 42")?.secondsLeft)
+        assertNull(DownloadProgress.parse("[subtitles] Refused: en"))
+        // The video is done without these, so it does not wait.
+        assertEquals(Stage.Starting, StageTracker(false).apply { onLine("[subtitles] Later: en, fr") }.stage)
+        assertEquals(setOf("en", "fr"), lateSubtitles("[download] x\n[subtitles] Later: en, fr\n[Metadata] y"))
+        tracker.onLine("[EmbedSubtitle] Embedding subtitles")
+        assertEquals(Stage.Processing, tracker.stage)
     }
 }

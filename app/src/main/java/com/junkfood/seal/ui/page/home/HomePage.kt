@@ -105,6 +105,8 @@ import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.component.SectionHeader
+import com.junkfood.seal.ui.component.SubtitleGroup
+import com.junkfood.seal.ui.component.rememberOpenGroups
 import com.junkfood.seal.ui.page.downloadv2.UiAction
 import com.junkfood.seal.ui.page.downloadv2.configure.Config
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
@@ -136,6 +138,7 @@ import com.junkfood.seal.util.SPONSOR_FREQ_WEEKLY
 import com.junkfood.seal.util.getErrorReport
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.matchUrlFromClipboard
+import com.junkfood.seal.util.toHistoryEntries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -341,14 +344,16 @@ fun HomePage(
         localHiddenIds = localHiddenIds.intersect(currentIds)
     }
     
-    // Get recent 5 downloads (remove duplicates by video URL and path to prevent duplicate cards)
+    // Get recent 5 downloads, the subtitles of one video count as one (remove duplicates by video URL and path to prevent duplicate cards)
     var clearedId by remember { mutableIntStateOf(RECENT_CLEARED_ID.getInt(0)) }
     val recentFiveDownloads = remember(recentDownloads, clearedId) {
         recentDownloads
             .filter { it.id > clearedId }
             .distinctBy { it.videoUrl + it.videoPath } // Use both URL and path to ensure uniqueness
-            .takeLast(5)
             .reversed()
+            .toHistoryEntries()
+            .take(5)
+            .flatMap { it.items }
     }
     
     // Get active downloads with proper state observation for real-time updates.
@@ -436,6 +441,8 @@ fun HomePage(
     val recentFiveDownloadsFiltered = remember(recentFiveDownloads, activeTaskUrls, localHiddenIds) {
         recentFiveDownloads.filter { it.videoUrl !in activeTaskUrls && it.id !in localHiddenIds }
     }
+    val recentEntries = remember(recentFiveDownloadsFiltered) { recentFiveDownloadsFiltered.toHistoryEntries() }
+    val openGroups = rememberOpenGroups()
 
     // What "Clear" removes from the queue. Everything that can still continue stays.
     val clearableTasks by remember(recentDownloadIdentifiers) {
@@ -715,93 +722,64 @@ fun HomePage(
                         }
                     }
                 }
-                items(items = recentFiveDownloadsFiltered, key = { it.id }) { downloadInfo ->
-                    var isDeleting by remember { mutableStateOf(false) }
-
-                    // The progress of a running download draws this page several times a second. With
-                    // the same functions every time, the rows and an open menu stay as they are.
-                    val info by rememberUpdatedState(downloadInfo)
-                    val list by rememberUpdatedState(recentFiveDownloadsFiltered)
-                    val onClick = remember {
-                        {
-                            FileUtil.openFile(info.videoPath) {
-                                context.makeToast(R.string.file_unavailable)
-                            }
-                            Unit
-                        }
-                    }
-                    val onShare = remember {
-                        {
-                            view.slightHapticFeedback()
-                            FileUtil.createIntentForSharingFile(info.videoPath)?.let {
-                                val title = context.getString(R.string.share)
-                                context.startActivity(Intent.createChooser(it, title))
-                            } ?: context.makeToast(R.string.file_unavailable)
-                            Unit
-                        }
-                    }
-                    val onCopyLink = remember {
-                        {
-                            view.slightHapticFeedback()
-                            clipboardManager.setText(AnnotatedString(info.videoUrl))
-                            context.makeToast(R.string.link_copied)
-                        }
-                    }
-                    val onShowDetails = remember {
-                        {
-                            view.slightHapticFeedback()
-                            detailsIndex = list.indexOfFirst { it.id == info.id }.coerceAtLeast(0)
-                        }
-                    }
-                    val onDelete = remember {
-                        {
-                            view.slightHapticFeedback()
-                            isDeleting = true
-                        }
-                    }
-                    val onHide: () -> Unit = remember {
-                        {
-                            view.slightHapticFeedback()
-                            val hidden = info
-                            localHiddenIds = localHiddenIds + hidden.id
-                            // Must finish after leaving Home: the file is moved first, then the new
-                            // path is saved.
-                            App.applicationScope.launch(Dispatchers.IO) {
-                                // Android can refuse it. Then the row has to come back.
-                                if (!DatabaseUtil.hideItem(hidden)) {
-                                    withContext(Dispatchers.Main) {
-                                        localHiddenIds = localHiddenIds - hidden.id
+                items(items = recentEntries, key = { it.key }) { entry ->
+                    val row: @Composable (DownloadedVideoInfo, String?, Boolean, Modifier) -> Unit =
+                        { info, language, isLast, modifier ->
+                            RecentDownload(
+                                downloadInfo = info,
+                                language = language,
+                                isLast = isLast,
+                                onShowDetails = {
+                                    detailsIndex =
+                                        recentFiveDownloadsFiltered
+                                            .indexOfFirst { it.id == info.id }
+                                            .coerceAtLeast(0)
+                                },
+                                onHide = { hidden ->
+                                    localHiddenIds = localHiddenIds + hidden.id
+                                    // Must finish after leaving Home: the file is moved first, then
+                                    // the new path is saved.
+                                    App.applicationScope.launch(Dispatchers.IO) {
+                                        // Android can refuse it. Then the row has to come back.
+                                        if (!DatabaseUtil.hideItem(hidden)) {
+                                            withContext(Dispatchers.Main) {
+                                                localHiddenIds = localHiddenIds - hidden.id
+                                            }
+                                        }
                                     }
-                                }
+                                },
+                                onDelete = { deleted ->
+                                    localHiddenIds = localHiddenIds + deleted.id
+                                    scope.launch(Dispatchers.IO) {
+                                        DatabaseUtil.deleteInfoList(
+                                            infoList = listOf(deleted),
+                                            deleteFile = false,
+                                        )
+                                    }
+                                },
+                                modifier = modifier,
+                                refreshKey = lifecycleRefreshTrigger,
+                            )
+                        }
+                    if (entry.isGroup) {
+                        SubtitleGroup(
+                            title = entry.title,
+                            thumbnailUrl = entry.items.first().thumbnailUrl,
+                            names = entry.names,
+                            isOpen = openGroups.isOpen(entry.key),
+                            onToggle = {
+                                view.slightHapticFeedback()
+                                openGroups.toggle(entry.key)
+                            },
+                            modifier = openGroups.rowAnimation(this),
+                        ) { index ->
+                            val info = entry.items[index]
+                            key(info.id) {
+                                row(info, entry.names[index], index == entry.items.lastIndex, Modifier)
                             }
                         }
-                    }
-                    FinishedDownloadRow(
-                        downloadInfo = downloadInfo,
-                        onClick = onClick,
-                        onShare = onShare,
-                        onCopyLink = onCopyLink,
-                        onShowDetails = onShowDetails,
-                        onDelete = onDelete,
-                        onHide = onHide,
-                        modifier = Modifier.animateItem(),
-                        refreshKey = lifecycleRefreshTrigger,
-                    )
-                    if (isDeleting) {
-                        DeleteDialog(
-                            text = stringResource(R.string.delete_info_msg).format(info.videoTitle),
-                            onDismiss = { isDeleting = false },
-                        ) {
-                            isDeleting = false
-                            val deleted = info
-                            localHiddenIds = localHiddenIds + deleted.id
-                            scope.launch(Dispatchers.IO) {
-                                DatabaseUtil.deleteInfoList(
-                                    infoList = listOf(deleted),
-                                    deleteFile = false,
-                                )
-                            }
-                        }
+                    } else {
+                        row(entry.items.single(), null, false, openGroups.rowAnimation(this))
                     }
                 }
             }
@@ -1023,6 +1001,93 @@ private fun HeaderAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** A finished download on Home, with what its menu does. */
+@Composable
+private fun RecentDownload(
+    downloadInfo: DownloadedVideoInfo,
+    language: String?,
+    isLast: Boolean,
+    onShowDetails: () -> Unit,
+    onHide: (DownloadedVideoInfo) -> Unit,
+    onDelete: (DownloadedVideoInfo) -> Unit,
+    modifier: Modifier,
+    refreshKey: Int,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val clipboardManager = LocalClipboardManager.current
+    var isDeleting by remember { mutableStateOf(false) }
+
+    // The progress of a running download draws this page several times a second. With the same
+    // functions every time, the rows and an open menu stay as they are.
+    val info by rememberUpdatedState(downloadInfo)
+    val showDetails by rememberUpdatedState(onShowDetails)
+    val hide by rememberUpdatedState(onHide)
+    val onClick = remember {
+        {
+            FileUtil.openFile(info.videoPath) { context.makeToast(R.string.file_unavailable) }
+            Unit
+        }
+    }
+    val onShare = remember {
+        {
+            view.slightHapticFeedback()
+            FileUtil.createIntentForSharingFile(info.videoPath)?.let {
+                val title = context.getString(R.string.share)
+                context.startActivity(Intent.createChooser(it, title))
+            } ?: context.makeToast(R.string.file_unavailable)
+            Unit
+        }
+    }
+    val onCopyLink = remember {
+        {
+            view.slightHapticFeedback()
+            clipboardManager.setText(AnnotatedString(info.videoUrl))
+            context.makeToast(R.string.link_copied)
+        }
+    }
+    val onDetailsClick = remember {
+        {
+            view.slightHapticFeedback()
+            showDetails()
+        }
+    }
+    val onDeleteClick = remember {
+        {
+            view.slightHapticFeedback()
+            isDeleting = true
+        }
+    }
+    val onHideClick = remember {
+        {
+            view.slightHapticFeedback()
+            hide(info)
+        }
+    }
+    FinishedDownloadRow(
+        downloadInfo = downloadInfo,
+        onClick = onClick,
+        onShare = onShare,
+        onCopyLink = onCopyLink,
+        onShowDetails = onDetailsClick,
+        onDelete = onDeleteClick,
+        onHide = onHideClick,
+        modifier = modifier,
+        refreshKey = refreshKey,
+        language = language,
+        isLast = isLast,
+    )
+    if (isDeleting) {
+        DeleteDialog(
+            text = stringResource(R.string.delete_info_msg).format(info.videoTitle),
+            onDismiss = { isDeleting = false },
+        ) {
+            isDeleting = false
+            onDelete(info)
+        }
     }
 }
 

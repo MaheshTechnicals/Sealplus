@@ -17,6 +17,9 @@
    because it cannot be turned into another kind of file.
 8. Many sites look at the country only for their pages. The file then comes without the proxy of the
    user, which is faster and does not use up the data of their plan.
+9. yt-dlp gives up the whole video when the site refuses one of its subtitles. YouTube does that
+   with its machine translations, for a minute after someone opened it for the first time. The copy
+   asks as a visitor of an earlier run, and never gives up the video for a subtitle.
 
 A change that does not fit the version of yt-dlp is left out. The rest still works.
 """
@@ -34,6 +37,7 @@ EXTERNAL = 'yt_dlp/downloader/external.py'
 NETWORK = 'yt_dlp/networking/_requests.py'
 FFMPEG = 'yt_dlp/postprocessor/ffmpeg.py'
 VIDEO = 'yt_dlp/extractor/youtube/_video.py'
+WEBVTT = 'yt_dlp/webvtt.py'
 CHANGES = {
     DOWNLOAD: (
         ('''    def dl(self, name, info, subtitle=False, test=False):
@@ -42,8 +46,10 @@ CHANGES = {
             return _download(self, name, info)
 ''', 1),
         ('''        fd = get_suitable_downloader(info, params, to_stdout=(name == '-'))(self, params)
-''', '''        fd = (PartsFD if info.get('in_parts') else get_suitable_downloader(
-            info, params, to_stdout=(name == '-')))(self, params)
+''', '''        # aria2c does not say why it fails, and does nothing for files this small.
+        fd = (PartsFD if info.get('in_parts') else get_suitable_downloader(
+            info, {**params, 'external_downloader': None} if subtitle else params,
+            to_stdout=(name == '-')))(self, params)
 ''', 1),
         ('''            if self.params.get('ignoreerrors') is True:
                 self.report_error(e)
@@ -55,6 +61,45 @@ CHANGES = {
                                      'FFmpegThumbnailsConvertorPP', 'FFmpegSubtitlesConvertorPP'):
                 self.report_warning(f'{pp.pp_key()}: {e}. The file stays without it')
                 return infodict
+''', 1),
+        # A site can refuse subtitles. That must not cost the user the video.
+        ('''            except (DownloadError, ExtractorError, OSError, ValueError, *network_exceptions) as err:
+                msg = f'Unable to download video subtitles for {sub_lang!r}: {err}'
+''', '''            except (DownloadError, ExtractorError, OSError, ValueError, *network_exceptions) as err:
+                if '__refused_subtitles' in info_dict:
+                    info_dict['__refused_subtitles'][sub_lang] = err
+                    continue
+                msg = f'Unable to download video subtitles for {sub_lang!r}: {err}'
+''', 1),
+        ('''    def close(self):
+        self.save_cookies()
+''', '''    def close(self):
+        self.save_cookies()
+        try:
+            _keep_visitor(self)
+        except Exception as error:
+            self.write_debug(f'The visitor is not kept: {error}')
+''', 1),
+        ('''        sub_files = self._write_subtitles(info_dict, temp_filename)
+        if sub_files is None:
+            return
+        files_to_move.update(dict(sub_files))
+''', '''        subtitles = _Subtitles(self, info_dict, temp_filename)
+        files_to_move.update(subtitles.get_first())
+''', 1),
+        ('''        if self.params.get('skip_download'):
+            info_dict['filepath'] = temp_filename
+''', '''        if self.params.get('skip_download'):
+            files_to_move.update(subtitles.get_rest())
+            info_dict['filepath'] = temp_filename
+''', 1),
+        ('''                fixup()
+                try:
+                    replace_info_dict(self.post_process(dl_filename, info_dict, files_to_move))
+''', '''                fixup()
+                files_to_move.update(subtitles.get_rest())
+                try:
+                    replace_info_dict(self.post_process(dl_filename, info_dict, files_to_move))
 ''', 1),
     ),
     HTTP: (
@@ -164,6 +209,23 @@ CHANGES = {
             if piped:
 ''', 1),
         ('import tempfile\nimport time\n', 'import tempfile\nimport threading\nimport time\n', 1),
+    ),
+    WEBVTT: (
+        # An empty line inside a text breaks it off. As a player does, only leave out what is behind
+        # it, not the whole file.
+        ('''        block = CueBlock.parse(parser)
+        if block:
+            yield block
+            continue
+
+        raise ParseError(parser)
+''', '''        block = CueBlock.parse(parser)
+        if block:
+            yield block
+            continue
+
+        parser.consume(re.compile(r'[^\\r\\n]+'))
+''', 1),
     ),
     FFMPEG: (
         # Only needed to play a file while it loads from the web. For a large one it takes as long
@@ -862,6 +924,238 @@ def give_up(name):
             os.truncate(name, min(complete * PART_SIZE, os.path.getsize(name)))
         os.remove(state_file(name))
 '''
+SUBTITLES = '''
+import glob
+import math
+
+YOUTUBE_SITE = 'https://www.youtube.com/'
+
+
+class _Subtitles:
+    \"\"\"Gets the subtitles of one video. A site that refuses some of them does not stop the video
+
+    YouTube sends its machine translations only to visitors that it has known for a minute, and
+    answers "Too Many Requests" to all others (yt-dlp issue 13831). For yt-dlp, each run is a new
+    visitor. So the app keeps the one of an earlier run, which needs no waiting.
+    \"\"\"
+    WAIT = 62
+    TRIES = 3
+
+    def __init__(self, ydl, info, filename):
+        self.ydl, self.info, self.filename = ydl, info, filename
+        self.is_all = ydl.params.get('skip_download')
+        self.rest, self.errors = {}, {}
+        self.has_some = self.has_translation = False
+        self.visitors = self._known_visitors()
+        self.last_visitor = self.visitors[-1][1]
+        self._leave_out_translations()
+
+    def _option(self, site, name):
+        return (self.ydl.params.get('extractor_args') or {}).get(site, {}).get(name, ())
+
+    def _leave_out_translations(self):
+        \"\"\"For automatic captions, yt-dlp ignores the option that turns the translations off\"\"\"
+        wanted = self.info.get('requested_subtitles') or {}
+        spoken = {language: sub for language, sub in wanted.items() if not _is_translation(sub)}
+        if 'translated_subs' in self._option('youtube', 'skip') and spoken and len(spoken) < len(wanted):
+            self.info['requested_subtitles'] = spoken
+
+    def _known_visitors(self):
+        \"\"\"Pairs of a time and cookies: from then on, YouTube knows this visitor long enough\"\"\"
+        opened = self.info.get('epoch') or time.time()
+        if self.ydl.params.get('cookiefile'):
+            # The browser of the app has them for longer.
+            return [(0, None), (opened + self.WAIT, None)]
+        kept = {_name_of(visitor['cookies']): visitor for visitor in _kept_visitors(self.ydl).values()}
+        visitors = [(visitor['since'] + self.WAIT, visitor['cookies']) for visitor in kept.values()]
+        if self.ydl.cookiejar.get_cookies_for_url(YOUTUBE_SITE):
+            visitors.append((opened + self.WAIT, None))
+        return sorted(visitors, key=lambda visitor: visitor[0]) or [(opened + self.WAIT, None)]
+
+    def get_first(self):
+        subtitles = self.info.get('requested_subtitles')
+        if not subtitles:
+            return self.ydl._write_subtitles(self.info, self.filename) or ()
+        self.rest = {language: sub for language, sub in subtitles.items() if _is_translation(sub)}
+        files = self._get({language: sub for language, sub in subtitles.items() if language not in self.rest})
+        if self.rest and self.visitors[0][0] <= time.time():
+            files += self._get_as(self.visitors.pop(0)[1])
+        return files
+
+    def get_rest(self):
+        if not self.rest:
+            return ()
+        # Other steps have replaced the entries in the meantime.
+        self.rest = {language: self.info['requested_subtitles'][language] for language in self.rest}
+        files = []
+        for _ in range(self.TRIES - 1):
+            broken = {language: sub for language, sub in self.rest.items() if not self._is_limited(language)}
+            if not broken:
+                break
+            time.sleep(2)
+            files += self._get(broken)
+        # In a playlist, the first videos show whether waiting helps.
+        may_wait, is_last = getattr(self.ydl, '_refused_videos', 0) < 2, False
+        while any(map(self._is_limited, self.rest)):
+            if self.visitors:
+                ready, cookies = self.visitors.pop(0)
+            elif self.is_all and may_wait and (self.has_translation or not self.has_some and not is_last):
+                # Once more for what the user came for, and then for as long as something comes.
+                is_last = True
+                ready, cookies, self.has_translation = time.time() + self.WAIT, self.last_visitor, False
+            else:
+                break
+            if ready > time.time():
+                if not may_wait:
+                    continue
+                if self._leave_to_app():
+                    break
+                self._wait(ready)
+            files += self._get_as(cookies)
+        self._finish()
+        for step in self.ydl._pps['before_dl']:
+            if files and type(step).__name__ == 'FFmpegSubtitlesConvertorPP':
+                self.info['__files_to_move'] = dict(files)
+                self.info.update(self.ydl.run_pp(step, self.info))
+                files = list(self.info.pop('__files_to_move').items())
+        return files
+
+    def _is_limited(self, language):
+        return language not in self.errors or _is_limit(self.errors[language])
+
+    def _get_as(self, cookies):
+        \"\"\"Goes on for as long as this visitor gets something\"\"\"
+        own = self._change_cookies(map(_to_cookie, cookies)) if cookies else None
+        files, count = [], 0
+        try:
+            while self.rest and len(self.rest) != count:
+                if count:
+                    time.sleep(1)
+                count = len(self.rest)
+                files += self._get(self.rest)
+        finally:
+            if own is not None:
+                self._change_cookies(own)
+        if cookies and self.rest and any(map(_is_limit, self.errors.values())):
+            _forget_visitor(self.ydl, cookies)
+        return files
+
+    def _change_cookies(self, cookies):
+        jar = self.ydl.cookiejar
+        old = [cookie for cookie in jar if cookie.domain.endswith('youtube.com')]
+        for cookie in old:
+            jar.clear(cookie.domain, cookie.path, cookie.name)
+        for cookie in cookies:
+            jar.set_cookie(cookie)
+        return old
+
+    def _get(self, subtitles):
+        \"\"\"Saves these. Those that do not come are in self.rest then\"\"\"
+        files = []
+        # A refused translation must not hold up the others.
+        waiting = dict(sorted(subtitles.items(), key=lambda entry: _is_translation(entry[1])))
+        count = len(self.info['requested_subtitles'])
+        for language, sub in list(waiting.items()):
+            if count > 1:
+                self.ydl.to_screen(f'[subtitles] {count - len({*self.rest, *waiting}) + 1}/{count}')
+            refused = {}
+            try:
+                files += self.ydl._write_subtitles({
+                    **self.info, 'requested_subtitles': {language: sub}, '__refused_subtitles': refused,
+                }, self.filename) or ()
+            except Exception as error:
+                refused[language] = error
+            if refused:
+                name = subtitles_filename(self.filename, language, sub['ext'], self.info.get('ext'))
+                for leftover in glob.glob(f'{glob.escape(name)}*'):
+                    os.remove(leftover)
+            self.errors.pop(language, None)
+            if not refused:
+                del waiting[language]
+                self.has_some = True
+                self.has_translation |= _is_translation(sub)
+                continue
+            self.errors.update(refused)
+            if _is_limit(refused[language]) and _is_translation(sub):
+                break  # The site would refuse the next ones as well.
+        self.rest = {**{language: sub for language, sub in self.rest.items() if language not in subtitles}, **waiting}
+        return files
+
+    def _wait(self, until):
+        while time.time() < until:
+            self.ydl.to_screen(f'[subtitles] {math.ceil(until - time.time())}')
+            time.sleep(min(1, max(until - time.time(), 0)))
+
+    def _leave_to_app(self):
+        \"\"\"The app gets them with a download of their own, so that the video is there at once\"\"\"
+        is_part_of_video = any(type(step).__name__ == 'FFmpegEmbedSubtitlePP' for step in self.ydl._pps['post_process'])
+        if self.is_all or is_part_of_video or 'later' not in self._option('seal', 'subtitles'):
+            return False
+        self.ydl.to_screen(f'[subtitles] Later: {", ".join(self.rest)}')
+        self._leave_out_rest()
+        return True
+
+    def _leave_out_rest(self):
+        self.info['requested_subtitles'] = {
+            language: sub for language, sub in self.info['requested_subtitles'].items() if language not in self.rest}
+        self.rest = {}
+
+    def _finish(self):
+        if not self.rest:
+            return
+        languages = ', '.join(self.rest)
+        error = next(iter(self.errors.values()), '')
+        self.ydl.to_screen(f'[subtitles] Refused: {languages}')
+        self.ydl._refused_videos = getattr(self.ydl, '_refused_videos', 0) + 1
+        self._leave_out_rest()
+        if self.is_all and not self.has_some:
+            self.ydl.report_error(f'The site refused the subtitles {languages}: {error}')
+
+
+def _kept_visitors(ydl):
+    \"\"\"The oldest one that still works, and the one of the last run\"\"\"
+    kept = ydl.cache.load('youtube-visitor', 'visitors') or {}
+    return {name: visitor for name, visitor in kept.items() if time.time() - visitor['since'] < 7 * 24 * 3600}
+
+
+def _keep_visitor(ydl):
+    \"\"\"Only the cookies that YouTube gives to everyone who opens it without an account\"\"\"
+    if ydl.params.get('cookiefile') or ydl.params.get('cookiesfrombrowser'):
+        return
+    cookies = [{key: getattr(cookie, key) for key in ('name', 'value', 'domain', 'path', 'secure', 'expires')}
+               for cookie in ydl.cookiejar.get_cookies_for_url(YOUTUBE_SITE)]
+    kept = _kept_visitors(ydl)
+    if not cookies or any(_name_of(visitor['cookies']) == _name_of(cookies) for visitor in kept.values()):
+        return
+    last = {'since': time.time(), 'cookies': cookies}
+    ydl.cache.store('youtube-visitor', 'visitors', {'oldest': kept.get('oldest') or kept.get('last') or last, 'last': last})
+
+
+def _forget_visitor(ydl, cookies):
+    kept = _kept_visitors(ydl)
+    ydl.cache.store('youtube-visitor', 'visitors', {
+        name: visitor for name, visitor in kept.items() if _name_of(visitor['cookies']) != _name_of(cookies)})
+
+
+def _name_of(cookies):
+    values = {cookie['name']: cookie['value'] for cookie in cookies}
+    return values.get('VISITOR_INFO1_LIVE') or str(sorted(values.items()))
+
+
+def _to_cookie(cookie):
+    return http.cookiejar.Cookie(
+        0, cookie['name'], cookie['value'], None, False, cookie['domain'], True,
+        cookie['domain'].startswith('.'), cookie['path'], True, cookie['secure'], cookie['expires'],
+        cookie['expires'] is None, None, None, {})
+
+
+def _is_translation(sub):
+    return 'tlang=' in (sub.get('url') or '')
+
+
+def _is_limit(error):
+    return 'HTTP Error 429' in str(error)
+'''
 ALL_AT_ONCE = '''
 
 def _run_and_report(cmd, to_screen):
@@ -974,7 +1268,7 @@ def _report_recording(lines, to_screen):
         if name == 'progress' and values.get('total_size'):
             to_screen(f'[live] {values["total_size"]} {values.get("out_time_us", 0) // 1000000}')
 '''
-ADDITIONS = {EXTERNAL: RECORDING, DOWNLOAD: IN_PARTS, FRAGMENTS: WATCH, FFMPEG: ALL_AT_ONCE}
+ADDITIONS = {EXTERNAL: RECORDING, DOWNLOAD: IN_PARTS + SUBTITLES, FRAGMENTS: WATCH, FFMPEG: ALL_AT_ONCE}
 EXTRACTORS = 'yt_dlp/extractor/'
 COMMON_EXTRACTORS = {
     '__init__.py', 'common.py', 'commonmistakes.py', 'commonprotocols.py', 'extractors.py',

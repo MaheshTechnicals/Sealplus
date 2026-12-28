@@ -14,8 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Full Speed Until the End** — A connection that has nothing left to do takes over half of the work of another one
 * **Paused Downloads** — Those that were begun with an earlier version go on from where they were
 
+### 📝 Subtitles
+
+* **One Card for All Languages** — The subtitles of one video are one card on Home and in Downloads. A tap opens it and shows each language below it, another tap closes it
+* **Which One Is Loading** — With several languages, the card and the notification count them: "Downloading subtitles 2/4". The bar shows how much of all of them is done
+
 ### 🐛 Fixes
 
+* **"Too Many Requests" for Subtitles** — YouTube refuses the subtitles that it translates by machine, for example English for a video in Hindi, for a minute after a video is opened. That ended the whole download with an error. Now nothing fails because of a subtitle. YouTube refuses new visitors above all, so the app stays the same visitor, which should make most of the wait go away. If it still has to wait, the video is finished without waiting, and the subtitles follow with a card of their own
+* **The Real Reason Instead of "No Subtitles"** — When a site did not open a video, for example because it wants a login or blocks the country, a download of the subtitles said "This video has no subtitles". Now it says why, and tries a proxy where one helps
+* **One Broken Subtitle File** — With several languages, a file with a mistake in it ended the download, and the good ones were lost as well. Now only the broken part is left out
+* **Subtitles After a Restart** — A download of only the subtitles said "This video has no subtitles" when the app had been closed while it was in the queue
 * **No More Endless "Fetching"** — A download could stay at "Fetching video info…" for ever when its link had been read while the sheet was open, and the whole queue waited behind it
 * **MKV and WebM Files** — Some cannot be turned into MP4, for example those with fonts for their subtitles. They ended with "Download error" after everything was there. Now they are saved as they are
 * **Subtitles Inside Films** — An MKV file with subtitles lost them when it was turned into MP4. They are kept now

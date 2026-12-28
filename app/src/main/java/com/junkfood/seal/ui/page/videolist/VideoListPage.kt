@@ -64,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,8 +108,11 @@ import com.junkfood.seal.ui.component.PageInsets
 import com.junkfood.seal.ui.component.SealMenuItem
 import com.junkfood.seal.ui.component.SealSearchBar
 import com.junkfood.seal.ui.component.SealTopBar
+import com.junkfood.seal.ui.component.SubtitleGroup
+import com.junkfood.seal.ui.component.SubtitleItem
 import com.junkfood.seal.ui.component.VideoFilterChip
 import com.junkfood.seal.ui.component.pageWidth
+import com.junkfood.seal.ui.component.rememberOpenGroups
 import com.junkfood.seal.ui.page.security.LockScreen
 import com.junkfood.seal.util.AUDIO_REGEX
 import com.junkfood.seal.util.AuthenticationManager
@@ -116,6 +120,7 @@ import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.SUBTITLE_REGEX
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.shortSizeText
+import com.junkfood.seal.util.toHistoryEntries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -182,6 +187,9 @@ fun VideoListPage(
         remember(videoList, viewState, filterSet) {
             videoList.filter { it.filterSort(viewState, filterSet) }
         }
+
+    val entries = remember(visibleList) { visibleList.toHistoryEntries() }
+    val openGroups = rememberOpenGroups()
 
     // A finished download changes the list but must not clear the selection.
     val selectedItemIds = remember(viewState) { mutableStateListOf<Int>() }
@@ -353,44 +361,100 @@ fun VideoListPage(
                     )
                 }
             }
-            items(items = visibleList, key = { it.id }, contentType = { "file" }) { info ->
-                MediaListItem(
-                    title = info.videoTitle,
-                    author = info.videoAuthor,
-                    thumbnailUrl = info.thumbnailUrl,
-                    videoPath = info.videoPath,
-                    videoFileSize = fileSizeMap[info.id],
-                    modifier = Modifier.animateItem(),
-                    isSelectEnabled = isSelectEnabled,
-                    isSelected = info.id in selectedItemIds,
-                    onSelect = {
-                        if (!selectedItemIds.remove(info.id)) selectedItemIds.add(info.id)
-                    },
-                    onClick = {
-                        FileUtil.openFile(path = info.videoPath) {
-                            context.makeToast(R.string.file_unavailable)
+            items(
+                items = entries,
+                key = { it.key },
+                contentType = { if (it.isGroup) "subtitles" else "file" },
+            ) { entry ->
+                val open = { info: DownloadedVideoInfo ->
+                    FileUtil.openFile(path = info.videoPath) {
+                        context.makeToast(R.string.file_unavailable)
+                    }
+                    Unit
+                }
+                val select = { info: DownloadedVideoInfo ->
+                    if (!selectedItemIds.remove(info.id)) selectedItemIds.add(info.id)
+                    Unit
+                }
+                val startSelection = { infos: List<DownloadedVideoInfo> ->
+                    isSelectEnabled = true
+                    selectedItemIds.addAll(infos.map { it.id } - selectedItemIds.toSet())
+                    Unit
+                }
+                val actions = @Composable { info: DownloadedVideoInfo ->
+                    IconButton(
+                        onClick = {
+                            view.slightHapticFeedback()
+                            shownInfo = info
                         }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.show_more_actions),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!entry.isGroup) {
+                    val info = entry.items.single()
+                    MediaListItem(
+                        title = info.videoTitle,
+                        author = info.videoAuthor,
+                        thumbnailUrl = info.thumbnailUrl,
+                        videoPath = info.videoPath,
+                        videoFileSize = fileSizeMap[info.id],
+                        modifier = openGroups.rowAnimation(this),
+                        isSelectEnabled = isSelectEnabled,
+                        isSelected = info.id in selectedItemIds,
+                        onSelect = { select(info) },
+                        onClick = { open(info) },
+                        onLongClick = { startSelection(listOf(info)) },
+                        actions = { actions(info) },
+                    )
+                    return@items
+                }
+                val selectedCount = entry.items.count { it.id in selectedItemIds }
+                SubtitleGroup(
+                    title = entry.title,
+                    thumbnailUrl = entry.items.first().thumbnailUrl,
+                    names = entry.names,
+                    isOpen = openGroups.isOpen(entry.key),
+                    onToggle = {
+                        view.slightHapticFeedback()
+                        openGroups.toggle(entry.key)
                     },
-                    onLongClick = {
-                        isSelectEnabled = true
-                        selectedItemIds.add(info.id)
+                    modifier = openGroups.rowAnimation(this),
+                    selection =
+                        when {
+                            !isSelectEnabled -> null
+                            selectedCount == 0 -> ToggleableState.Off
+                            selectedCount == entry.items.size -> ToggleableState.On
+                            else -> ToggleableState.Indeterminate
+                        },
+                    onSelectAll = {
+                        val ids = entry.items.map { it.id }
+                        if (selectedCount == ids.size) selectedItemIds.removeAll(ids)
+                        else selectedItemIds.addAll(ids - selectedItemIds.toSet())
                     },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                view.slightHapticFeedback()
-                                shownInfo = info
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = stringResource(R.string.show_more_actions),
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                )
+                    onLongClick = { startSelection(entry.items) },
+                ) { index ->
+                    val info = entry.items[index]
+                    key(info.id) {
+                        SubtitleItem(
+                            name = entry.names[index],
+                            path = info.videoPath,
+                            fileSize = fileSizeMap[info.id],
+                            isLast = index == entry.items.lastIndex,
+                            onClick = { open(info) },
+                            isSelectEnabled = isSelectEnabled,
+                            isSelected = info.id in selectedItemIds,
+                            onSelect = { select(info) },
+                            onLongClick = { startSelection(listOf(info)) },
+                            actions = { actions(info) },
+                        )
+                    }
+                }
             }
         }
     }

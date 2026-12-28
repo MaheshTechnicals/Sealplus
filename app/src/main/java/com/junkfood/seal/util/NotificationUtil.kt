@@ -39,6 +39,7 @@ import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.download.Stage
 import com.junkfood.seal.download.Task.DownloadState
+import com.junkfood.seal.download.stageText
 import com.junkfood.seal.ui.page.home.errorSummary
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import java.util.concurrent.ConcurrentHashMap
@@ -284,7 +285,7 @@ object NotificationUtil {
                     context.getString(R.string.status_waiting_for_network)
                 paused != null -> context.getString(R.string.status_paused)
                 running != null ->
-                    context.getString(running.stage.textId) + running.attempt?.let { " ($it)" }.orEmpty()
+                    running.stageText(context::getString)
                 else -> context.getString(R.string.fetching_info)
             }
         val isRecording = running?.stage == Stage.Live

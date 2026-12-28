@@ -10,7 +10,7 @@ import com.junkfood.seal.download.Task
 import com.junkfood.seal.util.CONFIGURE
 import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadUtil
-import com.junkfood.seal.util.LIVE_CHAT
+import com.junkfood.seal.util.hasSubtitles
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil
@@ -289,7 +289,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                     info.type == "playlist" ->
                         fetchPlaylist(Action.FetchPlaylist(url, preferences))
 
-                    preferences.subtitlesOnly && (info.subtitles - LIVE_CHAT + info.automaticCaptions).isEmpty() ->
+                    preferences.subtitlesOnly && !info.hasSubtitles ->
                         mSheetStateFlow.update {
                             SheetState.Error(
                                 Action.FetchFormats(url, audioOnly = false, preferences),

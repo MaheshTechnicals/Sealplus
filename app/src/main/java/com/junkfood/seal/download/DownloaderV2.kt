@@ -37,8 +37,10 @@ import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
 import com.junkfood.seal.util.NotificationUtil
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getInt
+import com.junkfood.seal.util.SUBTITLE_ERROR
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.YtDlpProcess
+import com.junkfood.seal.util.subtitlesToDownload
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.collections.set
 import kotlinx.coroutines.CoroutineScope
@@ -168,6 +170,25 @@ private val transientErrors =
         "IncompleteRead", "EOF occurred", "SSLError", "TLS connect error", "curl: (",
     )
 
+/** Only keeps the subtitles that a download with these [preferences] takes. */
+internal fun VideoInfo.withoutLists(preferences: DownloadUtil.DownloadPreferences): VideoInfo {
+    val wanted =
+        if (preferences.subtitlesOnly)
+            subtitlesToDownload(
+                preferences.subtitleLanguage,
+                preferences.autoSubtitle,
+                preferences.autoTranslatedSubtitles,
+            )
+        else emptySet()
+    return copy(
+        formats = null,
+        subtitles = subtitles.filterKeys { it in wanted },
+        automaticCaptions = automaticCaptions.filterKeys { it in wanted },
+        comments = null,
+        chapters = null,
+    )
+}
+
 /**
  * The most downloads at once. Each one is a process of its own that needs 100 MB or more, and
  * Android ends an app that takes too much.
@@ -183,7 +204,7 @@ internal fun isTransientError(message: String?): Boolean {
         message.contains("[TikTok]") &&
             message.contains("Unable to download webpage: HTTP Error 403")
     // YouTube limits how many subtitles it sends in a short time. Those that are there stay there.
-    val isSubtitleLimit = message.contains("Unable to download video subtitles")
+    val isSubtitleLimit = message.contains(SUBTITLE_ERROR)
     return isTikTokCheck || isSubtitleLimit || transientErrors.any { message.contains(it, ignoreCase = true) }
 }
 
@@ -346,7 +367,11 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             // Progress updates change Running.progress/progressText every ~200ms — filtering those
             // out prevents hundreds of redundant doYourWork() calls per second.
             snapshotFlow
-                .map { map -> map.mapValues { (_, state) -> state.downloadState::class } }
+                .map { map ->
+                    map.mapValues { (_, state) ->
+                        state.downloadState::class to state.downloadState.isWaitingForSubtitles
+                    }
+                }
                 .distinctUntilChanged()
                 .collect {
                     doYourWork()
@@ -403,16 +428,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         taskStateMap
             .toMap()
             .filterValues { it.downloadState !is Completed }
-            .mapValues { (_, state) -> state.copy(videoInfo = state.videoInfo?.withoutLists()) }
-
-    private fun VideoInfo.withoutLists(): VideoInfo =
-        copy(
-            formats = null,
-            subtitles = emptyMap(),
-            automaticCaptions = emptyMap(),
-            comments = null,
-            chapters = null,
-        )
+            .mapValues { (task, state) ->
+                state.copy(videoInfo = state.videoInfo?.withoutLists(task.preferences))
+            }
 
     private fun enqueueFromBackup() {
         val taskList =
@@ -468,8 +486,13 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     private fun Map<Task, Task.State>.countRunning(): Int = count { (_, state) ->
-        state.downloadState is Running || state.downloadState is FetchingInfo
+        (state.downloadState is Running && !state.downloadState.isWaitingForSubtitles) ||
+            state.downloadState is FetchingInfo
     }
+
+    /** Nothing is loaded then, so another download can take its place. */
+    private val DownloadState.isWaitingForSubtitles: Boolean
+        get() = this is Running && stage == Stage.WaitingForSubtitles
 
     override fun getTaskStateMap(): SnapshotStateMap<Task, Task.State> {
         return taskStateMap
@@ -866,6 +889,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
                 val avoidRefusedClient = refusedTasks.remove(id)
+                var lateSubtitles = emptySet<String>()
                 DownloadUtil.downloadVideo(
                         videoInfo = info,
                         playlistUrl = if (type is TypeInfo.Playlist && !type.hasOwnLink) url else "",
@@ -874,6 +898,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         downloadPreferences = preferences,
                         avoidRefusedClient = avoidRefusedClient,
                         isWanted = { isActive },
+                        onLateSubtitles = { lateSubtitles = it },
                         progressCallback = outputListener(isAudio = preferences.extractAudio),
                     )
                     .onSuccess { pathList ->
@@ -882,6 +907,16 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         val title = viewState.title
                         val videoInfoSnapshot = info
                         downloadState = Completed(pathList.firstOrNull())
+                        if (videoInfoSnapshot != null && lateSubtitles.isNotEmpty()) {
+                            enqueue(
+                                TaskFactory.createForSubtitles(
+                                    videoInfo = videoInfoSnapshot,
+                                    languages = lateSubtitles.toList(),
+                                    newTitle = preferences.newTitle,
+                                    preferences = preferences,
+                                )
+                            )
+                        }
 
                         NotificationUtil.showFinished(
                             notificationId = notificationId,
@@ -945,6 +980,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                 it.copy(
                                     stage = Stage.Retrying,
                                     attempt = "$attempt/$maxRetries",
+                                    part = null,
                                     detail = null,
                                 )
                             }
@@ -985,15 +1021,17 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     private fun Task.outputListener(isAudio: Boolean): (Float, Long, String) -> Unit {
         val tracker = StageTracker(isAudio)
         var stage = tracker.stage
+        var part = tracker.part
         var detail: DownloadProgress? = null
         var shownAt = 0L
         var notifiedAt = 0L
         return { _, _, line ->
             tracker.onLine(line)
-            val isNewStage = tracker.stage != stage
+            val isNewStage = tracker.stage != stage || tracker.part != part
             stage = tracker.stage
+            part = tracker.part
             if (isNewStage) detail = null
-            DownloadProgress.parse(line)?.let { detail = it }
+            DownloadProgress.parse(line)?.let { detail = part?.progressOfAll(it) ?: it }
             val now = System.currentTimeMillis()
             if (isNewStage || (detail != null && now - shownAt >= PROGRESS_UI_UPDATE_THROTTLE_MS)) {
                 shownAt = now
@@ -1001,13 +1039,15 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 updateRunning {
                     val progress =
                         when {
-                            stage == Stage.Live -> PROGRESS_INDETERMINATE
+                            stage == Stage.Live || stage == Stage.WaitingForSubtitles ->
+                                PROGRESS_INDETERMINATE
                             detail != null -> detail!!.percent / 100
+                            part != null -> part!!.percentOfAll(null) / 100
                             // After "Resume", what was reached before.
                             stage == Stage.Starting || stage == Stage.ReadingInfo -> it.progress
                             else -> PROGRESS_INDETERMINATE
                         }
-                    it.copy(progress = progress, stage = stage, detail = detail)
+                    it.copy(progress = progress, stage = stage, detail = detail, part = part?.toString())
                 }
                 if (isNewStage || now - notifiedAt >= PROGRESS_NOTIFICATION_THROTTLE_MS) {
                     notifiedAt = now

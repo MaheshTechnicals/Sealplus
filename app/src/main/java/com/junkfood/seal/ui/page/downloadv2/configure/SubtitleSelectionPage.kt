@@ -45,6 +45,7 @@ import com.junkfood.seal.ui.component.SealTopBar
 import com.junkfood.seal.ui.component.SectionHeader
 import com.junkfood.seal.ui.component.SegmentedChoice
 import com.junkfood.seal.util.AUTO_SUBTITLE
+import com.junkfood.seal.util.AUTO_TRANSLATED_SUBTITLES
 import com.junkfood.seal.util.CONVERT_ASS
 import com.junkfood.seal.util.CONVERT_LRC
 import com.junkfood.seal.util.CONVERT_SRT
@@ -61,6 +62,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.SUBTITLE_LANGUAGE
 import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VideoInfo
+import com.junkfood.seal.util.isTranslatedByMachine
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.subtitleName
 import com.junkfood.seal.util.subtitlesToDownload
@@ -83,7 +85,11 @@ fun SubtitleSelectionPage(
 
     val suggested =
         remember(videoInfo) {
-            videoInfo.subtitlesToDownload(SUBTITLE_LANGUAGE.getString(), AUTO_SUBTITLE.getBoolean())
+            videoInfo.subtitlesToDownload(
+                languages = SUBTITLE_LANGUAGE.getString(),
+                includeAutoCaptions = AUTO_SUBTITLE.getBoolean(),
+                includeTranslations = AUTO_TRANSLATED_SUBTITLES.getBoolean(),
+            )
         }
     val selected = remember { mutableStateListOf<String>().apply { addAll(suggested) } }
     // What is already ticked comes first, so that nobody has to look for it.
@@ -107,6 +113,10 @@ fun SubtitleSelectionPage(
                         .thenByDescending { it.key.endsWith("-orig") }
                 )
                 .associate { it.toPair() }
+        }
+    val (translations, spoken) =
+        remember(captions) {
+            captions.filterKeys(videoInfo::isTranslatedByMachine).let { it to captions - it.keys }
         }
     var fileType by remember { mutableStateOf(CONVERT_SUBTITLE.getInt()) }
     var searchText by remember { mutableStateOf("") }
@@ -201,7 +211,8 @@ fun SubtitleSelectionPage(
                 }
             }
             languages(R.string.subtitle, written.filterWithSearchText(searchText), selected, ::toggle)
-            languages(R.string.auto_subtitle, captions.filterWithSearchText(searchText), selected, ::toggle)
+            languages(R.string.auto_subtitle, spoken.filterWithSearchText(searchText), selected, ::toggle)
+            languages(R.string.translated_captions, translations.filterWithSearchText(searchText), selected, ::toggle)
         }
     }
     if (isRenaming) {

@@ -1,6 +1,7 @@
 package com.junkfood.seal.util
 
 import android.content.Context
+import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.core.text.isDigitsOnly
@@ -36,8 +37,10 @@ fun Number?.toFileSizeText(): String {
     }
 }
 
-/** Short, for numbers that change all the time: "8.2 MB", "560 MB", "1.35 GB". */
+/** Short, for numbers that change all the time: "12 kB", "8.2 MB", "560 MB", "1.35 GB". */
 fun shortSizeText(context: Context, bytes: Long): String {
+    // Subtitles, for example. "0.0 MB" says nothing.
+    if (bytes in 1 until 1024 * 1024) return Formatter.formatShortFileSize(context, bytes)
     val megaBytes = bytes / MEGA_BYTES
     fun text(id: Int, value: Float, digits: Int) =
         context.getString(id).replace("%.2f", "%.${digits}f").format(value)

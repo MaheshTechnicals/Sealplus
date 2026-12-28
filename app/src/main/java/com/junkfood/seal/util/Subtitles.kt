@@ -9,6 +9,48 @@ private const val ORIGINAL = "-orig"
 /** The language of the video, whatever it is. */
 private const val ANY_ORIGINAL = ".*$ORIGINAL"
 
+/** What yt-dlp says when a subtitle did not come. It then gives up the video as well. */
+internal const val SUBTITLE_ERROR = "Unable to download video subtitles"
+
+// Both are from assets/fast_ytdlp.py. The second one is for a run without any subtitle.
+private val refusedLine =
+    Regex("""^(?:\[subtitles] Refused: |ERROR: The site refused the subtitles )([^:\n]+)""", RegexOption.MULTILINE)
+
+/** The codes of the subtitles that the site refused to send, from the [output] of yt-dlp. */
+internal fun refusedSubtitles(output: String): Set<String> =
+    refusedLine.findAll(output).flatMap { it.groupValues[1].trim().split(", ") }.toSet()
+
+private val laterLine = Regex("""^\[subtitles] Later: (.+)$""", RegexOption.MULTILINE)
+
+/**
+ * The codes of the translations that YouTube does not send yet. The video is there without them, and
+ * they need a download of their own.
+ */
+internal fun lateSubtitles(output: String): Set<String> =
+    laterLine.findAll(output).flatMap { it.groupValues[1].trim().split(", ") }.toSet()
+
+/** The names of the subtitles with these [codes]: "English, Hindi (Original)". */
+internal fun VideoInfo.namesOfSubtitles(codes: Collection<String>): String =
+    codes.joinToString { subtitleName(it, subtitles[it] ?: automaticCaptions[it].orEmpty()) }
+
+/** YouTube translates captions by machine, and often refuses to send the result. */
+internal fun VideoInfo.isTranslatedByMachine(code: String): Boolean =
+    code !in subtitles && automaticCaptions[code].orEmpty().any { it.url.orEmpty().contains("tlang=") }
+
+internal val VideoInfo.hasSubtitles: Boolean
+    get() = (subtitles - LIVE_CHAT + automaticCaptions).isNotEmpty()
+
+/**
+ * Subtitles do not need the video, so yt-dlp only warns when it does not get that. If there are no
+ * subtitles either, the warning in its [messages] is the real error, for example that the site wants
+ * a login. Null when the video is there.
+ */
+internal fun whyThereIsNothing(messages: String): String? {
+    val end = messages.indexOf("WARNING: No video formats found").takeIf { it >= 0 } ?: return null
+    val start = messages.lastIndexOf("WARNING: [", end - 1).takeIf { end > 0 && it >= 0 }
+    return "ERROR: " + if (start == null) "No video formats found" else messages.substring(start, end).removePrefix("WARNING: ").trim()
+}
+
 /** The settings for a download of this [type]. */
 internal fun DownloadPreferences.forType(type: DownloadType?): DownloadPreferences =
     if (type == DownloadType.Subtitles)
@@ -43,10 +85,14 @@ internal fun VideoInfo.subtitlesInLanguages(
 /**
  * What to download when the user only wants subtitles. Most videos have none that a person wrote, so
  * the automatic captions are taken then, also when the settings leave them out for videos.
+ *
+ * Without [includeTranslations], those that YouTube translates by machine are only taken when there
+ * is nothing else. It often refuses to send them.
  */
 internal fun VideoInfo.subtitlesToDownload(
     languages: String,
     includeAutoCaptions: Boolean,
+    includeTranslations: Boolean = false,
 ): Set<String> {
     val wanted = languages.split(',').map { it.trim() }
     val isVideoLanguageWanted = ANY_ORIGINAL in wanted
@@ -60,8 +106,10 @@ internal fun VideoInfo.subtitlesToDownload(
         else wantedWritten + subtitlesInLanguages(languages, includeAutoCaptions = true)
     // Nobody knows what is spoken, but this is most likely it.
     if (found.isEmpty() && isVideoLanguageWanted && written.size == 1) return written
-    return found
-        .filterNot { it.endsWith(ORIGINAL) && it.removeSuffix(ORIGINAL) in found && it !in wanted }
+    val spoken = found.filterNot(::isTranslatedByMachine).toSet()
+    val chosen = if (includeTranslations || spoken.isEmpty()) found else spoken
+    return chosen
+        .filterNot { it.endsWith(ORIGINAL) && it.removeSuffix(ORIGINAL) in chosen && it !in wanted }
         .toSet()
 }
 
@@ -83,6 +131,18 @@ private fun nameOfCode(code: String): String? =
         .takeIf { it.matches(Regex("[a-z]{2,3}([-_][A-Za-z0-9]+)*")) }
         ?.let { Locale.forLanguageTag(it.replace('_', '-')).displayName }
         ?.takeIf { it.isNotEmpty() }
+
+internal val String.isOriginalLanguage: Boolean
+    get() = endsWith(ORIGINAL)
+
+private val copyNumber = Regex(""" \(\d+\)$""")
+
+/** The name for the [code] of a saved file: "pt-BR" -> "Portuguese (Brazil)", "hi-orig" -> "Hindi (Original)". */
+internal fun languageOfSubtitle(code: String): String {
+    val language = code.replace(copyNumber, "").removeSuffix(ORIGINAL)
+    val name = nameOfCode(language) ?: language
+    return if (code.replace(copyNumber, "").isOriginalLanguage) "$name (Original)" else name
+}
 
 /** The names of the subtitles, without the many automatic translations: "English", "Hindi". */
 internal fun VideoInfo.subtitleNames(): List<String> =

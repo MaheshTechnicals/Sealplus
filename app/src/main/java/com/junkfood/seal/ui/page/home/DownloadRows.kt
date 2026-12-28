@@ -46,11 +46,13 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.Stage
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.stageText
 import com.junkfood.seal.ui.component.DownloadProgressBar
 import com.junkfood.seal.ui.component.MediaThumbnail
 import com.junkfood.seal.ui.component.MoreMenu
 import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealMenuItem
+import com.junkfood.seal.ui.component.SubtitleItem
 import com.junkfood.seal.ui.component.mediaIcon
 import com.junkfood.seal.ui.page.downloadv2.UiAction
 import com.junkfood.seal.ui.theme.sealColors
@@ -136,7 +138,12 @@ private fun RowNote(text: String, modifier: Modifier = Modifier, color: Color = 
     )
 }
 
-/** A download that is finished. A tap opens its file. */
+/**
+ * A download that is finished. A tap opens its file.
+ *
+ * @param language for a subtitle inside a group, where the group already shows the video
+ * @param isLast the last one of its group
+ */
 @Composable
 fun FinishedDownloadRow(
     downloadInfo: DownloadedVideoInfo,
@@ -148,6 +155,8 @@ fun FinishedDownloadRow(
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
     refreshKey: Int = 0,
+    language: String? = null,
+    isLast: Boolean = false,
 ) {
     val context = LocalContext.current
     // Null until it is known, so that an existing file does not flash as missing.
@@ -156,13 +165,8 @@ fun FinishedDownloadRow(
             value = withContext(Dispatchers.IO) { readFileFacts(context, downloadInfo.videoPath) }
         }
     val isMissing = facts == FileFacts.Missing
-
-    DownloadRow(
-        thumbnail = downloadInfo.thumbnailUrl,
-        icon = mediaIcon(downloadInfo.videoPath),
-        title = downloadInfo.videoTitle,
-        modifier = modifier.clickable(onClick = onClick).alpha(if (isMissing) 0.6f else 1f),
-        actions = {
+    val menu =
+        @Composable {
             MoreMenu { close ->
                 SealMenuItem(stringResource(R.string.details), Icons.Outlined.Info) {
                     close()
@@ -189,7 +193,27 @@ fun FinishedDownloadRow(
                     onDelete()
                 }
             }
-        },
+        }
+
+    if (language != null) {
+        SubtitleItem(
+            name = language,
+            path = downloadInfo.videoPath,
+            fileSize = facts?.sizeBytes?.coerceAtLeast(0),
+            isLast = isLast,
+            onClick = onClick,
+            modifier = modifier,
+            actions = menu,
+        )
+        return
+    }
+
+    DownloadRow(
+        thumbnail = downloadInfo.thumbnailUrl,
+        icon = mediaIcon(downloadInfo.videoPath),
+        title = downloadInfo.videoTitle,
+        modifier = modifier.clickable(onClick = onClick).alpha(if (isMissing) 0.6f else 1f),
+        actions = menu,
     ) {
         if (isMissing) {
             RowNote(stringResource(R.string.file_unavailable), color = MaterialTheme.colorScheme.error)
@@ -248,8 +272,7 @@ fun QueuedDownloadRow(
                     else R.string.status_waiting_for_network
                 )
             downloadState is Task.DownloadState.Running ->
-                stringResource(downloadState.stage.textId) +
-                    downloadState.attempt?.let { " ($it)" }.orEmpty()
+                downloadState.stageText { context.getString(it) }
             downloadState is Task.DownloadState.Paused -> stringResource(R.string.status_paused)
             downloadState is Task.DownloadState.Canceled -> stringResource(R.string.status_canceled)
             downloadState is Task.DownloadState.Error -> stringResource(R.string.download_error)
@@ -371,7 +394,11 @@ fun QueuedDownloadRow(
                 color = statusColor,
             )
             // Never cut off, however long the text before it is.
-            if (percentText != null) RowNote(" $percentText", color = statusColor)
+            if (percentText != null) {
+                // Not "2/4 38%".
+                val isPart = (downloadState as? Task.DownloadState.Running)?.part != null
+                RowNote((if (isPart) " · " else " ") + percentText, color = statusColor)
+            }
             // The country whose proxy is used.
             if (proxyFlag != null) RowNote("  $proxyFlag")
         }

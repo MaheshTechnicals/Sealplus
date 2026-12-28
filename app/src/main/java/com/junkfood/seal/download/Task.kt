@@ -115,6 +115,8 @@ data class Task(
             val detail: DownloadProgress? = null,
             // The attempt while the task waits for the next one: "1/2".
             val attempt: String? = null,
+            // Which one of several subtitles it is: "2/4".
+            val part: String? = null,
         ) : DownloadState, Cancelable {
             override val action: RestartableAction = RestartableAction.Download
         }

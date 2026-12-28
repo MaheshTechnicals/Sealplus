@@ -44,6 +44,12 @@ data class DownloadProgress(
         // [live] 12900352 35, from assets/fast_ytdlp.py
         private val liveLine = Regex("""^\[live] (\d+) (\d+)$""")
 
+        // [subtitles] 42, from assets/fast_ytdlp.py
+        internal val subtitleWait = Regex("""^\[subtitles] (\d+)$""")
+
+        // [subtitles] 2/4, from assets/fast_ytdlp.py
+        internal val subtitlePart = Regex("""^\[subtitles] (\d+)/(\d+)$""")
+
         /** Null for all other lines. */
         fun parse(line: String): DownloadProgress? =
             parseYtDlp(line)
@@ -54,6 +60,9 @@ data class DownloadProgress(
                         recordedBytes = bytes.toLong(),
                         recordedSeconds = seconds.toInt(),
                     )
+                }
+                ?: subtitleWait.find(line)?.let {
+                    DownloadProgress(percent = NO_PERCENT, secondsLeft = it.groupValues[1].toInt())
                 }
                 ?: ffmpegLine.find(line)?.let { DownloadProgress(it.groupValues[1].toFloat()) }
 
@@ -107,6 +116,26 @@ data class DownloadProgress(
     }
 }
 
+/** Number [index] of [count] files that are loaded one after the other. */
+data class Part(val index: Int, val count: Int) {
+    /** How much of all files is done with this [progress] of the current one, as a percentage. */
+    fun percentOfAll(progress: DownloadProgress?): Float =
+        (index - 1 + (progress?.percent ?: 0f).coerceIn(0f, 100f) / 100) * 100 / count
+
+    /** The size and the time are those of one file. For all of them, nobody knows them. */
+    fun progressOfAll(progress: DownloadProgress): DownloadProgress =
+        DownloadProgress(percent = percentOfAll(progress), speed = progress.speed)
+
+    override fun toString(): String = "$index/$count"
+}
+
+/** "Downloading subtitles 2/4" or "Retrying… (1/2)". */
+fun Task.DownloadState.Running.stageText(getString: (Int) -> String): String {
+    val text = getString(stage.textId)
+    return (if (part != null) text.trimEnd('…', '.') + " $part" else text) +
+        attempt?.let { " ($it)" }.orEmpty()
+}
+
 /** What a running task does at the moment. */
 @Serializable
 enum class Stage(val textId: Int) {
@@ -116,6 +145,7 @@ enum class Stage(val textId: Int) {
     Live(R.string.status_recording),
     Audio(R.string.status_downloading_audio),
     Subtitles(R.string.status_downloading_subtitles),
+    WaitingForSubtitles(R.string.status_waiting_for_subtitles),
     Merging(R.string.status_merging),
     Processing(R.string.status_processing),
     Retrying(R.string.status_retrying),
@@ -135,7 +165,17 @@ class StageTracker(private val isAudioDownload: Boolean) {
     var stage = Stage.Starting
         private set
 
+    /** Null when there is only one file of this kind. */
+    var part: Part? = null
+        private set
+
     fun onLine(line: String) {
+        DownloadProgress.subtitlePart.find(line)?.destructured?.let { (index, count) ->
+            part = Part(index.toInt(), count.toInt())
+            isSubtitle = true
+            stage = Stage.Subtitles
+            return
+        }
         partName.find(line)?.groupValues?.get(1)?.let { format ->
             if (pictureFormat == null) pictureFormat = format
             isSoundPart = format != pictureFormat
@@ -144,6 +184,7 @@ class StageTracker(private val isAudioDownload: Boolean) {
         stage =
             when {
                 line.startsWith("[live] ") -> Stage.Live
+                DownloadProgress.subtitleWait.matches(line) -> Stage.WaitingForSubtitles
                 line.startsWith("[Merger]") -> Stage.Merging
                 processors.any { line.startsWith(it) } -> Stage.Processing
                 DownloadProgress.parse(line) != null ->
@@ -158,6 +199,7 @@ class StageTracker(private val isAudioDownload: Boolean) {
                 stage == Stage.Starting && siteLine.containsMatchIn(line) -> Stage.ReadingInfo
                 else -> stage
             }
+        if (stage != Stage.Subtitles) part = null
     }
 
     private companion object {

@@ -393,6 +393,10 @@ object DownloadUtil {
                 request.addCountryAccess(url)
                 try {
                     val response = execute(request, taskKey, isLastTry = false)
+                    whyThereIsNothing(response.err)?.let { reason ->
+                        val info = runCatching { SiteJson.decode<VideoInfo>(response.out) }.getOrNull()
+                        if (info?.hasSubtitles == false) throw YoutubeDLException(reason)
+                    }
                     // Formats are missing now, without any error.
                     return if (FastYtDlp.forgetBrokenPlayer(context, response.err))
                         execute(request, taskKey, isLastTry = false)
@@ -1301,7 +1305,7 @@ object DownloadUtil {
         )
         // YouTube refuses many of them in a row. The next try goes on with those that are missing.
         addOption("--no-overwrites")
-        if (codes.size > 2) addOption("--sleep-subtitles", 1)
+        if (codes.size > 5) addOption("--sleep-subtitles", 1)
         val extension =
             when (preferences.convertSubtitle) {
                 CONVERT_ASS -> "ass"
@@ -1327,6 +1331,14 @@ object DownloadUtil {
     }
 
     private const val MAX_NAMES = 12
+
+    private fun refusedMessage(videoInfo: VideoInfo, codes: Set<String>, error: String): String =
+        context.getString(
+            if (codes.any(videoInfo::isTranslatedByMachine)) R.string.translated_subtitles_refused
+            else R.string.subtitles_refused,
+            videoInfo.namesOfSubtitles(codes),
+            // The card would show a line with this word instead of the message.
+        ) + "\n\n" + error.replace("ERROR: ", "").trim()
 
     private fun YoutubeDLRequest.addOptionsForAudioDownloads(
         preferences: DownloadPreferences,
@@ -1546,7 +1558,10 @@ object DownloadUtil {
             .takeIf { it.isNotEmpty() }
             ?.joinToString(separator = ";", prefix = "youtube:")
 
-    /** @param isWanted false once the user has paused or canceled the download */
+    /**
+     * @param isWanted false once the user has paused or canceled the download
+     * @param onLateSubtitles gets the subtitles that YouTube does not send yet
+     */
     @CheckResult
     fun downloadVideo(
         videoInfo: VideoInfo? = null,
@@ -1556,6 +1571,7 @@ object DownloadUtil {
         downloadPreferences: DownloadPreferences,
         avoidRefusedClient: Boolean = false,
         isWanted: () -> Boolean = { true },
+        onLateSubtitles: (Set<String>) -> Unit = {},
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): Result<List<String>> {
         if (videoInfo == null)
@@ -1577,9 +1593,11 @@ object DownloadUtil {
             val isWholePlaylist = videoInfo.type == "playlist"
             val subtitleCodes =
                 if (subtitlesOnly && !isWholePlaylist)
-                    videoInfo.subtitlesToDownload(subtitleLanguage, autoSubtitle)
+                    videoInfo.subtitlesToDownload(subtitleLanguage, autoSubtitle, autoTranslatedSubtitles)
                 else emptySet()
-            if (subtitlesOnly && !isWholePlaylist && subtitleCodes.isEmpty()) {
+            // Without any list, the task may come from an earlier version. yt-dlp then looks itself.
+            val hasSubtitleList = videoInfo.subtitles.isNotEmpty() || videoInfo.automaticCaptions.isNotEmpty()
+            if (subtitlesOnly && !isWholePlaylist && subtitleCodes.isEmpty() && hasSubtitleList) {
                 return Result.failure(Throwable(noSubtitlesMessage(videoInfo, subtitleLanguage)))
             }
             val tempDir = FileUtil.getTaskTempDir(taskId)
@@ -1601,6 +1619,7 @@ object DownloadUtil {
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
             // Index 0 = start time ms, index 1 = end time ms
+            var leftOut = emptySet<String>()
             val downloadTiming = LongArray(2)
             // What an earlier run has left. "Resume" does not download it again.
             val oldBytes = tempDir.sizeOfAllFiles()
@@ -1706,6 +1725,11 @@ object DownloadUtil {
 
                     val isAudioDownload = extractAudio
 
+                    // For assets/fast_ytdlp.py: the video does not wait for what YouTube sends later.
+                    if (downloadSubtitle && !subtitlesOnly && !extractAudio && !needsPlaylistUrl && !isWholePlaylist) {
+                        addOption("--extractor-args", "seal:subtitles=later")
+                    }
+
                     if (subtitlesOnly) {
                         // Next to the video and with its name, a player finds them by itself.
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
@@ -1792,7 +1816,12 @@ object DownloadUtil {
                     FastYtDlp.prepare(context)
                     val dlStartTime = System.currentTimeMillis()
                     execute(request = this, processId = taskId, callback = progressCallback)
-                        .also { downloadTiming[0] = dlStartTime; downloadTiming[1] = System.currentTimeMillis() }
+                        .also {
+                            downloadTiming[0] = dlStartTime
+                            downloadTiming[1] = System.currentTimeMillis()
+                            leftOut = refusedSubtitles(it.out)
+                            lateSubtitles(it.out).takeIf { late -> late.isNotEmpty() }?.let(onLateSubtitles)
+                        }
                 }
                 .onFailure { th ->
                     val message = th.message.orEmpty()
@@ -1810,6 +1839,22 @@ object DownloadUtil {
                             downloadPreferences = copy(sponsorBlock = false),
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
+                            onLateSubtitles = onLateSubtitles,
+                            progressCallback = progressCallback,
+                        )
+                    }
+                    if (!subtitlesOnly && downloadSubtitle && message.contains(SUBTITLE_ERROR)) {
+                        // Only a yt-dlp without the changes of the app gives up the video for this.
+                        context.makeToast(R.string.subtitles_left_out)
+                        return downloadVideo(
+                            videoInfo = videoInfo,
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = copy(downloadSubtitle = false),
+                            avoidRefusedClient = avoidRefusedClient,
+                            isWanted = isWanted,
+                            onLateSubtitles = onLateSubtitles,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1823,6 +1868,7 @@ object DownloadUtil {
                             downloadPreferences = copy(outputTemplate = newTemplate),
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
+                            onLateSubtitles = onLateSubtitles,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1852,8 +1898,17 @@ object DownloadUtil {
                             downloadPreferences = this,
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
+                            onLateSubtitles = onLateSubtitles,
                             progressCallback = progressCallback,
                         )
+                    }
+                    // The run has waited already. New links would only make it wait once more.
+                    if (subtitlesOnly && !isWholePlaylist && message.contains("HTTP Error 429")) {
+                        val refused = refusedSubtitles(message)
+                        if (refused.isNotEmpty()) {
+                            savedInfo?.delete()
+                            return Result.failure(Throwable(refusedMessage(videoInfo, refused, message)))
+                        }
                     }
                     // Links can expire, or stop working when the phone changes its network. After
                     // "Pause" the saved info stays, so that the download continues at once.
@@ -1871,6 +1926,7 @@ object DownloadUtil {
                             downloadPreferences = this,
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
+                            onLateSubtitles = onLateSubtitles,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1888,6 +1944,12 @@ object DownloadUtil {
                     )
                 }
             savedInfo?.delete()
+            if (leftOut.isNotEmpty() && isWanted()) {
+                context.makeToast(
+                    if (isWholePlaylist) context.getString(R.string.some_subtitles_left_out)
+                    else context.getString(R.string.these_subtitles_left_out, videoInfo.namesOfSubtitles(leftOut))
+                )
+            }
             if (subtitlesOnly) {
                 return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString())
             }
@@ -1926,15 +1988,17 @@ object DownloadUtil {
         val title = preferences.newTitle.ifEmpty { videoInfo.title }
         return paths.map { saved ->
             if (preferences.privateMode) return@map emptyList()
-            saved.onEach { path ->
-                val name = Uri.decode(path).substringAfterLast('/')
-                val videoTitle =
-                    if (videoInfo.type == "playlist") name.substringBeforeLast('.')
-                    else "$title (${subtitleCodeOf(name)})"
-                DatabaseUtil.insertInfo(
+            val entries =
+                saved.map { path ->
+                    val name = Uri.decode(path).substringAfterLast('/')
+                    val videoTitle =
+                        if (videoInfo.type == "playlist") name.substringBeforeLast('.')
+                        else "$title (${subtitleCodeOf(name)})"
                     videoInfo.toDownloadedVideoInfo(videoPath = path).copy(videoTitle = videoTitle)
-                )
-            }
+                }
+            // Together, because the lists show them as one row.
+            DatabaseUtil.insertInfo(*entries.toTypedArray())
+            saved
         }
     }
 
