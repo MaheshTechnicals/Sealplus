@@ -169,6 +169,11 @@
       "id": 34,
       "name": "ASSIST.HUB",
       "METHOD": "PAYPAL"
+    },
+    {
+      "id": 35,
+      "name": "Stephen Rothman",
+      "METHOD": "PAYPAL"
     }
   ]
 }
