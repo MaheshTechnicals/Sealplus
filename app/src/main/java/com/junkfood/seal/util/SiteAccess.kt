@@ -28,6 +28,9 @@ object SiteAccess {
     private val videoPasswords = ConcurrentHashMap<String, String>()
     private val logins = ConcurrentHashMap<String, Login>()
     private val browserOnlySites = ConcurrentHashMap.newKeySet<String>()
+    private val desktopOnlySites = ConcurrentHashMap.newKeySet<String>()
+    private val youtube = Regex("""youtube(-nocookie)?\.com|youtu\.be|^ytsearch""")
+    private val unknownPage = Regex("[Uu]nable to (extract|recognize)")
     private val secretOptions = setOf("--video-password", "--username", "--password", "--proxy", "--geo-verification-proxy")
 
     /** What would help against this error of yt-dlp for [url], or null. */
@@ -56,6 +59,19 @@ object SiteAccess {
 
     /** Returns false if that was known before. */
     fun setBrowserOnly(url: String): Boolean = browserOnlySites.add(siteOf(url))
+
+    /**
+     * Whether yt-dlp may say that it is the browser of this phone. Some sites want that together
+     * with the cookies of the browser. Others send a page for phones then, which yt-dlp cannot
+     * read: with it, no playlist, channel or search of YouTube works.
+     */
+    fun mayBePhone(url: String): Boolean = !youtube.containsMatchIn(url) && siteOf(url) !in desktopOnlySites
+
+    /** Returns false if that was known before. */
+    fun setDesktopOnly(url: String): Boolean = desktopOnlySites.add(siteOf(url))
+
+    /** The site has sent a page that yt-dlp does not know, for example one for phones. */
+    fun isUnknownPage(message: String?): Boolean = message != null && unknownPage.containsMatchIn(message)
 
     fun optionsFor(url: String): List<Pair<String, String>> = buildList {
         videoPasswords[url]?.let { add("--video-password" to it) }

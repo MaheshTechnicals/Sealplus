@@ -9,6 +9,7 @@ import androidx.annotation.CheckResult
 import com.junkfood.seal.App
 import com.junkfood.seal.download.DownloadGroup
 import com.junkfood.seal.download.withGroup
+import com.junkfood.seal.ui.common.desktopUserAgent
 import java.io.File
 import com.junkfood.seal.BuildConfig
 import com.junkfood.seal.App.Companion.audioDownloadDir
@@ -338,7 +339,7 @@ object DownloadUtil {
                         addOption("--no-check-certificate")
                     }
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        enableCookies(userAgentString, playlistURL)
                     }
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
@@ -374,6 +375,7 @@ object DownloadUtil {
     }
 
     private const val LIKE_A_BROWSER = "generic:impersonate"
+    private const val USER_AGENT_HEADER = "User-Agent:"
 
     /** What the user has typed for this link, and what its site is known to need. */
     private fun YoutubeDLRequest.addSiteAccess(url: String) {
@@ -406,7 +408,11 @@ object DownloadUtil {
                 } catch (error: YoutubeDLException) {
                     val message = error.message.orEmpty()
                     val needsBrowser = message.contains(LIKE_A_BROWSER) && SiteAccess.setBrowserOnly(url)
+                    val phone = request.buildCommand().findLast { it.startsWith(USER_AGENT_HEADER) }
                     if (needsBrowser) request.addOption("--extractor-args", LIKE_A_BROWSER)
+                    else if (phone != null && SiteAccess.isUnknownPage(message) && SiteAccess.setDesktopOnly(url))
+                        // The last header counts.
+                        request.addOption("--add-header", desktopUserAgent(phone))
                     else if (!CountryAccess.tryOtherWay(url, message, mayBeUnreachable = true))
                         throw mostHelpful(firstError, error)
                     if (firstError == null) firstError = error
@@ -458,7 +464,7 @@ object DownloadUtil {
                 addBrowserHeaders(this@infoOptions, url)
                 addSiteAccess(url)
                 if (cookies) {
-                    enableCookies(userAgentString)
+                    enableCookies(userAgentString, url)
                 }
                 if (forceIpv4) {
                     addOption("-4")
@@ -602,7 +608,7 @@ object DownloadUtil {
             if (COOKIES.getBoolean()) {
                 val userAgentString =
                     USER_AGENT_STRING.run { if (USER_AGENT.getBoolean()) getString() else "" }
-                runCatching { enableCookies(userAgentString) }
+                runCatching { enableCookies(userAgentString, url) }
                     .onFailure { cookieErr -> return Result.failure(cookieErr) }
             }
             if (FORCE_IPV4.getBoolean()) addOption("-4")
@@ -801,7 +807,7 @@ object DownloadUtil {
 
     private val cookiesLock = Any()
 
-    private fun YoutubeDLRequest.enableCookies(userAgentString: String): YoutubeDLRequest {
+    private fun YoutubeDLRequest.enableCookies(userAgentString: String, url: String): YoutubeDLRequest {
         // refreshCookiesFile() throws if cookies are not properly configured (no profiles,
         // no cookies in browser, etc.). We let that exception propagate so the download task
         // enters an Error state with a clear, actionable message rather than silently
@@ -814,8 +820,8 @@ object DownloadUtil {
             context.getCookiesFile().copyTo(copy, overwrite = true)
         }
         return this.addOption("--cookies", copy.absolutePath).apply {
-            if (userAgentString.isNotEmpty()) {
-                addOption("--add-header", "User-Agent:$userAgentString")
+            if (userAgentString.isNotEmpty() && SiteAccess.mayBePhone(url)) {
+                addOption("--add-header", USER_AGENT_HEADER + userAgentString)
             }
         }
     }
@@ -825,7 +831,9 @@ object DownloadUtil {
         with(preferences) {
             if (referer.isNotEmpty()) addOption("--referer", referer)
             if (origin.isNotEmpty()) addOption("--add-header", "Origin:$origin")
-            if (pageUserAgent.isNotEmpty()) addOption("--user-agent", pageUserAgent)
+            if (pageUserAgent.isNotEmpty() && SiteAccess.mayBePhone(url)) {
+                addOption("--user-agent", pageUserAgent)
+            }
             if (!browserCookies || cookies) return
         }
         val manager = CookieManager.getInstance()
@@ -1683,7 +1691,7 @@ object DownloadUtil {
                         // runCatching inside apply (which is inline) lets us use return
                         // to surface cookie-setup failures as Result.failure — the non-local
                         // return is valid here because apply is an inline function.
-                        runCatching { enableCookies(userAgentString) }
+                        runCatching { enableCookies(userAgentString, url) }
                             .onFailure { cookieErr -> return Result.failure(cookieErr) }
                     }
                     if (restrictFilenames) {
@@ -1885,6 +1893,21 @@ object DownloadUtil {
                             playlistItem = playlistItem,
                             taskId = taskId,
                             downloadPreferences = copy(downloadSubtitle = false),
+                            avoidRefusedClient = avoidRefusedClient,
+                            isWanted = isWanted,
+                            onLateSubtitles = onLateSubtitles,
+                            group = group,
+                            progressCallback = progressCallback,
+                        )
+                    }
+                    val wasPhone = cookies && userAgentString.isNotEmpty() && SiteAccess.mayBePhone(url)
+                    if (wasPhone && SiteAccess.isUnknownPage(message) && SiteAccess.setDesktopOnly(url)) {
+                        return downloadVideo(
+                            videoInfo = videoInfo,
+                            playlistUrl = playlistUrl,
+                            playlistItem = playlistItem,
+                            taskId = taskId,
+                            downloadPreferences = this,
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             onLateSubtitles = onLateSubtitles,
@@ -2225,7 +2248,7 @@ object DownloadUtil {
                     }
                     addOption("--config-locations", templateFile.absolutePath)
                     if (cookies) {
-                        runCatching { enableCookies(userAgentString) }
+                        runCatching { enableCookies(userAgentString, urlString) }
                             .onFailure { cookieErr -> return Result.failure(cookieErr) }
                     }
                     if (noCheckCertificate) {
@@ -2279,7 +2302,7 @@ object DownloadUtil {
                             .absolutePath,
                     )
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        enableCookies(userAgentString, url)
                     }
                     if (noCheckCertificate) {
                         addOption("--no-check-certificate")

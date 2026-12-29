@@ -59,4 +59,27 @@ class SiteAccessTest {
             SiteAccess.withoutSecrets(command),
         )
     }
+
+    @Test
+    fun youTubeNeverGetsTheUserAgentOfThePhone() {
+        val links =
+            listOf(
+                "https://m.youtube.com/playlist?list=PL1#menu", "https://www.youtube.com/@a/videos",
+                "https://youtu.be/abc", "https://music.youtube.com/watch?v=1", "ytsearch3:cats",
+            )
+        links.forEach { assertFalse(it, SiteAccess.mayBePhone(it)) }
+        assertTrue(SiteAccess.mayBePhone("https://www.instagram.com/p/1"))
+    }
+
+    @Test
+    fun aSiteWithAnotherPageForPhonesIsRemembered() {
+        assertTrue(SiteAccess.isUnknownPage("ERROR: [soundcloud] Unable to extract client id; please report"))
+        assertTrue(SiteAccess.isUnknownPage("ERROR: [youtube:tab] PL1: Unable to recognize tab page"))
+        assertFalse(SiteAccess.isUnknownPage("ERROR: [x] 1: HTTP Error 404: Not Found"))
+        assertFalse(SiteAccess.isUnknownPage(null))
+        assertTrue(SiteAccess.mayBePhone("https://phone.example/1"))
+        assertTrue(SiteAccess.setDesktopOnly("https://www.phone.example/1"))
+        assertFalse(SiteAccess.setDesktopOnly("https://m.phone.example/2"))
+        assertFalse(SiteAccess.mayBePhone("https://phone.example/3"))
+    }
 }
