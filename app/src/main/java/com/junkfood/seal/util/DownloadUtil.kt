@@ -7,6 +7,8 @@ import android.util.Log
 import android.webkit.CookieManager
 import androidx.annotation.CheckResult
 import com.junkfood.seal.App
+import com.junkfood.seal.download.DownloadGroup
+import com.junkfood.seal.download.withGroup
 import java.io.File
 import com.junkfood.seal.BuildConfig
 import com.junkfood.seal.App.Companion.audioDownloadDir
@@ -1472,21 +1474,41 @@ object DownloadUtil {
         file.absolutePath
     }
 
+    /** The files of one download belong together, if it is not a part of something larger. */
+    private fun DownloadGroup?.orOneOf(
+        files: List<String>,
+        preferences: DownloadPreferences,
+        videoInfo: VideoInfo,
+    ): DownloadGroup? =
+        when {
+            this != null || files.size < 2 -> this
+            preferences.splitByChapter ->
+                DownloadGroup.create(DownloadGroup.Kind.Chapters, videoInfo.title)
+            preferences.videoClips.size > 1 ->
+                DownloadGroup.create(DownloadGroup.Kind.Clips, videoInfo.title)
+            else -> null
+        }
+
     private fun insertInfoIntoDownloadHistory(
         videoInfo: VideoInfo,
         filePaths: List<String>,
+        group: DownloadGroup?,
         downloadTimeMillis: Long = -1L,
         averageSpeedBytesPerSec: Long = -1L,
-    ): List<String> =
-        filePaths.onEach {
-            DatabaseUtil.insertInfo(
-                videoInfo.toDownloadedVideoInfo(
-                    videoPath = it,
-                    downloadTimeMillis = downloadTimeMillis,
-                    averageSpeedBytesPerSec = averageSpeedBytesPerSec,
-                )
-            )
-        }
+    ): List<String> {
+        val entries =
+            filePaths.map {
+                videoInfo
+                    .toDownloadedVideoInfo(
+                        videoPath = it,
+                        downloadTimeMillis = downloadTimeMillis,
+                        averageSpeedBytesPerSec = averageSpeedBytesPerSec,
+                    )
+                    .withGroup(group)
+            }
+        DatabaseUtil.insertInfo(*entries.toTypedArray())
+        return filePaths
+    }
 
     private fun VideoInfo.toDownloadedVideoInfo(
         id: Int = 0,
@@ -1517,14 +1539,16 @@ object DownloadUtil {
             )
         }
 
+    /** Each file with its own name. */
     private fun insertSplitChapterIntoHistory(
         videoInfo: VideoInfo,
         filePaths: List<String>,
+        group: DownloadGroup?,
         downloadTimeMillis: Long = -1L,
         averageSpeedBytesPerSec: Long = -1L,
-    ) =
-        filePaths.onEach {
-            DatabaseUtil.insertInfo(
+    ): List<String> {
+        val entries =
+            filePaths.map {
                 videoInfo
                     .toDownloadedVideoInfo(
                         videoPath = it,
@@ -1532,8 +1556,11 @@ object DownloadUtil {
                         averageSpeedBytesPerSec = averageSpeedBytesPerSec,
                     )
                     .copy(videoTitle = it.getFileName())
-            )
-        }
+                    .withGroup(group)
+            }
+        DatabaseUtil.insertInfo(*entries.toTypedArray())
+        return filePaths
+    }
 
     /** Bytes per second, or -1. [oldBytes] were already there from before a pause. */
     internal fun averageSpeed(newBytes: Long, oldBytes: Long, millis: Long): Long =
@@ -1561,6 +1588,7 @@ object DownloadUtil {
     /**
      * @param isWanted false once the user has paused or canceled the download
      * @param onLateSubtitles gets the subtitles that YouTube does not send yet
+     * @param group what the download is a part of
      */
     @CheckResult
     fun downloadVideo(
@@ -1572,6 +1600,7 @@ object DownloadUtil {
         avoidRefusedClient: Boolean = false,
         isWanted: () -> Boolean = { true },
         onLateSubtitles: (Set<String>) -> Unit = {},
+        group: DownloadGroup? = null,
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): Result<List<String>> {
         if (videoInfo == null)
@@ -1840,6 +1869,7 @@ object DownloadUtil {
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             onLateSubtitles = onLateSubtitles,
+                            group = group,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1855,6 +1885,7 @@ object DownloadUtil {
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             onLateSubtitles = onLateSubtitles,
+                            group = group,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1869,13 +1900,14 @@ object DownloadUtil {
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             onLateSubtitles = onLateSubtitles,
+                            group = group,
                             progressCallback = progressCallback,
                         )
                     }
                     val isPlaylistError = isWholePlaylist && th !is YoutubeDL.CanceledException
                     if (subtitlesOnly && isPlaylistError && tempDir.sizeOfAllFiles() > 0) {
                         th.printStackTrace()
-                        return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString())
+                        return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString(), group)
                     }
                     // One private video in a playlist is an error, but the others are there.
                     val otherVideos =
@@ -1899,6 +1931,7 @@ object DownloadUtil {
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             onLateSubtitles = onLateSubtitles,
+                            group = group,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1927,6 +1960,7 @@ object DownloadUtil {
                             avoidRefusedClient = avoidRefusedClient,
                             isWanted = isWanted,
                             onLateSubtitles = onLateSubtitles,
+                            group = group,
                             progressCallback = progressCallback,
                         )
                     }
@@ -1936,6 +1970,7 @@ object DownloadUtil {
                         preferences = this,
                         videoInfo = videoInfo,
                         taskId = taskId,
+                        group = group,
                         savedFiles = rescuedFiles,
                         downloadPath = pathBuilder.toString(),
                         sdcardUri = sdcardUri,
@@ -1951,13 +1986,14 @@ object DownloadUtil {
                 )
             }
             if (subtitlesOnly) {
-                return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString())
+                return saveSubtitles(this, videoInfo, tempDir, pathBuilder.toString(), group)
             }
             val savedFiles = readSavedFiles(savedPaths)
             return onFinishDownloading(
                 preferences = this,
                 videoInfo = videoInfo,
                 taskId = taskId,
+                group = group,
                 savedFiles = savedFiles,
                 downloadPath = pathBuilder.toString(),
                 sdcardUri = sdcardUri,
@@ -1973,6 +2009,7 @@ object DownloadUtil {
         videoInfo: VideoInfo,
         tempDir: File,
         directory: String,
+        group: DownloadGroup?,
     ): Result<List<String>> {
         if (tempDir.sizeOfAllFiles() == 0L) {
             tempDir.deleteRecursively()
@@ -1986,6 +2023,8 @@ object DownloadUtil {
                     .onSuccess { FileUtil.scanSavedFiles(it.map(::File)) }
             }
         val title = preferences.newTitle.ifEmpty { videoInfo.title }
+        val ownGroup =
+            group ?: DownloadGroup.create(DownloadGroup.Kind.Playlist, title).takeIf { videoInfo.type == "playlist" }
         return paths.map { saved ->
             if (preferences.privateMode) return@map emptyList()
             val entries =
@@ -1994,7 +2033,7 @@ object DownloadUtil {
                     val videoTitle =
                         if (videoInfo.type == "playlist") name.substringBeforeLast('.')
                         else "$title (${subtitleCodeOf(name)})"
-                    videoInfo.toDownloadedVideoInfo(videoPath = path).copy(videoTitle = videoTitle)
+                    videoInfo.toDownloadedVideoInfo(videoPath = path).copy(videoTitle = videoTitle).withGroup(ownGroup)
                 }
             // Together, because the lists show them as one row.
             DatabaseUtil.insertInfo(*entries.toTypedArray())
@@ -2078,6 +2117,7 @@ object DownloadUtil {
         sdcardUri: String,
         downloadTimeMillis: Long = -1L,
         averageSpeedBytesPerSec: Long = -1L,
+        group: DownloadGroup? = null,
     ): Result<List<String>> =
         preferences.run {
             val fileName =
@@ -2100,13 +2140,13 @@ object DownloadUtil {
                             return Result.success(emptyList())
                         } else if (splitByChapter) {
                             insertSplitChapterIntoHistory(
-                                videoInfo, it,
+                                videoInfo, it, group.orOneOf(it, preferences, videoInfo),
                                 downloadTimeMillis = downloadTimeMillis,
                                 averageSpeedBytesPerSec = averageSpeedBytesPerSec,
                             )
                         } else {
                             insertInfoIntoDownloadHistory(
-                                videoInfo, it,
+                                videoInfo, it, group.orOneOf(it, preferences, videoInfo),
                                 downloadTimeMillis = downloadTimeMillis,
                                 averageSpeedBytesPerSec = averageSpeedBytesPerSec,
                             )
@@ -2131,13 +2171,13 @@ object DownloadUtil {
                                 // Several files get their own names instead of the same title.
                                 if (splitByChapter || savedFiles.size > 1) {
                                     insertSplitChapterIntoHistory(
-                                        videoInfo, this,
+                                        videoInfo, this, group.orOneOf(this, preferences, videoInfo),
                                         downloadTimeMillis = downloadTimeMillis,
                                         averageSpeedBytesPerSec = averageSpeedBytesPerSec,
                                     )
                                 } else {
                                     insertInfoIntoDownloadHistory(
-                                        videoInfo, this,
+                                        videoInfo, this, group.orOneOf(this, preferences, videoInfo),
                                         downloadTimeMillis = downloadTimeMillis,
                                         averageSpeedBytesPerSec = averageSpeedBytesPerSec,
                                     )

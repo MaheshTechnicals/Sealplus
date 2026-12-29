@@ -325,7 +325,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
             return false
         }
         
-        urlList.forEach { downloader.enqueue(Task(url = it, preferences = preferences)) }
+        downloader.enqueueUrls(urlList, preferences)
         // The task uses what is being read.
         earlyUrl = null
         hideDialog()

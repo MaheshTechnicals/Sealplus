@@ -79,10 +79,12 @@ object TaskFactory {
         languages: List<String>,
         newTitle: String = "",
         preferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
+        group: DownloadGroup? = null,
     ): TaskWithState =
         TaskWithState(
             Task(
                 url = videoInfo.originalUrl.toString(),
+                group = group,
                 preferences =
                     preferences
                         .copy(newTitle = newTitle)
@@ -115,6 +117,9 @@ object TaskFactory {
         val repeatedTitles =
             indexEntryMap.values.groupingBy { it.title }.eachCount().filterValues { it > 1 }.keys
 
+        val group =
+            DownloadGroup.create(DownloadGroup.Kind.Playlist, playlistResult.title).takeIf { indexEntryMap.size > 1 }
+
         val taskList =
             indexEntryMap.map { (index, entry) ->
                 val viewState =
@@ -133,6 +138,7 @@ object TaskFactory {
                 val task =
                     Task(
                         url = link ?: playlistUrl,
+                        group = group,
                         preferences =
                             // Two files with the same name would replace each other.
                             if (entry.title in repeatedTitles) preferences.withIdInFileName()

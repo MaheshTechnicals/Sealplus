@@ -93,20 +93,24 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.group
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.component.CenteredList
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DestructiveButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.EmptyState
+import com.junkfood.seal.ui.component.FileGroup
+import com.junkfood.seal.ui.component.OpenGroups
 import com.junkfood.seal.ui.component.PageBar
 import com.junkfood.seal.ui.component.PageInsets
 import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.component.SectionHeader
-import com.junkfood.seal.ui.component.SubtitleGroup
+import com.junkfood.seal.ui.component.mediaIcon
 import com.junkfood.seal.ui.component.rememberOpenGroups
+import com.junkfood.seal.ui.component.toRows
 import com.junkfood.seal.ui.page.downloadv2.UiAction
 import com.junkfood.seal.ui.page.downloadv2.configure.Config
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
@@ -344,18 +348,6 @@ fun HomePage(
         localHiddenIds = localHiddenIds.intersect(currentIds)
     }
     
-    // Get recent 5 downloads, the subtitles of one video count as one (remove duplicates by video URL and path to prevent duplicate cards)
-    var clearedId by remember { mutableIntStateOf(RECENT_CLEARED_ID.getInt(0)) }
-    val recentFiveDownloads = remember(recentDownloads, clearedId) {
-        recentDownloads
-            .filter { it.id > clearedId }
-            .distinctBy { it.videoUrl + it.videoPath } // Use both URL and path to ensure uniqueness
-            .reversed()
-            .toHistoryEntries()
-            .take(5)
-            .flatMap { it.items }
-    }
-    
     // Get active downloads with proper state observation for real-time updates.
     // SnapshotStateMap is a stable reference; derivedStateOf tracks snapshot reads internally.
     val taskStateMap = downloader.getTaskStateMap()
@@ -381,16 +373,12 @@ fun HomePage(
         }
     }
 
-    // Create a comprehensive set of identifiers from recent downloads to avoid duplicates
-    val recentDownloadIdentifiers = remember(recentFiveDownloads) {
-        recentFiveDownloads.flatMap { download ->
-            listOf(
-                download.videoUrl,
-                download.videoPath,
-                "${download.videoUrl}|${download.videoPath}"
-            )
-        }.toSet()
-    }
+    // A finished download is in the queue until its file is in the history.
+    val savedPaths = remember(recentDownloads) { recentDownloads.mapTo(HashSet()) { it.videoPath } }
+    val filesOfGroups =
+        remember(recentDownloads, localHiddenIds) {
+            recentDownloads.filter { it.group != null && it.id !in localHiddenIds }.groupBy { it.groupId }
+        }
 
     // Filter active downloads:
     //   • Always show non-completed tasks (running, queued, paused, canceled, error)
@@ -403,11 +391,11 @@ fun HomePage(
     //   5. Canceled / Error         — terminal but user-visible
     //   6. Completed                — transition state before DB write, shown below
     // Within each group: newer tasks (higher timeCreated) appear first.
-    // IMPORTANT: recentDownloadIdentifiers is a plain Set (not snapshot state), so
+    // IMPORTANT: savedPaths is a plain Set (not snapshot state), so
     // derivedStateOf cannot track it. We pass it as a key to remember() so the
     // derivedStateOf object is recreated (and re-evaluated) whenever the DB-backed
     // identifiers set changes — e.g. when a completed task is flushed to the DB.
-    val activeDownloads by remember(recentDownloadIdentifiers) {
+    val activeDownloads by remember(savedPaths) {
         derivedStateOf {
             taskStateMap
                 .filter { (task, state) ->
@@ -415,7 +403,7 @@ fun HomePage(
                     when {
                         ds is Task.DownloadState.Completed -> {
                             // Not by the link: the same video can be downloaded more than once.
-                            ds.filePath !in recentDownloadIdentifiers
+                            ds.filePath !in savedPaths
                         }
                         else -> true
                     }
@@ -435,6 +423,23 @@ fun HomePage(
         }
     }
 
+    // Get recent 5 downloads, files that belong together count as one (remove duplicates by video URL and path to prevent duplicate cards)
+    var clearedId by remember { mutableIntStateOf(RECENT_CLEARED_ID.getInt(0)) }
+    // A playlist stays in the queue, with what is done of it, until all of it is done.
+    val groupsInQueue by
+        remember(savedPaths) {
+            derivedStateOf { activeDownloads.mapNotNullTo(HashSet()) { (task, _) -> task.group?.id } }
+        }
+    val recentFiveDownloads = remember(recentDownloads, clearedId, groupsInQueue) {
+        recentDownloads
+            .filter { it.id > clearedId && it.groupId !in groupsInQueue }
+            .distinctBy { it.videoUrl + it.videoPath } // Use both URL and path to ensure uniqueness
+            .reversed()
+            .toHistoryEntries()
+            .take(5)
+            .flatMap { it.items }
+    }
+
     // Exclude recent-DB entries whose URL is being downloaded right now so items
     // don't appear in both sections simultaneously during the Running → Completed transition.
     // Also exclude optimistically hidden items so the card vanishes before the DB Flow re-emits.
@@ -443,9 +448,30 @@ fun HomePage(
     }
     val recentEntries = remember(recentFiveDownloadsFiltered) { recentFiveDownloadsFiltered.toHistoryEntries() }
     val openGroups = rememberOpenGroups()
+    val recentRows by
+        remember(recentEntries) {
+            derivedStateOf {
+                recentEntries.toRows(openGroups, { it.key.takeIf { _ -> it.isGroup } }, { it.items.size })
+            }
+        }
+    val queueEntries by
+        remember(savedPaths, filesOfGroups) {
+            derivedStateOf { activeDownloads.toQueueEntries(filesOfGroups) }
+        }
+    // Apart from the entries, because it changes in each frame while a group opens.
+    val queueRows by
+        remember(savedPaths, filesOfGroups) {
+            derivedStateOf {
+                queueEntries.toRows(
+                    openGroups,
+                    { (it as? QueueEntry.Group)?.group?.id },
+                    { (it as QueueEntry.Group).partCount },
+                )
+            }
+        }
 
     // What "Clear" removes from the queue. Everything that can still continue stays.
-    val clearableTasks by remember(recentDownloadIdentifiers) {
+    val clearableTasks by remember(savedPaths) {
         derivedStateOf {
             activeDownloads
                 .filter { (_, state) ->
@@ -461,8 +487,9 @@ fun HomePage(
     // "Disable preview": no thumbnails on the cards of running downloads. Read once per visit.
     val showThumbnails = remember { !DISABLE_PREVIEW.getBoolean() }
 
-    // The one of recentFiveDownloadsFiltered whose details are open. A swipe goes to the next one.
+    // The one of detailsItems whose details are open. A swipe goes to the next one.
     var detailsIndex by remember { mutableStateOf<Int?>(null) }
+    var detailsItems by remember { mutableStateOf(emptyList<DownloadedVideoInfo>()) }
     
     BackHandler { showExitDialog = true }
 
@@ -568,6 +595,44 @@ fun HomePage(
         if (dialogViewModel.startDownload(listOf(urlFromInput(urlText)))) urlText = ""
         keyboardController?.hide()
     }
+
+    val recentRow: @Composable (DownloadedVideoInfo, GroupPart?, Modifier) -> Unit =
+        { info, part, modifier ->
+            RecentDownload(
+                downloadInfo = info,
+                part = part,
+                onShowDetails = {
+                    detailsItems =
+                        recentFiveDownloadsFiltered.takeIf { list -> list.any { it.id == info.id } }
+                            ?: listOf(info)
+                    detailsIndex = detailsItems.indexOfFirst { it.id == info.id }
+                },
+                onHide = { hidden ->
+                    localHiddenIds = localHiddenIds + hidden.id
+                    // Must finish after leaving Home: the file is moved first, then
+                    // the new path is saved.
+                    App.applicationScope.launch(Dispatchers.IO) {
+                        // Android can refuse it. Then the row has to come back.
+                        if (!DatabaseUtil.hideItem(hidden)) {
+                            withContext(Dispatchers.Main) {
+                                localHiddenIds = localHiddenIds - hidden.id
+                            }
+                        }
+                    }
+                },
+                onDelete = { deleted ->
+                    localHiddenIds = localHiddenIds + deleted.id
+                    scope.launch(Dispatchers.IO) {
+                        DatabaseUtil.deleteInfoList(
+                            infoList = listOf(deleted),
+                            deleteFile = false,
+                        )
+                    }
+                },
+                modifier = modifier,
+                refreshKey = lifecycleRefreshTrigger,
+            )
+        }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -694,14 +759,58 @@ fun HomePage(
                         }
                     }
                 }
-                items(items = activeDownloads, key = { (task, _) -> task.id }) { (task, state) ->
-                    QueuedDownload(
-                        task = task,
-                        state = state,
-                        showThumbnail = showThumbnails,
-                        downloader = downloader,
-                        modifier = Modifier.animateItem(),
-                    )
+                items(
+                    items = queueRows,
+                    key = { (entry, index) ->
+                        when (entry) {
+                            is QueueEntry.Single -> entry.task.id
+                            is QueueEntry.Group ->
+                                if (index < 0) entry.group.id else entry.group.id + entry.part(index).key
+                        }
+                    },
+                    contentType = { (entry, index) -> entry::class to (index >= 0) },
+                ) { (entry, index) ->
+                    when {
+                        entry is QueueEntry.Single ->
+                            QueuedDownload(
+                                task = entry.task,
+                                state = entry.state,
+                                showThumbnail = showThumbnails,
+                                downloader = downloader,
+                                modifier = openGroups.rowAnimation(this),
+                            )
+                        entry is QueueEntry.Group && index < 0 ->
+                            QueuedGroup(
+                                entry = entry,
+                                groups = openGroups,
+                                showThumbnail = showThumbnails,
+                                downloader = downloader,
+                                modifier = openGroups.rowAnimation(this),
+                            )
+                        entry is QueueEntry.Group -> {
+                            val modifier =
+                                openGroups.partAnimation(this, entry.group.id, index, entry.partCount)
+                            val place = GroupPart(isLast = index == entry.partCount - 1)
+                            when (val part = entry.part(index)) {
+                                QueueEntry.Part.Buttons ->
+                                    QueuedGroupButtons(
+                                        summary = entry.summary,
+                                        onAction = { downloader.act(it, entry) },
+                                        modifier = modifier,
+                                    )
+                                is QueueEntry.Part.Download ->
+                                    QueuedDownload(
+                                        task = part.task,
+                                        state = part.state,
+                                        showThumbnail = showThumbnails,
+                                        downloader = downloader,
+                                        modifier = modifier,
+                                        part = place,
+                                    )
+                                is QueueEntry.Part.File -> recentRow(part.info, place, modifier)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -722,64 +831,39 @@ fun HomePage(
                         }
                     }
                 }
-                items(items = recentEntries, key = { it.key }) { entry ->
-                    val row: @Composable (DownloadedVideoInfo, String?, Boolean, Modifier) -> Unit =
-                        { info, language, isLast, modifier ->
-                            RecentDownload(
-                                downloadInfo = info,
-                                language = language,
-                                isLast = isLast,
-                                onShowDetails = {
-                                    detailsIndex =
-                                        recentFiveDownloadsFiltered
-                                            .indexOfFirst { it.id == info.id }
-                                            .coerceAtLeast(0)
-                                },
-                                onHide = { hidden ->
-                                    localHiddenIds = localHiddenIds + hidden.id
-                                    // Must finish after leaving Home: the file is moved first, then
-                                    // the new path is saved.
-                                    App.applicationScope.launch(Dispatchers.IO) {
-                                        // Android can refuse it. Then the row has to come back.
-                                        if (!DatabaseUtil.hideItem(hidden)) {
-                                            withContext(Dispatchers.Main) {
-                                                localHiddenIds = localHiddenIds - hidden.id
-                                            }
-                                        }
-                                    }
-                                },
-                                onDelete = { deleted ->
-                                    localHiddenIds = localHiddenIds + deleted.id
-                                    scope.launch(Dispatchers.IO) {
-                                        DatabaseUtil.deleteInfoList(
-                                            infoList = listOf(deleted),
-                                            deleteFile = false,
-                                        )
-                                    }
-                                },
-                                modifier = modifier,
-                                refreshKey = lifecycleRefreshTrigger,
+                items(
+                    items = recentRows,
+                    key = { (entry, index) ->
+                        if (index < 0) entry.key else entry.key + entry.items[index].id
+                    },
+                    contentType = { (entry, index) -> entry.isGroup to (index >= 0) },
+                ) { (entry, index) ->
+                    when {
+                        index >= 0 ->
+                            recentRow(
+                                entry.items[index],
+                                GroupPart(
+                                    isLast = index == entry.items.lastIndex,
+                                    title = if (entry.isSubtitles) entry.names[index] else null,
+                                    isSameVideo = entry.isSameVideo,
+                                ),
+                                openGroups.partAnimation(this, entry.key, index, entry.items.size),
                             )
-                        }
-                    if (entry.isGroup) {
-                        SubtitleGroup(
-                            title = entry.title,
-                            thumbnailUrl = entry.items.first().thumbnailUrl,
-                            names = entry.names,
-                            isOpen = openGroups.isOpen(entry.key),
-                            onToggle = {
-                                view.slightHapticFeedback()
-                                openGroups.toggle(entry.key)
-                            },
-                            modifier = openGroups.rowAnimation(this),
-                        ) { index ->
-                            val info = entry.items[index]
-                            key(info.id) {
-                                row(info, entry.names[index], index == entry.items.lastIndex, Modifier)
-                            }
-                        }
-                    } else {
-                        row(entry.items.single(), null, false, openGroups.rowAnimation(this))
+                        entry.isGroup ->
+                            FileGroup(
+                                title = entryTitle(entry),
+                                note = groupNote(entry),
+                                thumbnailUrl = entry.items.first().thumbnailUrl,
+                                icon = mediaIcon(entry.items.first().videoPath),
+                                group = openGroups[entry.key],
+                                onToggle = {
+                                    view.slightHapticFeedback()
+                                    openGroups.toggle(entry.key)
+                                },
+                                tagId = entry.group?.kind?.textId,
+                                modifier = openGroups.rowAnimation(this),
+                            )
+                        else -> recentRow(entry.items.single(), null, openGroups.rowAnimation(this))
                     }
                 }
             }
@@ -806,11 +890,12 @@ fun HomePage(
 
     detailsIndex?.let { index ->
         // The list can become shorter while its details are open.
-        if (recentFiveDownloadsFiltered.isEmpty()) detailsIndex = null
+        val items = detailsItems.filter { item -> recentDownloads.any { it.id == item.id } }
+        if (items.isEmpty()) detailsIndex = null
         else {
             DownloadDetailsSheet(
-                items = recentFiveDownloadsFiltered.map { it.toDetails() },
-                initialIndex = index,
+                items = items.map { it.toDetails() },
+                initialIndex = index.coerceAtMost(items.lastIndex),
                 onDismiss = { detailsIndex = null },
             )
         }
@@ -1008,8 +1093,7 @@ private fun HeaderAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
 @Composable
 private fun RecentDownload(
     downloadInfo: DownloadedVideoInfo,
-    language: String?,
-    isLast: Boolean,
+    part: GroupPart?,
     onShowDetails: () -> Unit,
     onHide: (DownloadedVideoInfo) -> Unit,
     onDelete: (DownloadedVideoInfo) -> Unit,
@@ -1077,8 +1161,7 @@ private fun RecentDownload(
         onHide = onHideClick,
         modifier = modifier,
         refreshKey = refreshKey,
-        language = language,
-        isLast = isLast,
+        part = part,
     )
     if (isDeleting) {
         DeleteDialog(
@@ -1102,6 +1185,51 @@ private fun DeleteDialog(text: String, onDismiss: () -> Unit, onDelete: () -> Un
     )
 }
 
+/** A playlist or a batch in the queue. */
+@Composable
+private fun QueuedGroup(
+    entry: QueueEntry.Group,
+    groups: OpenGroups,
+    showThumbnail: Boolean,
+    downloader: DownloaderV2,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    QueuedGroupRow(
+        entry = entry,
+        group = groups[entry.group.id],
+        onToggle = {
+            view.slightHapticFeedback()
+            groups.toggle(entry.group.id)
+        },
+        onAction = {
+            view.slightHapticFeedback()
+            downloader.act(it, entry)
+        },
+        modifier = modifier,
+        showThumbnail = showThumbnail,
+    )
+}
+
+/** Does the same with all downloads of a group. */
+private fun DownloaderV2.act(action: GroupAction, entry: QueueEntry.Group) {
+    val tasks = entry.tasks.map { (task, _) -> task }
+    fun tasksIn(isWanted: (Task.DownloadState) -> Boolean) =
+        entry.tasks.filter { (_, state) -> isWanted(state.downloadState) }.map { (task, _) -> task }
+    when (action) {
+        GroupAction.Pause -> pauseAll(tasks)
+        GroupAction.Resume -> tasksIn { it is Task.DownloadState.Paused }.forEach { resume(it) }
+        GroupAction.Retry ->
+            tasksIn { it is Task.DownloadState.Error || it is Task.DownloadState.Canceled }.forEach { restart(it) }
+        // Paused first. Otherwise the next one would start for each canceled one.
+        GroupAction.Cancel -> {
+            pauseAll(tasks)
+            tasks.forEach { cancel(it) }
+        }
+        GroupAction.Remove -> tasks.forEach { remove(it) }
+    }
+}
+
 /** A row of the queue together with everything that it can open. */
 @Composable
 private fun QueuedDownload(
@@ -1110,6 +1238,7 @@ private fun QueuedDownload(
     showThumbnail: Boolean,
     downloader: DownloaderV2,
     modifier: Modifier = Modifier,
+    part: GroupPart? = null,
 ) {
     val view = LocalView.current
     val context = LocalContext.current
@@ -1124,6 +1253,7 @@ private fun QueuedDownload(
         state = state,
         showThumbnail = showThumbnail,
         modifier = modifier,
+        part = part,
         onAction = { action ->
             view.slightHapticFeedback()
             when (action) {

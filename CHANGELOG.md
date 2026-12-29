@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Full Speed Until the End** — A connection that has nothing left to do takes over half of the work of another one
 * **Paused Downloads** — Those that were begun with an earlier version go on from where they were
 
+### 📚 Playlists and Batches
+
+* **One Card for All of It** — A playlist is one card with the tag "Playlist", and several links at once are one with the tag "Batch". While it loads, the card says which one it is at and how much of all is done, for example "Downloading 4/12 · 29%", with the speed of all of them. A tap opens it and shows each video, another tap closes it
+* **Everything at Once** — Pause, resume, retry or cancel a whole playlist with one button. Each video inside still has its own
+* **In the History as Well** — On Home and in Downloads, the finished videos of a playlist stay together. In Downloads, a long press on the card chooses all of them
+* **Chapters and Clips** — A video that is split by its chapters, and several clips of one video, are one card too
+
 ### 📝 Subtitles
 
 * **One Card for All Languages** — The subtitles of one video are one card on Home and in Downloads. A tap opens it and shows each language below it, another tap closes it

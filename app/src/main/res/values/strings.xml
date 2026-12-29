@@ -550,6 +550,15 @@
     <string name="every_month">Every month</string>
     <string name="all_languages">All languages</string>
     <string name="playlist">Playlist</string>
+    <string name="batch">Batch</string>
+    <string name="chapters">Chapters</string>
+    <string name="clips">Clips</string>
+    <string name="title_and_more">%1$s and %2$d more</string>
+    <string name="some_failed">%1$d of %2$d failed</string>
+    <string name="some_canceled">%1$d of %2$d canceled</string>
+    <string name="cancel_all">Cancel all</string>
+    <string name="pause_all">Pause all</string>
+    <string name="resume_all">Resume all</string>
     <string name="proceed">Continue</string>
     <string name="preset">Preset</string>
     <string name="prefer_placeholder">Prefer %1$s</string>
@@ -622,6 +631,10 @@
     <plurals name="item_count">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="file_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
     </plurals>
     <plurals name="subtitle_count">
         <item quantity="one">%d subtitle</item>

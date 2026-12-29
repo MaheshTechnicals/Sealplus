@@ -64,4 +64,17 @@ class TaskFactoryTest {
             tasks.map { it.state.viewState.title },
         )
     }
+
+    @Test
+    fun theVideosOfAPlaylistAreAGroup() {
+        val playlist = PlaylistResult(title = "Songs", entries = List(3) { PlaylistEntry(title = "Video $it") })
+        fun groups(vararg indexes: Int) =
+            TaskFactory.createWithPlaylistResult("https://a.b", indexes.toList(), playlist, DownloadPreferences.EMPTY)
+                .map { it.task.group }
+        val group = groups(1, 2, 3).toSet().single()
+        assertEquals("Songs", group?.title)
+        assertEquals(DownloadGroup.Kind.Playlist, group?.kind)
+        // Only one of them is a download like all others.
+        assertEquals(listOf(null), groups(2))
+    }
 }

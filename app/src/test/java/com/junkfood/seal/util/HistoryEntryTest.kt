@@ -1,9 +1,13 @@
 package com.junkfood.seal.util
 
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
+import com.junkfood.seal.download.DownloadGroup
+import com.junkfood.seal.download.group
+import com.junkfood.seal.download.withGroup
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,7 +37,7 @@ class HistoryEntryTest {
         // Alone, a subtitle stays as it was.
         assertFalse(entries[3].isGroup)
         assertEquals("Other (en)", entries[3].title)
-        assertEquals(4, entries[3].key)
+        assertEquals("file 4", entries[3].key)
     }
 
     @Test
@@ -64,5 +68,39 @@ class HistoryEntryTest {
         assertEquals("Portuguese (Brazil)", languageOfSubtitle("pt-BR"))
         val entry = listOf(file(2, "Film (en (1))", "Film.en (1).srt"), file(1, "Film (en)", "Film.en.vtt")).toHistoryEntries().single()
         assertEquals("Film", entry.title)
+    }
+
+    private fun DownloadedVideoInfo.of(group: DownloadGroup) = withGroup(group)
+
+    @Test
+    fun theVideosOfAPlaylistAreOneRow() {
+        val playlist = DownloadGroup.create(DownloadGroup.Kind.Playlist, "Songs")
+        val batch = DownloadGroup.create(DownloadGroup.Kind.Batch)
+        // The newest is first, as in the lists.
+        val entries =
+            listOf(
+                    file(9, "B", "B.mp4", "https://a.b/9").of(playlist),
+                    file(8, "Alone", "C.mp4", "https://a.b/8"),
+                    file(7, "A", "A.mp4", "https://a.b/7").of(playlist),
+                    file(6, "Film (en)", "Film.en.vtt").of(playlist),
+                    file(5, "X", "X.mp4", "https://a.b/5").of(batch),
+                )
+                .toHistoryEntries()
+        assertEquals(listOf(listOf(6, 7, 9), listOf(8), listOf(5)), entries.map { e -> e.items.map { it.id } })
+        assertEquals("Songs", entries[0].title)
+        assertEquals(DownloadGroup.Kind.Playlist, entries[0].group?.kind)
+        assertFalse(entries[0].isSubtitles)
+        // What is left of a batch is a file like all others.
+        assertFalse(entries[2].isGroup)
+        assertEquals("X", entries[2].title)
+        assertNull(entries[2].group)
+    }
+
+    @Test
+    fun aKindOfALaterVersionIsNoGroup() {
+        assertNull(file(1, "A", "A.mp4").copy(groupId = "x", groupKind = "Something").group)
+        val group = DownloadGroup.create(DownloadGroup.Kind.Chapters, "Film")
+        assertEquals(group, file(1, "A", "A.mp4").withGroup(group).group)
+        assertNull(file(1, "A", "A.mp4").withGroup(null).group)
     }
 }

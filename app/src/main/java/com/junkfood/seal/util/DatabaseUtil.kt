@@ -99,11 +99,23 @@ private val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+internal val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        listOf("groupId", "groupKind", "groupTitle").forEach { column ->
+            database.execSQL(
+                "ALTER TABLE DownloadedVideoInfo ADD COLUMN $column TEXT NOT NULL DEFAULT ''"
+            )
+        }
+    }
+}
+
 object DatabaseUtil {
     private const val DATABASE_NAME = "app_database"
     private val db =
         Room.databaseBuilder(context, AppDatabase::class.java, DATABASE_NAME)
-            .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+            .addMigrations(
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+            )
             .fallbackToDestructiveMigration()
             .build()
     private val dao = db.videoInfoDao()

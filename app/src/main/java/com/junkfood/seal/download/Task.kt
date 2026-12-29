@@ -36,6 +36,7 @@ data class Task(
     val type: TypeInfo = TypeInfo.URL,
     val preferences: DownloadUtil.DownloadPreferences,
     val id: String = makeId(url, type, preferences),
+    val group: DownloadGroup? = null,
 ) : Comparable<Task> {
 
     val timeCreated: Long = nextTime()

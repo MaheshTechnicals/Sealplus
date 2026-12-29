@@ -2,33 +2,59 @@ package com.junkfood.seal.util
 
 import android.net.Uri
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
+import com.junkfood.seal.download.DownloadGroup
+import com.junkfood.seal.download.group
 
-/** What one row in a list of downloads stands for: a file, or all subtitles of one video. */
+/**
+ * What one row in a list of downloads stands for: a file, or files that belong together.
+ *
+ * @property group null for a single file, and for the subtitles of one video, which are always
+ *   together
+ */
 internal class HistoryEntry(val items: List<DownloadedVideoInfo>) {
     val isGroup: Boolean = items.size > 1
+    val group: DownloadGroup? = if (isGroup) items.first().group else null
+    val isSubtitles: Boolean = isGroup && group == null
 
-    /** Stays the same when the group gets more languages. */
-    val key: Any = if (isGroup) "subtitles ${items.first().subtitleGroup}" else items.first().id
+    /** The files do not need a picture each. */
+    val isSameVideo: Boolean =
+        isSubtitles || group?.kind == DownloadGroup.Kind.Chapters || group?.kind == DownloadGroup.Kind.Clips
 
+    /** Stays the same when the group gets more files. */
+    val key: String =
+        when {
+            !isGroup -> "file ${items.first().id}"
+            else -> group?.id ?: "subtitles ${items.first().subtitleGroup}"
+        }
+
+    /** Empty for a batch, which has no name. */
     val title: String
-        get() = items.first().run { if (isGroup) titleWithoutLanguage else videoTitle }
+        get() =
+            when {
+                !isGroup -> items.first().videoTitle
+                else -> group?.title ?: items.first().titleWithoutLanguage
+            }
 
-    /** The languages of [items]. */
+    /** The languages of the subtitles. */
     val names: List<String> by lazy { items.map { languageOfSubtitle(it.subtitleCode.orEmpty()) } }
 }
 
-/** Puts the subtitles of each video together, at the place of the first one. */
+/** Puts the files that belong together at the place of the first one. */
 internal fun List<DownloadedVideoInfo>.toHistoryEntries(): List<HistoryEntry> =
-    groupBy { it.subtitleGroup ?: it.id }
+    groupBy { it.group?.id ?: it.subtitleGroup ?: it.id }
         .values
         .map { items ->
             HistoryEntry(
-                if (items.size == 1) items
-                else
-                    items.sortedWith(
-                        compareByDescending<DownloadedVideoInfo> { it.subtitleCode.orEmpty().isOriginalLanguage }
-                            .thenBy { languageOfSubtitle(it.subtitleCode.orEmpty()) }
-                    )
+                when {
+                    items.size == 1 -> items
+                    // In the order of the playlist.
+                    items.first().group != null -> items.sortedBy { it.id }
+                    else ->
+                        items.sortedWith(
+                            compareByDescending<DownloadedVideoInfo> { it.subtitleCode.orEmpty().isOriginalLanguage }
+                                .thenBy { languageOfSubtitle(it.subtitleCode.orEmpty()) }
+                        )
+                }
             )
         }
 

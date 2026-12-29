@@ -20,6 +20,10 @@ data class DownloadedVideoInfo(
     @ColumnInfo(defaultValue = "-1") val downloadTimeMillis: Long = -1L,
     @ColumnInfo(defaultValue = "-1") val averageSpeedBytesPerSec: Long = -1L,
     @ColumnInfo(defaultValue = "0") val isHidden: Boolean = false,
+    // See DownloadGroup. Empty for a single file.
+    @ColumnInfo(defaultValue = "") val groupId: String = "",
+    @ColumnInfo(defaultValue = "") val groupKind: String = "",
+    @ColumnInfo(defaultValue = "") val groupTitle: String = "",
 ) {
     @Ignore
     constructor() :

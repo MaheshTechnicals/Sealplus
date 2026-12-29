@@ -64,7 +64,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +100,8 @@ import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.CenteredList
 import com.junkfood.seal.ui.component.EmptyState
+import com.junkfood.seal.ui.component.FileGroup
+import com.junkfood.seal.ui.component.FileGroupItem
 import com.junkfood.seal.ui.component.MediaListItem
 import com.junkfood.seal.ui.component.MoreMenu
 import com.junkfood.seal.ui.component.PageBar
@@ -108,11 +109,13 @@ import com.junkfood.seal.ui.component.PageInsets
 import com.junkfood.seal.ui.component.SealMenuItem
 import com.junkfood.seal.ui.component.SealSearchBar
 import com.junkfood.seal.ui.component.SealTopBar
-import com.junkfood.seal.ui.component.SubtitleGroup
-import com.junkfood.seal.ui.component.SubtitleItem
 import com.junkfood.seal.ui.component.VideoFilterChip
+import com.junkfood.seal.ui.component.mediaIcon
 import com.junkfood.seal.ui.component.pageWidth
 import com.junkfood.seal.ui.component.rememberOpenGroups
+import com.junkfood.seal.ui.component.toRows
+import com.junkfood.seal.ui.page.home.entryTitle
+import com.junkfood.seal.ui.page.home.groupNote
 import com.junkfood.seal.ui.page.security.LockScreen
 import com.junkfood.seal.util.AUDIO_REGEX
 import com.junkfood.seal.util.AuthenticationManager
@@ -190,6 +193,12 @@ fun VideoListPage(
 
     val entries = remember(visibleList) { visibleList.toHistoryEntries() }
     val openGroups = rememberOpenGroups()
+    val rows by
+        remember(entries) {
+            derivedStateOf {
+                entries.toRows(openGroups, { it.key.takeIf { _ -> it.isGroup } }, { it.items.size })
+            }
+        }
 
     // A finished download changes the list but must not clear the selection.
     val selectedItemIds = remember(viewState) { mutableStateListOf<Int>() }
@@ -362,10 +371,10 @@ fun VideoListPage(
                 }
             }
             items(
-                items = entries,
-                key = { it.key },
-                contentType = { if (it.isGroup) "subtitles" else "file" },
-            ) { entry ->
+                items = rows,
+                key = { (entry, index) -> if (index < 0) entry.key else entry.key + entry.items[index].id },
+                contentType = { (entry, index) -> entry.isGroup to (index >= 0) },
+            ) { (entry, index) ->
                 val open = { info: DownloadedVideoInfo ->
                     FileUtil.openFile(path = info.videoPath) {
                         context.makeToast(R.string.file_unavailable)
@@ -396,6 +405,24 @@ fun VideoListPage(
                         )
                     }
                 }
+                if (index >= 0) {
+                    val info = entry.items[index]
+                    FileGroupItem(
+                        title = if (entry.isSubtitles) entry.names[index] else info.videoTitle,
+                        path = info.videoPath,
+                        fileSize = fileSizeMap[info.id],
+                        isLast = index == entry.items.lastIndex,
+                        onClick = { open(info) },
+                        modifier = openGroups.partAnimation(this, entry.key, index, entry.items.size),
+                        thumbnailUrl = info.thumbnailUrl.takeUnless { entry.isSameVideo },
+                        isSelectEnabled = isSelectEnabled,
+                        isSelected = info.id in selectedItemIds,
+                        onSelect = { select(info) },
+                        onLongClick = { startSelection(listOf(info)) },
+                        actions = { actions(info) },
+                    )
+                    return@items
+                }
                 if (!entry.isGroup) {
                     val info = entry.items.single()
                     MediaListItem(
@@ -415,16 +442,21 @@ fun VideoListPage(
                     return@items
                 }
                 val selectedCount = entry.items.count { it.id in selectedItemIds }
-                SubtitleGroup(
-                    title = entry.title,
+                val size = entry.items.sumOf { fileSizeMap[it.id] ?: 0L }
+                FileGroup(
+                    title = entryTitle(entry),
+                    note =
+                        if (entry.isSubtitles || size == 0L) groupNote(entry)
+                        else groupNote(entry) + " · " + shortSizeText(context, size),
                     thumbnailUrl = entry.items.first().thumbnailUrl,
-                    names = entry.names,
-                    isOpen = openGroups.isOpen(entry.key),
+                    icon = mediaIcon(entry.items.first().videoPath),
+                    group = openGroups[entry.key],
                     onToggle = {
                         view.slightHapticFeedback()
                         openGroups.toggle(entry.key)
                     },
                     modifier = openGroups.rowAnimation(this),
+                    tagId = entry.group?.kind?.textId,
                     selection =
                         when {
                             !isSelectEnabled -> null
@@ -438,23 +470,7 @@ fun VideoListPage(
                         else selectedItemIds.addAll(ids - selectedItemIds.toSet())
                     },
                     onLongClick = { startSelection(entry.items) },
-                ) { index ->
-                    val info = entry.items[index]
-                    key(info.id) {
-                        SubtitleItem(
-                            name = entry.names[index],
-                            path = info.videoPath,
-                            fileSize = fileSizeMap[info.id],
-                            isLast = index == entry.items.lastIndex,
-                            onClick = { open(info) },
-                            isSelectEnabled = isSelectEnabled,
-                            isSelected = info.id in selectedItemIds,
-                            onSelect = { select(info) },
-                            onLongClick = { startSelection(listOf(info)) },
-                            actions = { actions(info) },
-                        )
-                    }
-                }
+                )
             }
         }
     }

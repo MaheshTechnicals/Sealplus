@@ -96,15 +96,21 @@ interface DownloaderV2 {
     /** Adds many tasks at once. One by one would check the network and the service each time. */
     fun enqueueAll(tasks: List<TaskFactory.TaskWithState>) = tasks.forEach(::enqueue)
 
-    fun enqueueUrls(urls: List<String>, preferences: DownloadUtil.DownloadPreferences) =
+    /** Several links at once are a batch. */
+    fun enqueueUrls(urls: List<String>, preferences: DownloadUtil.DownloadPreferences) {
+        val group = DownloadGroup.create(DownloadGroup.Kind.Batch).takeIf { urls.size > 1 }
         enqueueAll(
             urls.map { url ->
                 TaskFactory.TaskWithState(
-                    task = Task(url = url, preferences = preferences),
+                    task = Task(url = url, preferences = preferences, group = group),
                     state = Task.State(Idle, null, Task.ViewState(url = url, title = url)),
                 )
             }
         )
+    }
+
+    /** Also those that are still waiting. Otherwise the next one would start for each paused one. */
+    fun pauseAll(tasks: List<Task>) = tasks.forEach(::pause)
 
     fun enqueue(taskWithState: TaskFactory.TaskWithState) {
         val (task, state) = taskWithState
@@ -559,6 +565,21 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
 
     override fun pause(task: Task): Boolean = task.pauseImpl()
 
+    // Like doYourWork(), which must not start a task between the two steps.
+    @Synchronized
+    override fun pauseAll(tasks: List<Task>) {
+        tasks.forEach { task ->
+            task.updateState { state ->
+                when (state.downloadState) {
+                    Idle -> state.copy(downloadState = DownloadState.Paused(FetchInfo))
+                    ReadyWithInfo -> state.copy(downloadState = DownloadState.Paused(Download))
+                    else -> state
+                }
+            }
+        }
+        tasks.forEach { it.pauseImpl() }
+    }
+
     override fun resume(task: Task): Boolean = task.resumeImpl()
 
     override fun restart(task: Task) {
@@ -899,6 +920,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         avoidRefusedClient = avoidRefusedClient,
                         isWanted = { isActive },
                         onLateSubtitles = { lateSubtitles = it },
+                        group = group,
                         progressCallback = outputListener(isAudio = preferences.extractAudio),
                     )
                     .onSuccess { pathList ->
@@ -914,6 +936,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                     languages = lateSubtitles.toList(),
                                     newTitle = preferences.newTitle,
                                     preferences = preferences,
+                                    group = group,
                                 )
                             )
                         }

@@ -20,7 +20,7 @@ import com.junkfood.seal.database.objects.SavedVideoInfo
             SavedVideoInfo::class,
             SavedCommentSet::class,
         ],
-    version = 10,
+    version = 11,
     autoMigrations =
         [
             AutoMigration(from = 1, to = 2),
