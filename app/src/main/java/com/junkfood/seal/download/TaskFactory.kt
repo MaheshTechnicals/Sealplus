@@ -141,8 +141,9 @@ object TaskFactory {
                         group = group,
                         preferences =
                             // Two files with the same name would replace each other.
-                            if (entry.title in repeatedTitles) preferences.withIdInFileName()
-                            else preferences,
+                            (if (entry.title in repeatedTitles) preferences.withIdInFileName()
+                                else preferences)
+                                .withNumber(index, playlistResult.entries.size),
                         type =
                             Task.TypeInfo.Playlist(
                                 index = index,
@@ -162,7 +163,23 @@ object TaskFactory {
         if (outputTemplate.contains("%(id)")) this
         else copy(outputTemplate = DownloadUtil.OUTPUT_TEMPLATE_ID)
 
+    /**
+     * The number is a part of the task, so it stays the same when the download is tried again, and
+     * does not depend on which videos were chosen.
+     */
+    private fun DownloadPreferences.withNumber(index: Int, count: Int) =
+        if (numberPlaylistFiles) copy(outputTemplate = numberFile(outputTemplate, index, count)) else this
+
     data class TaskWithState(val task: Task, val state: Task.State)
+}
+
+/** "%(title)s.%(ext)s" -> "07 - %(title)s.%(ext)s", or "007 - …" in a playlist with [count] >= 100. */
+internal fun numberFile(template: String, index: Int, count: Int): String {
+    // The user has a number in it already.
+    if ("playlist_index" in template || "playlist_autonumber" in template) return template
+    val number = index.toString().padStart(maxOf(2, count.toString().length), '0')
+    val nameStart = template.lastIndexOf('/') + 1
+    return template.substring(0, nameStart) + "$number - " + template.substring(nameStart)
 }
 
 /**

@@ -77,4 +77,27 @@ class TaskFactoryTest {
         // Only one of them is a download like all others.
         assertEquals(listOf(null), groups(2))
     }
+
+    @Test
+    fun theFilesOfAPlaylistCanHaveNumbers() {
+        val template = "%(title)s.%(ext)s"
+        assertEquals("07 - %(title)s.%(ext)s", numberFile(template, index = 7, count = 49))
+        assertEquals("007 - %(title)s.%(ext)s", numberFile(template, index = 7, count = 120))
+        assertEquals("%(uploader)s/12 - %(title)s.%(ext)s", numberFile("%(uploader)s/$template", 12, 12))
+        val own = "%(playlist_index)s %(title)s.%(ext)s"
+        assertEquals(own, numberFile(own, 1, 9))
+
+        val playlist = PlaylistResult(entries = listOf("X", "A", "B", "A").map { PlaylistEntry(title = it) })
+        val preferences = DownloadPreferences.EMPTY.copy(outputTemplate = template)
+        fun names(preferences: DownloadPreferences) =
+            TaskFactory.createWithPlaylistResult("https://a.b", listOf(4, 3, 2), playlist, preferences)
+                .map { it.task.preferences.outputTemplate }
+        // The place in the playlist, also when some are left out.
+        val numbered = names(preferences.copy(numberPlaylistFiles = true))
+        assertEquals("03 - $template", numbered[1])
+        // Of two with the same title, each keeps its ID as well.
+        assertTrue(numbered[0].startsWith("02 - ") && "%(id)" in numbered[0])
+        assertTrue(numbered[2].startsWith("04 - ") && "%(id)" in numbered[2])
+        assertEquals(template, names(preferences)[1])
+    }
 }

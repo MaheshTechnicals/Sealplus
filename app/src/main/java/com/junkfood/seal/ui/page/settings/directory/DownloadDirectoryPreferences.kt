@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderDelete
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.SdCard
 import androidx.compose.material.icons.outlined.SdCardAlert
@@ -75,6 +76,7 @@ import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.FileUtil.getConfigDirectory
 import com.junkfood.seal.util.FileUtil.getExternalTempDir
 import com.junkfood.seal.util.OUTPUT_TEMPLATE
+import com.junkfood.seal.util.PLAYLIST_NUMBERS
 import com.junkfood.seal.util.PRIVATE_DIRECTORY
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -348,6 +350,18 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                 enabled = !sdcardDownload,
                 onClick = { showOutputTemplateDialog = true },
             )
+        }
+        item {
+            var numbers by PLAYLIST_NUMBERS.booleanState
+            PreferenceSwitch(
+                title = stringResource(id = R.string.playlist_numbers),
+                icon = Icons.Outlined.FormatListNumbered,
+                description = stringResource(id = R.string.playlist_numbers_desc),
+                isChecked = numbers,
+            ) {
+                numbers = !numbers
+                PLAYLIST_NUMBERS.updateBoolean(numbers)
+            }
         }
         item {
             var restrictFilenames by RESTRICT_FILENAMES.booleanState

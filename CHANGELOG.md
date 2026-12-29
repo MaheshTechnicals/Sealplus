@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **One Card for All of It** — A playlist is one card with the tag "Playlist", and several links at once are one with the tag "Batch". While it loads, the card says which one it is at and how much of all is done, for example "Downloading 4/12 · 29%", with the speed of all of them. A tap opens it and shows each video, another tap closes it
 * **Everything at Once** — Pause, resume, retry or cancel a whole playlist with one button. Each video inside still has its own
 * **In the History as Well** — On Home and in Downloads, the finished videos of a playlist stay together. In Downloads, a long press on the card chooses all of them
+* **Numbers in Front of the Names** — The files of a playlist can start with 01, 02, 03, in the order of the playlist, so that audiobooks and courses stay in order in every file manager and player. The switch is in the sheet of the playlist and in the settings for folders
 * **Chapters and Clips** — A video that is split by its chapters, and several clips of one video, are one card too
 
 ### 📝 Subtitles

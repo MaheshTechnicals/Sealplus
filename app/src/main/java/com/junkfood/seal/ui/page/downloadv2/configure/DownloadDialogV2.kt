@@ -111,6 +111,7 @@ import com.junkfood.seal.util.EXTRACT_AUDIO
 import com.junkfood.seal.util.FORMAT_SELECTION
 import com.junkfood.seal.util.FORMAT_SORTING
 import com.junkfood.seal.util.NOT_CONVERT
+import com.junkfood.seal.util.PLAYLIST_NUMBERS
 import com.junkfood.seal.util.PreferenceStrings
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -886,6 +887,20 @@ fun ConfigurePagePlaylistVariant(
                     onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
                 },
             )
+            // Without links, it is the page of a playlist.
+            if (urls.isEmpty()) {
+                OptionRow(
+                    title = stringResource(R.string.playlist_numbers),
+                    description = stringResource(R.string.playlist_numbers_desc),
+                    modifier =
+                        Modifier.toggleable(value = preferences.numberPlaylistFiles, role = Role.Switch) {
+                            PLAYLIST_NUMBERS.updateBoolean(it)
+                            onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
+                        },
+                ) {
+                    Switch(checked = preferences.numberPlaylistFiles, onCheckedChange = null)
+                }
+            }
             if (urls.isNotEmpty()) {
                 var proxyId by
                     remember(urls) { mutableStateOf(CountryAccess.proxyFor(urls.first())?.id) }

@@ -550,6 +550,8 @@
     <string name="every_month">Every month</string>
     <string name="all_languages">All languages</string>
     <string name="playlist">Playlist</string>
+    <string name="playlist_numbers">Number the files of a playlist</string>
+    <string name="playlist_numbers_desc">Puts 01, 02, 03 in front of the names, in the order of the playlist</string>
     <string name="batch">Batch</string>
     <string name="chapters">Chapters</string>
     <string name="clips">Clips</string>

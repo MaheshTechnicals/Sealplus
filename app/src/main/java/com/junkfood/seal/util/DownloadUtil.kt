@@ -678,6 +678,8 @@ object DownloadUtil {
         val browserCookies: Boolean = false,
         /** Leaves out the video. See [forType]. */
         val subtitlesOnly: Boolean = false,
+        /** "01 - Title". Only counts when the downloads of a playlist are made. */
+        val numberPlaylistFiles: Boolean = false,
     ) {
         companion object {
             val EMPTY =
@@ -782,6 +784,7 @@ object DownloadUtil {
                     userAgentString =
                         USER_AGENT_STRING.run { if (USER_AGENT.getBoolean()) getString() else "" },
                     outputTemplate = OUTPUT_TEMPLATE.getString(),
+                    numberPlaylistFiles = PLAYLIST_NUMBERS.getBoolean(),
                     useDownloadArchive = DOWNLOAD_ARCHIVE.getBoolean(),
                     embedMetadata = EMBED_METADATA.getBoolean(),
                     restrictFilenames = RESTRICT_FILENAMES.getBoolean(),
