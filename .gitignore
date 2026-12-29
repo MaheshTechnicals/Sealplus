@@ -19,3 +19,6 @@ local.properties
 .kotlin
 .kilo/kilo.jsonc
 /test/
+
+# Independent Windows desktop project
+/desktop/
