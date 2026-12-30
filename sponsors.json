@@ -179,6 +179,11 @@
       "id": 36,
       "name": "Abdulrahman Alomar",
       "METHOD": "PAYPAL"
+    },
+    {
+      "id": 37,
+      "name": "Tim Hayward",
+      "METHOD": "PAYPAL"
     }
   ]
 }
