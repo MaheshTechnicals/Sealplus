@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-30
+
+A crash at every start is fixed, playlists of YouTube open again with cookies, and everything that is
+downloaded together is one card.
+
 ### ⚡ Speed
 
 * **As Fast as Other Download Managers** — In the Downloads folder, Android needs longer to make, rename and delete a small file than to fill it, and the app did that for every 2 MB. Now all connections write into one file. In a test with a file of 1.2 GB, the speed in the app went from 50 to about 100 MB/s. YouTube downloads work the same way
