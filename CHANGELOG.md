@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixes
 
+* **Crash at Every Start** — When a download with a very long ID was in the queue, which some sites of the in-app browser have, the app closed right after it was opened, every time. Such downloads work now, too: their file name was too long before
 * **Playlists and Channels with Cookies** — With cookies turned on, no playlist, channel or search of YouTube opened ("Unable to recognize tab page"), and SoundCloud did not work either. The app said that it is the browser of the phone, and these sites send a page for phones then, which yt-dlp cannot read
 * **"Too Many Requests" for Subtitles** — YouTube refuses the subtitles that it translates by machine, for example English for a video in Hindi, for a minute after a video is opened. That ended the whole download with an error. Now nothing fails because of a subtitle. YouTube refuses new visitors above all, so the app stays the same visitor, which should make most of the wait go away. If it still has to wait, the video is finished without waiting, and the subtitles follow with a card of their own
 * **The Real Reason Instead of "No Subtitles"** — When a site did not open a video, for example because it wants a login or blocks the country, a download of the subtitles said "This video has no subtitles". Now it says why, and tries a proxy where one helps

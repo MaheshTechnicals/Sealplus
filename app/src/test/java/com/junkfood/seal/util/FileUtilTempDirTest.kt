@@ -7,6 +7,7 @@ import kotlin.io.path.createTempDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,5 +129,29 @@ class FileUtilTempDirTest {
         File(temp, "a.mp4.part").writeText("half")
         assertTrue(DownloadUtil.rescueBlockedFiles("ERROR: HTTP Error 403: Forbidden", temp).isEmpty())
         assertTrue(File(temp, "a.mp4.part").exists())
+    }
+
+    @Test
+    fun anIdThatIsTooLongForAFileName_doesNotStopTheApp() {
+        // GitHub issue #55: the app crashed at every start.
+        assertNull(FileUtil.findOldTempDir(root, "a1b2c3d4".repeat(60)))
+        assertNull(FileUtil.findOldTempDir(root, "a\u0000b"))
+        for (id in listOf("", " ", ".", "..", "../x", "a/b", "/", "missing")) {
+            assertNull(id, FileUtil.findOldTempDir(root, id))
+        }
+        File(root, "abc").mkdirs()
+        File(root, "file").writeText("x")
+        assertEquals(File(root, "abc"), FileUtil.findOldTempDir(root, "abc"))
+        assertNull(FileUtil.findOldTempDir(root, "file"))
+    }
+
+    @Test
+    fun aLongIdIsCutInTheFileName() {
+        with(DownloadUtil) {
+            val template = "%(title).200B [%(id)s].%(ext)s"
+            assertEquals(template, template.withShortId("dQw4w9WgXcQ"))
+            assertEquals("%(title).200B [%(id).24B].%(ext)s", template.withShortId("x".repeat(300)))
+            assertEquals("%(title)s.%(ext)s", "%(title)s.%(ext)s".withShortId("x".repeat(300)))
+        }
     }
 }

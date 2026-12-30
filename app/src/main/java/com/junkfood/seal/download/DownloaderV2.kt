@@ -485,7 +485,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     state.copy(downloadState = downloadState)
                 }
         taskList.forEach { (task, state) ->
-            state.videoInfo?.let { FileUtil.adoptOldTempDir(task.id, it.id) }
+            // An error here would end the app at every start, because the queue stays the same.
+            runCatching { state.videoInfo?.let { FileUtil.adoptOldTempDir(task.id, it.id) } }
+                .onFailure { Log.w(TAG, "The old files of ${task.id} are not used: ${it.message}") }
         }
         taskStateMap.putAll(taskList)
         isRestored = true

@@ -1847,7 +1847,7 @@ object DownloadUtil {
                             OUTPUT_TEMPLATE_CLIPS
                         }
 
-                    addOption("-o", outputBuilder.append(output).toString())
+                    addOption("-o", outputBuilder.append(output.withShortId(videoInfo.id)).toString())
 
                     for (s in SiteAccess.withoutSecrets(buildCommand())) Log.d(TAG, s)
                 }
@@ -2081,6 +2081,16 @@ object DownloadUtil {
      */
     internal fun isUnreadableOldFile(message: String): Boolean =
         message.contains("Postprocessing") && message.contains("Permission denied")
+
+    /**
+     * Some sites have ids of several hundred characters. With one of them, the name of the file would
+     * be longer than any file system allows.
+     */
+    internal fun String.withShortId(id: String): String =
+        if (id.toByteArray().size > MAX_ID_BYTES) replace("%(id)s", "%(id).${MAX_ID_BYTES}B") else this
+
+    // Next to 200 bytes of the title, the rest is for "[]", the format and the ending.
+    private const val MAX_ID_BYTES = 24
 
     /** "Title.%(ext)s" -> "Title (2).%(ext)s". Unchanged if it has a number or no extension. */
     internal fun String.withCopyNumber(): String =

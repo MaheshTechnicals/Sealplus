@@ -342,11 +342,19 @@ object FileUtil {
 
     /** Up to 3.1.0 the folder had the name of the video id. Keeps what such a task has so far. */
     fun adoptOldTempDir(taskId: String, videoId: String) {
-        val tempDir = getExternalTempDir()
-        val old = tempDir.resolve(videoId)
-        val isInTempDir = videoId.isNotBlank() && old.canonicalFile.parentFile == tempDir.canonicalFile
-        val new = getTaskTempDir(taskId)
-        if (isInTempDir && old.isDirectory && !new.exists()) old.renameTo(new)
+        findOldTempDir(getExternalTempDir(), videoId)?.let { old ->
+            val new = getTaskTempDir(taskId)
+            if (!new.exists()) old.renameTo(new)
+        }
+    }
+
+    /**
+     * The folder with the name of the video id, if there is one right in [tempDir]. Never throws: the
+     * app does this at every start, and some ids are longer than any file name can be.
+     */
+    internal fun findOldTempDir(tempDir: File, videoId: String): File? {
+        if (videoId.isBlank() || videoId == "." || videoId == ".." || '/' in videoId) return null
+        return File(tempDir, videoId).takeIf { it.isDirectory }
     }
 
     fun Context.getArchiveFile(): File = filesDir.createEmptyFile("archive.txt").getOrThrow()
