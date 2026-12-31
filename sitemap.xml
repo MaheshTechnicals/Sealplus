@@ -5,7 +5,7 @@
   <!-- Home Page -->
   <url>
     <loc>https://sealplus.in/</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
@@ -14,7 +14,7 @@
     </image:image>
     <image:image>
       <image:loc>https://sealplus.in/site/assets/img/screenshots/home-540.webp</image:loc>
-      <image:title>Seal Plus 4.0 home screen with the download queue</image:title>
+      <image:title>Seal Plus 4.1 home screen with the download queue</image:title>
     </image:image>
     <image:image>
       <image:loc>https://sealplus.in/site/assets/img/screenshots/formats-540.webp</image:loc>
@@ -25,7 +25,7 @@
   <!-- Download Page -->
   <url>
     <loc>https://sealplus.in/download.html</loc>
-    <lastmod>2026-12-27</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>

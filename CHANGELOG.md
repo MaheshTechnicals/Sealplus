@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-31
+
+One entry in the share menu with a way into the browser, one card for a playlist or a batch, faster large
+files, and one place for each option. It also fixes a crash that closed the app at every start.
+
 ### ⚡ Speed
 
 * **As Fast as Other Download Managers** — In the Downloads folder, Android needs longer to make, rename and delete a small file than to fill it, and the app did that for every 2 MB. Now all connections write into one file. In a test with a file of 1.2 GB, the speed in the app went from 50 to about 100 MB/s. YouTube downloads work the same way
@@ -18,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **One Card for All of It** — A playlist is one card with the tag "Playlist", and several links at once are one with the tag "Batch". While it loads, the card says which one it is at and how much of all is done, for example "Downloading 4/12 · 29%", with the speed of all of them. A tap opens it and shows each video, another tap closes it
 * **Everything at Once** — Pause, resume, retry or cancel a whole playlist with one button. Each video inside still has its own
-* **In the History as Well** — On Home and in Downloads, the finished videos of a playlist stay together. In Downloads, a long press on the card chooses all of them
+* **In the History as Well** — On Home and in Downloads, the finished videos of a playlist stay together. A long press on the card chooses all of them
 * **Numbers in Front of the Names** — The files of a playlist can start with 01, 02, 03, in the order of the playlist, so that audiobooks and courses stay in order in every file manager and player. The switch is in the sheet of the playlist and in the settings for folders
 * **Chapters and Clips** — A video that is split by its chapters, and several clips of one video, are one card too
 
@@ -34,9 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Delete the File Too** — Removing a file on Home asks as in Downloads, with a check box to delete the file itself and its size. Before, Home only removed it from the list and never said that the file stays
 * **Hide in Both Places** — "Hide" was only on Home. Now it is with the details of a file, so Downloads has it as well
 
+### 💬 Dialogs and Messages
+
+* **All Dialogs Drawn Again** — They have one look: buttons of the same width that are easy to hit, and an icon for each question. What deletes something is marked in red tones
+* **Smooth on Every Phone** — Dialogs grow softly out of the page and leave softly. Android itself moves them, at the full refresh rate of the screen, also while the app is busy
+* **New Messages** — Short messages come down from the top with an icon that shows whether something worked. There, no keyboard, sheet or button is in the way, and they look the same above dialogs and sheets. A new message takes the place of the last one at once, and long ones stay longer
+
 ### 🧹 One Place for Each Option
 
-Many options were in the app twice, and some of them on pages that only repeated others. Each has one place now. Nothing that the app can do is gone.
+Many options were in the app twice, and some of them on pages that only repeated others. Each has one place now. Only one thing is gone: running one custom command on several links at once.
 
 * **Settings** — "Network type restriction" and its delay are in Network, which had a second switch for the same thing. "Restrict filenames" is only in Download directory, and the version of yt-dlp only in General. The list view is chosen on the page of the formats, and "Preset" or "Custom" in the download sheet
 * **Fewer Pages** — "Interface & interaction" had one option, which is in General now, below "Configure before download". "Troubleshooting" repeated four others. Its links for problems are in About
@@ -56,7 +67,7 @@ Many options were in the app twice, and some of them on pages that only repeated
 * **Crash at Every Start** — When a download with a very long ID was in the queue, which some sites of the in-app browser have, the app closed right after it was opened, every time. Such downloads work now, too: their file name was too long before
 * **Playlists and Channels with Cookies** — With cookies turned on, no playlist, channel or search of YouTube opened ("Unable to recognize tab page"), and SoundCloud did not work either. The app said that it is the browser of the phone, and these sites send a page for phones then, which yt-dlp cannot read
 * **"Too Many Requests" for Subtitles** — YouTube refuses the subtitles that it translates by machine, for example English for a video in Hindi, for a minute after a video is opened. That ended the whole download with an error. Now nothing fails because of a subtitle. YouTube refuses new visitors above all, so the app stays the same visitor, which should make most of the wait go away. If it still has to wait, the video is finished without waiting, and the subtitles follow with a card of their own
-* **A Page That Took No Touch** — When the screen was touched while a sheet was closing, the sheet stayed above the page, often invisible. Buttons did nothing then, for example "Download" on the page of a playlist, until the app was closed
+* **A Page That Took No Touch** — When the screen was touched while a sheet was closing, the sheet stayed above the page, often invisible. Buttons did nothing then, for example "Download" on the page of a playlist, until the app was closed. The same happened when a touch stopped a sheet on its way up
 * **Videos That Want a Login** — X, Instagram, Facebook and YouTube show some videos only to people with an account. The app showed the text of yt-dlp then, for example "No video could be found in this tweet". Now it says that you have to sign in, and a button on the card opens the site for it. After "Done", the failed downloads of that site start again by themselves
 * **A Login Is Used at Once** — After signing in with "Generate new cookies", the switch "Use Cookies" was still off, so that no download used the login. The same happened with pasted cookies
 * **Login for twitter.com** — An entry for "twitter.com" did not help, because the accounts belong to x.com now. Both work

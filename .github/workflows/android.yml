@@ -7,7 +7,8 @@ run-name: Build Release APK (${{ inputs.release_type || github.event.release.tag
 # Telegram message for the latest public release again.
 #
 # What people read is in .github/release: notes.md for GitHub and the update dialog of the app,
-# telegram.html for the channel. Both have to name the version that is released.
+# telegram.html for the channel. Both have to name the version that is released, and CHANGELOG.md
+# needs a heading with it: "## [4.1.0] - 2026-12-31". The version itself is only in Version.kt.
 on:
   workflow_dispatch:
     inputs:
@@ -98,6 +99,10 @@ jobs:
             exit 1
           fi
         done
+        if ! grep -qE "^## \[${TAG#v}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+          echo "::error file=CHANGELOG.md::There is no heading '## [${TAG#v}] - <date>'. Move the entries from Unreleased below it first."
+          exit 1
+        fi
 
     - name: Set up JDK 21
       uses: actions/setup-java@v6

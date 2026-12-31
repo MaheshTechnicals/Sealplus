@@ -9,15 +9,15 @@ body:
     attributes:
       label: Checklist
       description: |
-        Carefully read and work through this check list in order to prevent the most common mistakes and misuse of Seal/Yt-dlp:
+        Carefully read and work through this check list in order to prevent the most common mistakes and misuse of Seal Plus/yt-dlp:
       options:
         - label: I'm reporting a bug unrelated to a specific site.
           required: false
         - label: I've verified that I'm running the [**latest version**](https://github.com/yt-dlp/yt-dlp/releases/latest) of yt-dlp.
           required: true
-        - label: I've verified that I'm running the latest [**stable version**](https://github.com/JunkFood02/Seal/releases/latest/) of Seal or any later [**preview versions**](https://github.com/JunkFood02/Seal/releases).
+        - label: I've verified that I'm running the [**latest version**](https://github.com/MaheshTechnicals/Sealplus/releases/latest) of Seal Plus.
           required: true
-        - label: I've read the [**Contributing guidelines**](https://github.com/JunkFood02/Seal/blob/main/CONTRIBUTING.md) and [**Code Of Conduct.**](https://github.com/JunkFood02/Seal/blob/main/CODE_OF_CONDUCT.md)
+        - label: I've read the [**Contributing guidelines**](https://github.com/MaheshTechnicals/Sealplus/blob/main/CONTRIBUTING.md) and [**Code Of Conduct.**](https://github.com/MaheshTechnicals/Sealplus/blob/main/CODE_OF_CONDUCT.md)
           required: true
         - label: I've checked that the site i'm trying to download from is in the [**Supported Sites**](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) list from yt-dlp
           required: true

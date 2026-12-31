@@ -1,6 +1,6 @@
 <div align="center">
 <p align="center"> 
-	<img src="fastlane/metadata/android/en-US/images/icon.png" width=160 height=160 >
+	<img src="/fastlane/metadata/android/en-US/images/icon.png" width=160 height=160 >
 </p>
 <h1 align="center">
 Seal Plus
@@ -25,15 +25,15 @@ Seal Plus
 ## 📱 اسکرین شات ها
 
 <div align="center">
-<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/1-home.jpg" width="30%" />
-<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/2-download-sheet.jpg" width="30%" />
+<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/1-home-playlist.jpg" width="30%" />
+<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/2-download-options.jpg" width="30%" />
 <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/3-formats.jpg" width="30%" />
-<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/4-downloads.jpg" width="30%" />
+<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/4-my-files.jpg" width="30%" />
 <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/5-browser.jpg" width="30%" />
 <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/6-subtitles.jpg" width="30%" />
-<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/7-playlist.jpg" width="30%" />
+<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/7-playlist-card.jpg" width="30%" />
 <img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/8-proxies.jpg" width="30%" />
-<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/9-light-theme.jpg" width="30%" />
+<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/9-light.jpg" width="30%" />
 </div>
 
 <br>

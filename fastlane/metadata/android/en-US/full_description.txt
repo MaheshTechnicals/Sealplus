@@ -3,6 +3,8 @@ Download videos, music, playlists or only the subtitles from the sites supported
 Choose from every format with its size, or use a preset with one tap
 Find the videos of a page with the in-app browser, with tabs, bookmarks and an ad blocker
 Fast downloads in many small parts, with pause, resume and retry
+Playlists and batches as one card, with numbers in front of the file names if you like
+Share a link from any app, and download it without leaving that app
 Notifications with progress, speed and buttons
 Add your own proxies for videos that are blocked in your country
 Embed subtitles, chapters, metadata and thumbnails
