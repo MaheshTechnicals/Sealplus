@@ -7,48 +7,39 @@ import android.util.Log
 import android.webkit.CookieManager
 import androidx.annotation.CheckResult
 import com.junkfood.seal.App
-import com.junkfood.seal.download.DownloadGroup
-import com.junkfood.seal.download.withGroup
-import com.junkfood.seal.ui.common.desktopUserAgent
-import java.io.File
-import com.junkfood.seal.BuildConfig
 import com.junkfood.seal.App.Companion.audioDownloadDir
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.App.Companion.videoDownloadDir
-import com.junkfood.seal.Downloader
-import com.junkfood.seal.Downloader.onProcessEnded
-import com.junkfood.seal.Downloader.onProcessStarted
-import com.junkfood.seal.Downloader.onTaskEnded
-import com.junkfood.seal.Downloader.onTaskError
-import com.junkfood.seal.Downloader.onTaskStarted
-import com.junkfood.seal.Downloader.toNotificationId
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
+import com.junkfood.seal.download.DownloadGroup
+import com.junkfood.seal.download.withGroup
+import com.junkfood.seal.ui.common.desktopUserAgent
 import com.junkfood.seal.ui.page.settings.network.Cookie
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.FileUtil.getConfigFile
 import com.junkfood.seal.util.FileUtil.getCookiesFile
 import com.junkfood.seal.util.FileUtil.getFileName
-import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.FileUtil.moveFilesToSdcard
 import com.junkfood.seal.util.PreferenceUtil.COOKIE_HEADER
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
+import com.junkfood.seal.util.makeToast
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.util.Locale
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object DownloadUtil {
@@ -1072,7 +1063,7 @@ object DownloadUtil {
         // both paths can run their respective parallelism (see the call site).
         //
         // aria2c args:
-        // -x N  = max N connections per server (user-controlled via ARIA2C_CONNECTIONS)
+        // -x N  = max N connections per server, the same number as for downloads without aria2c
         // -s N  = split download into N parallel streams
         // -k 1M = minimum chunk size 1 MB (allows aggressive splitting; aria2 default 20M)
         // --file-allocation=none   = no preallocation (faster on Android / SAF temp dirs)
@@ -1081,7 +1072,7 @@ object DownloadUtil {
         //   aria2's own 60 s, a download stood at 99% for a minute
         // --console-log-level=warn = keep logs clean without breaking progress parsing
         // aria2 refuses more than 16 connections.
-        val connections = ARIA2C_CONNECTIONS.getInt().coerceIn(1, 16)
+        val connections = CONCURRENT.getInt().coerceIn(1, 16)
         // yt-dlp only knows the names "http" and "ftp", which include https and ftps. With any other
         // name it takes the whole text as a program, does not find it and silently ignores it.
         val certificates =
@@ -2288,94 +2279,6 @@ object DownloadUtil {
                 execute(request = request, processId = taskId, callback = progressCallback)
             }
             .also { templateFile.delete() }
-    }
-
-    suspend fun executeCommandInBackground(
-        url: String,
-        template: CommandTemplate = PreferenceUtil.getTemplate(),
-        downloadPreferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
-    ) {
-        downloadPreferences.run {
-            val taskId = Downloader.makeKey(url = url, templateName = template.name)
-            val notificationId = taskId.toNotificationId()
-            val urlList = url.split(Regex("[\n ]")).filter { it.isNotBlank() }
-
-            App.applicationScope.launch(Dispatchers.Main) {
-                context.makeToast(R.string.start_execute)
-            }
-            val request = try {
-                YoutubeDLRequest(urlList).apply {
-                    commandDirectory.takeIf { it.isNotEmpty() }?.let { addOption("-P", it) }
-                    addOption("--newline")
-                    if (aria2c) {
-                        enableAria2c()
-                    }
-                    if (useDownloadArchive) {
-                        useDownloadArchive()
-                    }
-                    if (restrictFilenames) {
-                        addOption("--restrict-filenames")
-                    }
-                    addOption(
-                        "--config-locations",
-                        FileUtil.writeContentToFile(
-                                template.template,
-                                context.getConfigFile(FileUtil.getTaskTempDir(taskId).name),
-                            )
-                            .absolutePath,
-                    )
-                    if (cookies) {
-                        enableCookies(userAgentString, url)
-                    }
-                    if (noCheckCertificate) {
-                        addOption("--no-check-certificate")
-                    }
-                    addCountryAccess(url)
-                }
-            } catch (e: Exception) {
-                // Cookie setup or other config error — report and abort.
-                withContext(Dispatchers.Main) {
-                    Downloader.onTaskError(e.message ?: "Setup error", template, url)
-                }
-                return@run
-            }
-
-            onProcessStarted()
-            withContext(Dispatchers.Main) { onTaskStarted(template, url) }
-            runCatching {
-                    val response =
-                        execute(request = request, processId = taskId) {
-                            progress,
-                            _,
-                            text ->
-                            NotificationUtil.makeNotificationForCustomCommand(
-                                notificationId = notificationId,
-                                taskId = taskId,
-                                progress = progress.toInt(),
-                                templateName = template.name,
-                                taskUrl = url,
-                                text = text,
-                            )
-                            Downloader.updateTaskOutput(
-                                template = template,
-                                url = url,
-                                line = text,
-                                progress = progress,
-                            )
-                        }
-                    onTaskEnded(template, url, response.out + "\n" + response.err)
-                }
-                .onFailure {
-                    it.printStackTrace()
-                    if (it is YoutubeDL.CanceledException) return@onFailure
-                    it.message.run {
-                        if (isNullOrEmpty()) onTaskEnded(template, url)
-                        else onTaskError(this, template, url)
-                    }
-                }
-            onProcessEnded()
-            context.getConfigFile(FileUtil.getTaskTempDir(taskId).name).delete()
-        }
     }
 
     private fun checkIfAv1HardwareAccelerated(): Boolean {

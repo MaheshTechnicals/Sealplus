@@ -41,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -76,7 +76,7 @@ import com.junkfood.seal.ui.component.PageSheet
 import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SegmentedChoice
 import com.junkfood.seal.ui.component.SheetTitle
-import com.junkfood.seal.ui.page.command.TemplatePickerDialog
+import com.junkfood.seal.ui.page.settings.command.TemplatePickerDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Action
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SelectionState
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.Configure
@@ -84,17 +84,10 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Sh
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.InputUrl
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.Loading
 import com.junkfood.seal.ui.page.settings.command.CommandTemplateDialog
-import com.junkfood.seal.ui.page.settings.format.AudioQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.format.FormatSortingDialog
-import com.junkfood.seal.ui.page.settings.format.SubtitleQuickSettingsDialog
-import com.junkfood.seal.ui.page.settings.format.VideoQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.network.CookiesQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.network.ProxyEditDialog
 import com.junkfood.seal.ui.page.settings.network.ProxySelector
-import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
-import com.junkfood.seal.util.AUDIO_CONVERT
-import com.junkfood.seal.util.AUDIO_FORMAT
-import com.junkfood.seal.util.AUDIO_QUALITY
 import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.CountryAccess
@@ -123,9 +116,6 @@ import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.TEMPLATE_ID
-import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
-import com.junkfood.seal.util.VIDEO_FORMAT
-import com.junkfood.seal.util.VIDEO_QUALITY
 import com.junkfood.seal.util.forType
 import com.junkfood.seal.util.languageNames
 import com.junkfood.seal.util.makeToast
@@ -187,9 +177,7 @@ fun DownloadDialog(
     onSignIn: ((String) -> Unit)? = null,
     onActionPost: (Action) -> Unit = {},
 ) {
-    var showVideoPresetDialog by remember { mutableStateOf(false) }
-    var showAudioPresetDialog by remember { mutableStateOf(false) }
-    var showSubtitlePresetDialog by remember { mutableStateOf(false) }
+    var editedPreset by remember { mutableStateOf<DownloadType?>(null) }
 
     SealModalBottomSheet(
         sheetState = sheetState,
@@ -202,83 +190,19 @@ fun DownloadDialog(
             config = config,
             preferences = preferences,
             onPreferencesUpdate = onPreferencesUpdate,
-            onPresetEdit = { type ->
-                when (type) {
-                    Audio -> showAudioPresetDialog = true
-
-                    Video -> showVideoPresetDialog = true
-
-                    Subtitles -> showSubtitlePresetDialog = true
-
-                    else -> {}
-                }
-            },
+            onPresetEdit = { editedPreset = it },
             onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
             onSignIn = onSignIn,
             onActionPost = onActionPost,
         )
     }
 
-    if (showSubtitlePresetDialog) {
-        SubtitleQuickSettingsDialog(
-            onDismissRequest = { showSubtitlePresetDialog = false },
-            onSave = {
-                onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
-            },
-        )
-    }
-
-    if (showVideoPresetDialog) {
-        var res by remember(preferences) { mutableIntStateOf(preferences.videoResolution) }
-        var format by remember(preferences) { mutableIntStateOf(preferences.videoFormat) }
-
-        VideoQuickSettingsDialog(
-            videoResolution = res,
-            videoFormatPreference = format,
-            onResolutionSelect = { res = it },
-            onFormatSelect = { format = it },
-            onDismissRequest = { showVideoPresetDialog = false },
-            onSave = {
-                VIDEO_FORMAT.updateInt(format)
-                VIDEO_QUALITY.updateInt(res)
-                onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
-            },
-        )
-    }
-
-    if (showAudioPresetDialog) {
-        var quality by remember(preferences) { mutableIntStateOf(preferences.audioQuality) }
-        var customPreset by
-            remember(preferences) { mutableStateOf(preferences.useCustomAudioPreset) }
-        var conversionFmt by
-            remember(preferences) { mutableIntStateOf(preferences.audioConvertFormat) }
-        var convertAudio by remember(preferences) { mutableStateOf(preferences.convertAudio) }
-        var preferredFormat by remember(preferences) { mutableIntStateOf(preferences.audioFormat) }
-
-        AudioQuickSettingsDialog(
-            modifier = Modifier,
-            preferences = preferences,
-            audioQuality = quality,
-            onQualitySelect = { quality = it },
-            useCustomAudioPreset = customPreset,
-            onCustomPresetToggle = { customPreset = it },
-            convertAudio = convertAudio,
-            onConvertToggled = { convertAudio = it },
-            conversionFormat = conversionFmt,
-            onConversionSelect = { conversionFmt = it },
-            preferredFormat = preferredFormat,
-            onPreferredSelect = { preferredFormat = it },
-            onDismissRequest = { showAudioPresetDialog = false },
-            onSave = {
-                AUDIO_QUALITY.updateInt(quality)
-                USE_CUSTOM_AUDIO_PRESET.updateBoolean(customPreset)
-                AUDIO_CONVERSION_FORMAT.updateInt(conversionFmt)
-                AUDIO_CONVERT.updateBoolean(customPreset && convertAudio)
-                AUDIO_FORMAT.updateInt(preferredFormat)
-                onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
-            },
-        )
-    }
+    PresetDialog(
+        type = editedPreset,
+        preferences = preferences,
+        onPreferencesUpdate = onPreferencesUpdate,
+        onDismissRequest = { editedPreset = null },
+    )
 }
 
 @Composable
@@ -898,7 +822,9 @@ fun ConfigurePagePlaylistVariant(
     ) {
         SheetHeader(
             title = stringResource(R.string.download),
-            note = urls.takeIf { it.isNotEmpty() }?.joinToString { it.removePrefix("https://") },
+            note =
+                if (urls.size > 1) pluralStringResource(R.plurals.link_count, urls.size, urls.size)
+                else urls.firstOrNull(),
         )
         SegmentedChoice(
             options = typeEntries,

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.HistoryToggleOff
@@ -55,37 +55,43 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.booleanState
+import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.PreferenceInfo
+import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealPage
 import com.junkfood.seal.ui.page.download.NotificationPermissionDialog
-import com.junkfood.seal.util.BATTERY_POPUP_HIDDEN
+import com.junkfood.seal.ui.page.settings.ChoiceDialog
 import com.junkfood.seal.util.CONFIGURE
 import com.junkfood.seal.util.DEBUG
 import com.junkfood.seal.util.DISABLE_PREVIEW
 import com.junkfood.seal.util.DOWNLOAD_ARCHIVE
+import com.junkfood.seal.util.DOWNLOAD_TYPE_INITIALIZATION
 import com.junkfood.seal.util.FileUtil.getArchiveFile
+import com.junkfood.seal.util.NONE
 import com.junkfood.seal.util.NOTIFICATION
 import com.junkfood.seal.util.NotificationUtil
 import com.junkfood.seal.util.PRIVATE_MODE
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
+import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.SPONSORBLOCK
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.THUMBNAIL
+import com.junkfood.seal.util.USE_PREVIOUS_SELECTION
 import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: () -> Unit) {
+fun GeneralDownloadPreferences(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -133,6 +139,10 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
             }
         else null
 
+    var configureBeforeDownload by CONFIGURE.booleanState
+    var initialType by DOWNLOAD_TYPE_INITIALIZATION.intState
+    var showDownloadTypeDialog by remember { mutableStateOf(false) }
+
     var useDownloadArchive by DOWNLOAD_ARCHIVE.booleanState
     var showClearArchiveDialog by remember { mutableStateOf(false) }
     var showNotificationDialog by remember { mutableStateOf(false) }
@@ -178,7 +188,6 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
         }
 
         item {
-            var configureBeforeDownload by CONFIGURE.booleanState
             PreferenceSwitch(
                 title = stringResource(id = R.string.settings_before_download),
                 description = stringResource(id = R.string.settings_before_download_desc),
@@ -192,19 +201,19 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                 },
             )
         }
-
-        item {
-            var batteryPopupHidden by BATTERY_POPUP_HIDDEN.booleanState
-            PreferenceSwitch(
-                title = stringResource(id = R.string.hide_battery_popup),
-                description = stringResource(id = R.string.hide_battery_popup_desc),
-                icon = Icons.Outlined.BatteryAlert,
-                isChecked = batteryPopupHidden,
-                onClick = {
-                    batteryPopupHidden = !batteryPopupHidden
-                    PreferenceUtil.updateValue(BATTERY_POPUP_HIDDEN, batteryPopupHidden)
-                },
-            )
+        if (configureBeforeDownload) {
+            item {
+                PreferenceItem(
+                    title = stringResource(R.string.download_type),
+                    description =
+                        stringResource(
+                            if (initialType == USE_PREVIOUS_SELECTION) R.string.use_previous_selection
+                            else R.string.none
+                        ),
+                    icon = Icons.Outlined.Category,
+                    onClick = { showDownloadTypeDialog = true },
+                )
+            }
         }
 
         item {
@@ -306,6 +315,21 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
         }
     }
 
+    if (showDownloadTypeDialog) {
+        ChoiceDialog(
+            title = stringResource(R.string.download_type),
+            choices =
+                listOf(
+                    USE_PREVIOUS_SELECTION to R.string.use_previous_selection,
+                    NONE to R.string.none,
+                ),
+            initialChoice = initialType,
+            onDismissRequest = { showDownloadTypeDialog = false },
+        ) {
+            DOWNLOAD_TYPE_INITIALIZATION.updateInt(it)
+            initialType = it
+        }
+    }
     if (showSponsorBlockDialog) {
         SponsorBlockDialog { showSponsorBlockDialog = false }
     }

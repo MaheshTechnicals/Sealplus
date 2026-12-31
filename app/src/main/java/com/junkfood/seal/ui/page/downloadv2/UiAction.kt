@@ -31,4 +31,7 @@ sealed interface UiAction {
     data class CopyErrorReport(val throwable: Throwable) : UiAction
 
     data object ShowDetails : UiAction
+
+    /** What yt-dlp has written for a custom command. */
+    data object ShowLog : UiAction
 }

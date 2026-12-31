@@ -1,6 +1,8 @@
 package com.junkfood.seal.util
 
 import android.util.Log
+import java.net.HttpURLConnection
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,8 +13,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.net.HttpURLConnection
-import java.util.concurrent.TimeUnit
 
 private const val TAG = "FormatValidator"
 
@@ -324,15 +324,6 @@ object FormatValidator {
             
             bitrateScore + filesizeScore + resolutionScore + combinedBonus
         } ?: formats.first()
-    }
-
-    /**
-     * Groups formats by resolution with a label (e.g., "1080p", "720p", "4K")
-     */
-    fun groupByResolutionWithLabel(formats: List<Format>): Map<String, List<Format>> {
-        return formats.groupBy { format ->
-            extractResolutionLabel(format) ?: "Unknown"
-        }
     }
 
     /**

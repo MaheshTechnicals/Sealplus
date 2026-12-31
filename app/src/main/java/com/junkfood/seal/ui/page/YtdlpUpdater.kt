@@ -3,8 +3,7 @@ package com.junkfood.seal.ui.page
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.junkfood.seal.Downloader
+import com.junkfood.seal.App
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getLong
@@ -19,12 +18,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun YtdlpUpdater() {
-
-    val downloaderState by Downloader.downloaderState.collectAsStateWithLifecycle()
-
     LaunchedEffect(Unit) {
-        if (downloaderState !is Downloader.State.Idle) return@LaunchedEffect
-
         if (!YT_DLP_AUTO_UPDATE.getBoolean() && YT_DLP_VERSION.getString().isNotEmpty())
             return@LaunchedEffect
 
@@ -40,14 +34,13 @@ fun YtdlpUpdater() {
         }
 
         try {
-            Downloader.updateState(state = Downloader.State.Updating)
+            // The update must not end when the user leaves the app.
+            App.startService(UpdateUtil)
             withContext(Dispatchers.IO) { UpdateUtil.updateYtDlp() }
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
-            // Guaranteed to run even on CancellationException, so the downloader
-            // never gets stuck in the Updating state after the coroutine is cancelled.
-            Downloader.updateState(state = Downloader.State.Idle)
+            App.stopService(UpdateUtil)
         }
     }
 }

@@ -139,10 +139,6 @@ class VideoInfoDownloadViewModel : ViewModel() {
         stopToolFetch(fetchJob, fetchTaskKey)
     }
 
-    fun deleteSavedInfo(id: Int) {
-        viewModelScope.launch(Dispatchers.IO) { DatabaseUtil.deleteSavedVideoInfoById(id) }
-    }
-
     fun deleteSavedInfoList(ids: Set<Int>) {
         viewModelScope.launch(Dispatchers.IO) {
             ids.forEach { id -> DatabaseUtil.deleteSavedVideoInfoById(id) }

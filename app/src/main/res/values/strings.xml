@@ -334,6 +334,7 @@
     <string name="download_subtitles">Download subtitles</string>
     <string name="subtitle_language">Subtitle languages</string>
     <string name="subtitle_desc">Languages, embed subtitles, auto captions</string>
+    <string name="log_empty">Nothing yet. The log is kept until the app is closed.</string>
     <string name="copy_log">Copy log</string>
     <string name="clear">Clear</string>
     <string name="edit_shortcuts">Edit shortcuts</string>

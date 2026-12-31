@@ -32,8 +32,6 @@ import com.junkfood.seal.ui.common.arg
 import com.junkfood.seal.ui.common.id
 import com.junkfood.seal.ui.common.slideInVerticallyComposable
 import com.junkfood.seal.ui.page.browser.BrowserPage
-import com.junkfood.seal.ui.page.command.TaskListPage
-import com.junkfood.seal.ui.page.command.TaskLogPage
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.hidden.HiddenContentPage
 import com.junkfood.seal.ui.page.home.HomePage
@@ -54,14 +52,12 @@ import com.junkfood.seal.ui.page.settings.directory.DownloadDirectoryPreferences
 import com.junkfood.seal.ui.page.settings.format.DownloadFormatPreferences
 import com.junkfood.seal.ui.page.settings.format.SubtitlePreference
 import com.junkfood.seal.ui.page.settings.general.GeneralDownloadPreferences
-import com.junkfood.seal.ui.page.settings.interaction.InteractionPreferencePage
 import com.junkfood.seal.ui.page.settings.network.CookieProfilePage
 import com.junkfood.seal.ui.page.settings.network.CookiesViewModel
 import com.junkfood.seal.ui.page.settings.network.CountryAccessPage
 import com.junkfood.seal.ui.page.settings.network.NetworkPreferences
 import com.junkfood.seal.ui.page.settings.sealplus.SealPlusExtrasPage
 import com.junkfood.seal.ui.page.settings.security.SecuritySettingsPage
-import com.junkfood.seal.ui.page.settings.troubleshooting.TroubleShootingPage
 import com.junkfood.seal.ui.page.tools.BatchUrlImportPage
 import com.junkfood.seal.ui.page.tools.CommentDetailPage
 import com.junkfood.seal.ui.page.tools.CommentDownloadPage
@@ -172,56 +168,19 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                                 launchSingleTop = true
                             }
                         },
-                        onNavigateToBatchUrlImport = {
-                            navController.navigate(Route.BATCH_URL_IMPORT) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onNavigateToVideoInfoDownload = {
-                            navController.navigate(Route.VIDEO_INFO_DOWNLOAD) {
-                                launchSingleTop = true
-                            }
-                        },
                         onNavigateToBrowser = {
                             view.slightHapticFeedback()
                             navController.navigate(Route.BROWSER) {
                                 launchSingleTop = true
                             }
                         },
-                        onNavigateToThumbnailDownload = {
-                            navController.navigate(Route.THUMBNAIL_DOWNLOAD) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onNavigateToCommentDownload = {
-                            navController.navigate(Route.COMMENT_DOWNLOAD) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onDownloadSubtitles = {
-                            dialogViewModel.postAction(
-                                DownloadDialogViewModel.Action.ShowSheet(type = DownloadType.Subtitles)
-                            )
-                        },
                     )
                 }
                 animatedComposable(Route.DOWNLOADS) {
                     VideoListPage(onNavigateToHiddenContent = { navController.navigate(Route.HIDDEN_CONTENT) })
                 }
-                animatedComposable(Route.TASK_LIST) {
-                    TaskListPage(
-                        onNavigateBack = onNavigateBack,
-                        onNavigateToDetail = { navController.navigate(Route.TASK_LOG id it) },
-                    )
-                }
                 animatedComposable(Route.MORE_TOOLS) {
                     MoreToolsPage(
-                        onNavigateToBrowser = {
-                            navController.navigate(Route.BROWSER) { launchSingleTop = true }
-                        },
-                        onNavigateToCustomCommands = {
-                            navController.navigate(Route.TASK_LIST) { launchSingleTop = true }
-                        },
                         onDownloadSubtitles = {
                             // The sheet belongs to Home.
                             navController.popBackStack(route = Route.HOME, inclusive = false)
@@ -297,16 +256,6 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                         videoInfoId = it.arguments?.getInt(Route.VIDEO_INFO_ID) ?: -1,
                     )
                 }
-                slideInVerticallyComposable(
-                    Route.TASK_LOG arg Route.TASK_HASHCODE,
-                    arguments = listOf(navArgument(Route.TASK_HASHCODE) { type = NavType.IntType }),
-                ) {
-                    TaskLogPage(
-                        onNavigateBack = onNavigateBack,
-                        taskHashCode = it.arguments?.getInt(Route.TASK_HASHCODE) ?: -1,
-                    )
-                }
-
                 animatedComposable(Route.BROWSER) {
                     BrowserPage(
                         onNavigateBack = onNavigateBack,
@@ -342,16 +291,11 @@ fun NavGraphBuilder.settingsGraph(
     cookiesViewModel: CookiesViewModel,
 ) {
     navigation(startDestination = Route.SETTINGS_PAGE, route = Route.SETTINGS) {
-        animatedComposable(Route.DOWNLOAD_DIRECTORY) {
-            DownloadDirectoryPreferences(onNavigateBack)
-        }
         animatedComposable(Route.SETTINGS_PAGE) {
             SettingsPage(onNavigateTo = onNavigateTo)
         }
         animatedComposable(Route.GENERAL_DOWNLOAD_PREFERENCES) {
-            GeneralDownloadPreferences(onNavigateBack = { onNavigateBack() }) {
-                onNavigateTo(Route.TEMPLATE)
-            }
+            GeneralDownloadPreferences(onNavigateBack = onNavigateBack)
         }
         animatedComposable(Route.DOWNLOAD_FORMAT) {
             DownloadFormatPreferences(onNavigateBack = onNavigateBack) {
@@ -382,7 +326,6 @@ fun NavGraphBuilder.settingsGraph(
         animatedComposable(Route.APPEARANCE) {
             AppearancePreferences(onNavigateBack = onNavigateBack, onNavigateTo = onNavigateTo)
         }
-        animatedComposable(Route.INTERACTION) { InteractionPreferencePage(onBack = onNavigateBack) }
         animatedComposable(Route.LANGUAGES) { LanguagePage { onNavigateBack() } }
         animatedComposable(Route.DOWNLOAD_DIRECTORY) {
             DownloadDirectoryPreferences { onNavigateBack() }
@@ -431,7 +374,6 @@ fun NavGraphBuilder.settingsGraph(
             SealPlusExtrasPage(
                 onNavigateBack = onNavigateBack,
                 onNavigateToSecurity = { onNavigateTo(Route.SECURITY_SETTINGS) },
-                onNavigateToHiddenContent = { onNavigateTo(Route.HIDDEN_CONTENT) },
                 onNavigateToCountryAccess = { onNavigateTo(Route.COUNTRY_ACCESS) },
             )
         }
@@ -440,9 +382,6 @@ fun NavGraphBuilder.settingsGraph(
         }
         animatedComposable(Route.SECURITY_SETTINGS) {
             SecuritySettingsPage(onBackPressed = onNavigateBack)
-        }
-        animatedComposable(Route.TROUBLESHOOTING) {
-            TroubleShootingPage(onNavigateTo = onNavigateTo, onBack = onNavigateBack)
         }
         animatedComposable(Route.ONBOARDING) {
             OnboardingScreen(onFinish = onNavigateBack)

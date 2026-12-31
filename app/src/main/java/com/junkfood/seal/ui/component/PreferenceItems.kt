@@ -141,35 +141,6 @@ fun PreferenceItem(
 }
 
 @Composable
-fun PreferenceItemVariant(
-    modifier: Modifier = Modifier,
-    title: String,
-    description: String? = null,
-    icon: ImageVector? = null,
-    enabled: Boolean = true,
-    onLongClickLabel: String? = null,
-    onLongClick: () -> Unit = {},
-    onClickLabel: String? = null,
-    onClick: () -> Unit = {},
-) {
-    PreferenceRow(
-        title = title,
-        description = description,
-        icon = painterOf(icon),
-        enabled = enabled,
-        modifier =
-            Modifier.combinedClickable(
-                    enabled = enabled,
-                    onClick = onClick,
-                    onClickLabel = onClickLabel,
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClickLabel,
-                )
-                .then(modifier),
-    )
-}
-
-@Composable
 fun PreferenceSingleChoiceItem(
     modifier: Modifier = Modifier,
     text: String,

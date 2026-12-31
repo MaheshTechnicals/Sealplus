@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
@@ -22,7 +24,6 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -317,7 +318,7 @@ fun QueuedDownloadRow(
             if (downloadState is Task.DownloadState.Paused) {
                 RowAction(Icons.Outlined.PlayArrow, R.string.resume) { onAction(UiAction.Resume) }
             }
-            QueueMenu(downloadState, onAction)
+            QueueMenu(downloadState, isCommand = task.type is Task.TypeInfo.CustomCommand, onAction)
         },
         below = {
             if (downloadState is Task.DownloadState.Running || downloadState is Task.DownloadState.Paused) {
@@ -544,7 +545,11 @@ private fun RowAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QueueMenu(downloadState: Task.DownloadState, onAction: (UiAction) -> Unit) {
+private fun QueueMenu(
+    downloadState: Task.DownloadState,
+    isCommand: Boolean,
+    onAction: (UiAction) -> Unit,
+) {
     MoreMenu { close ->
         @Composable
         fun Item(textId: Int, icon: ImageVector, action: UiAction, isDestructive: Boolean = false) =
@@ -559,7 +564,9 @@ private fun QueueMenu(downloadState: Task.DownloadState, onAction: (UiAction) ->
         if (downloadState is Task.DownloadState.Error || downloadState is Task.DownloadState.Canceled) {
             Item(R.string.retry, Icons.Outlined.Refresh, UiAction.Retry)
         }
-        if (downloadState is Task.DownloadState.Completed) {
+        if (isCommand) {
+            Item(R.string.show_logs, Icons.Outlined.Article, UiAction.ShowLog)
+        } else if (downloadState is Task.DownloadState.Completed) {
             Item(R.string.details, Icons.Outlined.Info, UiAction.ShowDetails)
         }
         Item(R.string.copy_link, Icons.Outlined.Link, UiAction.CopyVideoURL)

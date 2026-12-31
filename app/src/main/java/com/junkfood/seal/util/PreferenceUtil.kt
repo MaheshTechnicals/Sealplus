@@ -39,8 +39,7 @@ const val YT_DLP_VERSION = "yt-dlp_init"
 const val YT_DLP_AUTO_UPDATE = "yt-dlp_update"
 const val DEBUG = "debug"
 const val CONFIGURE = "configure"
-// User opt-out for the home-screen battery optimization reminder (issue #26). Off by default,
-// so the reminder keeps showing unless the user turns this on in General settings.
+/** The dialog about the battery on Home is shown once. */
 const val BATTERY_POPUP_HIDDEN = "battery_popup_hidden"
 /** Home shows only downloads with a higher id. Set by "Clear all". */
 const val RECENT_CLEARED_ID = "recent_cleared_id"
@@ -56,7 +55,6 @@ const val VIDEO_QUALITY = "quality"
 const val FORMAT_SORTING = "format_sorting"
 const val SORTING_FIELDS = "sorting_fields"
 
-const val WELCOME_DIALOG = "welcome_dialog"
 const val ONBOARDING_COMPLETED = "onboarding_completed"
 const val VIDEO_DIRECTORY = "download_dir"
 const val AUDIO_DIRECTORY = "audio_dir"
@@ -80,11 +78,9 @@ const val CONVERT_SUBTITLE = "convert_subtitle"
 const val AUTO_TRANSLATED_SUBTITLES = "translated_subs"
 
 const val TEMPLATE_ID = "template_id"
-const val MAX_FILE_SIZE = "max_file_size"
 const val SPONSORBLOCK = "sponsorblock"
 const val SPONSORBLOCK_CATEGORIES = "sponsorblock_categories"
 const val ARIA2C = "aria2c"
-const val ARIA2C_CONNECTIONS = "aria2c_connections"
 const val COOKIES = "cookies"
 const val USER_AGENT = "user_agent"
 const val USER_AGENT_STRING = "user_agent_string"
@@ -243,7 +239,6 @@ const val RES_LOWEST = 7
 
 const val TEMPLATE_EXAMPLE = """--no-mtime -S "ext""""
 
-const val TEMPLATE_SHORTCUTS = "template_shortcuts"
 
 const val TASK_LIST = "task_list"
 const val SAVED_LINKS = "saved_links"
@@ -309,7 +304,6 @@ private val IntPreferenceDefaults =
         LANGUAGE to SYSTEM_DEFAULT,
         PALETTE_STYLE to 0,
         DARK_THEME_VALUE to DarkThemePreference.ON,
-        WELCOME_DIALOG to 1,
         AUDIO_CONVERSION_FORMAT to NOT_SPECIFIED,
         VIDEO_QUALITY to NOT_SPECIFIED,
         VIDEO_FORMAT to FORMAT_QUALITY,
@@ -322,7 +316,6 @@ private val IntPreferenceDefaults =
         NETWORK_TYPE_RESTRICTION to NETWORK_ANY,
         NETWORK_PAUSE_DELAY_SECONDS to 25,
         MAX_CONCURRENT_DOWNLOADS to 1,
-        ARIA2C_CONNECTIONS to 16,
         PROXY_USE to ProxyUse.WhenBlocked.id,
         SPONSOR_DIALOG_FREQUENCY to SPONSOR_FREQ_WEEKLY,
     )

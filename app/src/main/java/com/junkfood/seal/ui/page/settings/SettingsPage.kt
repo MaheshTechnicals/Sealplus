@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.EnergySavingsLeaf
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.outlined.SignalCellular4Bar
 import androidx.compose.material.icons.outlined.SignalWifi4Bar
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.ViewComfy
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -160,31 +158,11 @@ fun SettingsPage(onNavigateTo: (String) -> Unit) {
         }
         item {
             PreferenceItem(
-                title = stringResource(R.string.interface_and_interaction),
-                description = stringResource(R.string.settings_before_download),
-                icon = Icons.Outlined.ViewComfy,
-            ) {
-                onNavigateTo(Route.INTERACTION)
-            }
-        }
-        item {
-            PreferenceItem(
                 title = stringResource(R.string.sealplus_extras),
                 description = stringResource(R.string.sealplus_extras_desc),
                 icon = Icons.Outlined.Extension,
             ) {
                 onNavigateTo(Route.SEALPLUS_EXTRAS)
-            }
-        }
-
-        item { PreferenceSubtitle(text = stringResource(R.string.settings_group_help)) }
-        item {
-            PreferenceItem(
-                title = stringResource(R.string.trouble_shooting),
-                description = stringResource(R.string.trouble_shooting_desc),
-                icon = Icons.Outlined.BugReport,
-            ) {
-                onNavigateTo(Route.TROUBLESHOOTING)
             }
         }
         item {

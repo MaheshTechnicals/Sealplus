@@ -265,12 +265,6 @@ object AuthenticationManager {
         }
     }
     
-    /**
-     * Clear the stored PIN
-     */
-    fun clearPin() {
-        prefs?.removeValueForKey(PREF_PIN_HASH)
-    }
     
     /**
      * Reset all AppLock settings
@@ -325,17 +319,6 @@ object AuthenticationManager {
         return canAuthenticateBiometrics(biometricManager) == BiometricManager.BIOMETRIC_SUCCESS
     }
     
-    /**
-     * Check if device credentials (PIN/Pattern/Password) are available
-     */
-    fun isDeviceCredentialAvailable(context: Context): Boolean {
-        val biometricManager = BiometricManager.from(context)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            biometricManager.canAuthenticate(DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
-        } else {
-            true
-        }
-    }
     
     /**
      * Get biometric authentication status message

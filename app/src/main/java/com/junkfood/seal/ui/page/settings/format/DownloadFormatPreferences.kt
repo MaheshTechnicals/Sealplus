@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.SpatialAudioOff
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +29,7 @@ import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealPage
 import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
 import com.junkfood.seal.util.AUDIO_CONVERT
+import com.junkfood.seal.util.CONFIGURE
 import com.junkfood.seal.util.CROP_ARTWORK
 import com.junkfood.seal.util.DownloadType
 import com.junkfood.seal.util.DownloadUtil
@@ -37,7 +37,6 @@ import com.junkfood.seal.util.DownloadUtil.toFormatSorter
 import com.junkfood.seal.util.EMBED_METADATA
 import com.junkfood.seal.util.EMBED_SUBTITLE
 import com.junkfood.seal.util.EXTRACT_AUDIO
-import com.junkfood.seal.util.FORMAT_SELECTION
 import com.junkfood.seal.util.FORMAT_SORTING
 import com.junkfood.seal.util.MERGE_MULTI_AUDIO_STREAM
 import com.junkfood.seal.util.MERGE_OUTPUT_MKV
@@ -57,6 +56,7 @@ import com.junkfood.seal.util.VIDEO_QUALITY
 
 @Composable
 fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage: () -> Unit) {
+    val isSheetShown = remember { CONFIGURE.getBoolean() }
     var audioSwitch by remember { mutableStateOf(EXTRACT_AUDIO.getBoolean()) }
     var isArtworkCroppingEnabled by remember { mutableStateOf(CROP_ARTWORK.getBoolean()) }
     val downloadSubtitle by SUBTITLE.booleanState
@@ -81,34 +81,35 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
     // Without any fields, the format and quality below still count.
     val isSortingUsed = isFormatSortingEnabled && sortingFields.isNotBlank()
     var isVideoClipEnabled by VIDEO_CLIP.booleanState
-    var isFormatSelectionEnabled by FORMAT_SELECTION.booleanState
     var mergeAudioStream by MERGE_MULTI_AUDIO_STREAM.booleanState
     var showMergeAudioDialog by remember { mutableStateOf(false) }
 
     SealPage(title = stringResource(id = R.string.format), onNavigateBack = onNavigateBack) {
         item { PreferenceSubtitle(text = stringResource(id = R.string.audio)) }
-        item {
-            PreferenceSwitch(
-                title = stringResource(id = R.string.extract_audio),
-                description = stringResource(id = R.string.extract_audio_summary),
-                icon = Icons.Outlined.MusicNote,
-                isChecked = audioSwitch,
-                onClick = {
-                    audioSwitch = !audioSwitch
-                    PreferenceUtil.updateValue(EXTRACT_AUDIO, audioSwitch)
-                    // The sheet before a download starts with this type.
-                    PreferenceUtil.updateDownloadType(
-                        if (audioSwitch) DownloadType.Audio else DownloadType.Video
-                    )
-                },
-            )
+        // With the sheet, the user chooses it there for each download.
+        if (!isSheetShown) {
+            item {
+                PreferenceSwitch(
+                    title = stringResource(id = R.string.extract_audio),
+                    description = stringResource(id = R.string.extract_audio_summary),
+                    icon = Icons.Outlined.MusicNote,
+                    isChecked = audioSwitch,
+                    onClick = {
+                        audioSwitch = !audioSwitch
+                        PreferenceUtil.updateValue(EXTRACT_AUDIO, audioSwitch)
+                        // The sheet starts with this type when it is turned on again.
+                        PreferenceUtil.updateDownloadType(
+                            if (audioSwitch) DownloadType.Audio else DownloadType.Video
+                        )
+                    },
+                )
+            }
         }
         item {
             PreferenceSwitchWithDivider(
                 title = stringResource(R.string.convert_audio_format),
                 description = PreferenceStrings.getAudioConvertDesc(convertFormat),
                 icon = Icons.Outlined.Sync,
-                enabled = audioSwitch,
                 onClick = { showAudioConvertDialog = true },
                 // Converting is part of the custom audio preset, see "Best quality".
                 isChecked = convertAudio && useCustomAudioPreset,
@@ -152,7 +153,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                 title = stringResource(R.string.video_format_preference),
                 description = PreferenceStrings.getVideoFormatLabel(videoFormat),
                 icon = Icons.Outlined.VideoFile,
-                enabled = !audioSwitch && !isSortingUsed,
+                enabled = !isSortingUsed,
             ) {
                 showVideoFormatDialog = true
             }
@@ -162,7 +163,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                 title = stringResource(id = R.string.video_quality),
                 description = PreferenceStrings.getVideoResolutionDesc(videoQuality),
                 icon = Icons.Outlined.HighQuality,
-                enabled = !audioSwitch && !isSortingUsed,
+                enabled = !isSortingUsed,
             ) {
                 showVideoQualityDialog = true
             }
@@ -174,8 +175,7 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                 description = stringResource(id = R.string.remux_container_mkv_desc),
                 isChecked = (downloadSubtitle && embedSubtitle) || remuxToMkv,
                 icon = Icons.Outlined.Movie,
-                enabled =
-                    !(downloadSubtitle && embedSubtitle) && !audioSwitch,
+                enabled = !(downloadSubtitle && embedSubtitle),
                 onClick = {
                     remuxToMkv = !remuxToMkv
                     MERGE_OUTPUT_MKV.updateBoolean(remuxToMkv)
@@ -213,22 +213,10 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
         }
         item {
             PreferenceSwitch(
-                title = stringResource(id = R.string.format_selection),
-                icon = Icons.Outlined.VideoSettings,
-                description = stringResource(id = R.string.format_selection_desc),
-                isChecked = isFormatSelectionEnabled,
-            ) {
-                isFormatSelectionEnabled = !isFormatSelectionEnabled
-                PreferenceUtil.updateValue(FORMAT_SELECTION, isFormatSelectionEnabled)
-            }
-        }
-        item {
-            PreferenceSwitch(
                 title = stringResource(id = R.string.clip_video),
                 description = stringResource(id = R.string.clip_video_desc),
                 icon = Icons.Outlined.ContentCut,
                 isChecked = isVideoClipEnabled,
-                enabled = isFormatSelectionEnabled,
             ) {
                 if (!isVideoClipEnabled) showVideoClipDialog = true
                 else {
@@ -251,7 +239,6 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         showMergeAudioDialog = true
                     }
                 },
-                enabled = isFormatSelectionEnabled,
             )
         }
     }

@@ -3,14 +3,17 @@ package com.junkfood.seal.ui.page.settings.network
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.OfflineBolt
 import androidx.compose.material.icons.outlined.SecurityUpdateWarning
 import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.SignalCellular4Bar
-import androidx.compose.material.icons.outlined.SignalCellularConnectedNoInternet4Bar
+import androidx.compose.material.icons.outlined.SignalWifi4Bar
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,27 +27,41 @@ import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealPage
+import com.junkfood.seal.ui.page.settings.ChoiceDialog
+import com.junkfood.seal.ui.page.settings.SliderItem
+import com.junkfood.seal.ui.page.settings.choiceText
 import com.junkfood.seal.util.ARIA2C
-import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.FORCE_IPV4
 import com.junkfood.seal.util.NETWORK_ANY
+import com.junkfood.seal.util.NETWORK_MOBILE_ONLY
+import com.junkfood.seal.util.NETWORK_PAUSE_DELAY_SECONDS
 import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
 import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.NO_CHECK_CERTIFICATE
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateValue
 import com.junkfood.seal.util.RATE_LIMIT
+import kotlin.math.roundToInt
 import org.koin.compose.koinInject
+
+private val NetworkTypeTexts =
+    listOf(
+        NETWORK_ANY to R.string.any_network,
+        NETWORK_WIFI_ONLY to R.string.wifi_only,
+        NETWORK_MOBILE_ONLY to R.string.mobile_only,
+    )
 
 @Composable
 fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateBack: () -> Unit) {
     var showConcurrentDownloadDialog by remember { mutableStateOf(false) }
     var showRateLimitDialog by remember { mutableStateOf(false) }
+    var showNetworkTypeDialog by remember { mutableStateOf(false) }
+    var networkTypeRestriction by NETWORK_TYPE_RESTRICTION.intState
     val downloader: DownloaderV2 = koinInject()
     var aria2c by remember { mutableStateOf(ARIA2C.getBoolean()) }
-    var isCookiesEnabled by COOKIES.booleanState
     var forceIpv4 by FORCE_IPV4.booleanState
     var noCheckCertificate by NO_CHECK_CERTIFICATE.booleanState
 
@@ -66,23 +83,30 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
             )
         }
         item {
-            // The same setting as "Network type restriction" in SealPlus Extras.
-            var networkTypeRestriction by NETWORK_TYPE_RESTRICTION.intState
-            val isDownloadWithCellularEnabled = networkTypeRestriction != NETWORK_WIFI_ONLY
-            PreferenceSwitch(
-                title = stringResource(R.string.download_with_cellular),
-                description = stringResource(R.string.download_with_cellular_desc),
+            PreferenceItem(
+                title = stringResource(R.string.network_type_restriction),
+                description = choiceText(NetworkTypeTexts, networkTypeRestriction, NETWORK_ANY),
                 icon =
-                    if (isDownloadWithCellularEnabled) Icons.Outlined.SignalCellular4Bar
-                    else Icons.Outlined.SignalCellularConnectedNoInternet4Bar,
-                isChecked = isDownloadWithCellularEnabled,
-                onClick = {
-                    networkTypeRestriction =
-                        if (isDownloadWithCellularEnabled) NETWORK_WIFI_ONLY
-                        else NETWORK_ANY
-                    NETWORK_TYPE_RESTRICTION.updateInt(networkTypeRestriction)
-                    downloader.applySettings()
-                },
+                    when (networkTypeRestriction) {
+                        NETWORK_WIFI_ONLY -> Icons.Outlined.SignalWifi4Bar
+                        NETWORK_MOBILE_ONLY -> Icons.Outlined.SignalCellular4Bar
+                        else -> Icons.Outlined.NetworkCheck
+                    },
+                onClick = { showNetworkTypeDialog = true },
+            )
+        }
+        item {
+            var delaySeconds by remember { mutableIntStateOf(NETWORK_PAUSE_DELAY_SECONDS.getInt()) }
+            SliderItem(
+                title = stringResource(R.string.network_pause_delay_title),
+                description = stringResource(R.string.network_pause_delay_desc, delaySeconds),
+                icon = Icons.Outlined.Timer,
+                valueText = delaySeconds.toString(),
+                value = delaySeconds.toFloat(),
+                onValueChange = { delaySeconds = it.roundToInt().coerceIn(5, 120) },
+                onValueChangeFinished = { NETWORK_PAUSE_DELAY_SECONDS.updateInt(delaySeconds) },
+                valueRange = 5f..120f,
+                steps = 114,
             )
         }
 
@@ -143,6 +167,20 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
 
     if (showConcurrentDownloadDialog) {
         ConcurrentDownloadDialog { showConcurrentDownloadDialog = false }
+    }
+
+    if (showNetworkTypeDialog) {
+        ChoiceDialog(
+            title = stringResource(R.string.network_type_restriction),
+            description = stringResource(R.string.network_type_restriction_desc),
+            choices = NetworkTypeTexts,
+            initialChoice = networkTypeRestriction,
+            onDismissRequest = { showNetworkTypeDialog = false },
+        ) {
+            NETWORK_TYPE_RESTRICTION.updateInt(it)
+            downloader.applySettings()
+            networkTypeRestriction = it
+        }
     }
 
     if (showRateLimitDialog) {

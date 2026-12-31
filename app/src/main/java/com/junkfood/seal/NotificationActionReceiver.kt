@@ -8,8 +8,8 @@ import android.util.Log
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.util.NotificationUtil
-import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.YtDlpProcess
+import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
@@ -72,14 +72,8 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
     private fun cancelTask(taskId: String?, notificationId: Int, downloader: DownloaderV2) {
         if (taskId.isNullOrEmpty()) return
         NotificationUtil.cancelNotification(notificationId)
-        val res = downloader.cancel(taskId)
-        if (res) {
-            Log.d(TAG, "Task (id:$taskId) was killed.")
-        } else {
-            // todo: reserved for custom commands
-            YtDlpProcess.stop(taskId)
-            Downloader.onProcessCanceled(taskId)
-        }
+        // Without a task in the queue, only the process can be left.
+        if (!downloader.cancel(taskId)) YtDlpProcess.stop(taskId)
     }
 
     private fun copyErrorReport(error: String, notificationId: Int) {

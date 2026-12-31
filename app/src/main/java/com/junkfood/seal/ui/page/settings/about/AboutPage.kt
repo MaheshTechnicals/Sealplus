@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Public
@@ -19,8 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,19 +39,17 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.junkfood.seal.App
 import com.junkfood.seal.App.Companion.packageInfo
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.PreferenceItem
-import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.component.SealPage
-import com.junkfood.seal.util.AUTO_UPDATE
-import com.junkfood.seal.util.PreferenceUtil
 
+private const val issuesUrl = "https://github.com/MaheshTechnicals/Sealplus/issues"
+private const val ytdlpIssuesUrl = "https://github.com/yt-dlp/yt-dlp/issues/3766"
 private const val releaseURL = "https://github.com/MaheshTechnicals/Sealplus/releases"
 private const val repoUrl = "https://github.com/MaheshTechnicals/Sealplus/blob/main/README.md"
 const val weblate = "https://hosted.weblate.org/engage/seal/"
@@ -72,7 +69,6 @@ fun AboutPage(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    var isAutoUpdateEnabled by remember { mutableStateOf(PreferenceUtil.isAutoUpdateEnabled()) }
 
     SealPage(title = stringResource(R.string.about), onNavigateBack = onNavigateBack) {
         item {
@@ -93,17 +89,11 @@ fun AboutPage(
             }
         }
         item {
-            PreferenceSwitchWithDivider(
+            PreferenceItem(
                 title = stringResource(R.string.auto_update),
                 description = stringResource(R.string.check_for_updates_desc),
                 icon = Icons.Outlined.Update,
-                isSwitchEnabled = !App.isFDroidBuild(),
-                isChecked = isAutoUpdateEnabled,
                 onClick = onNavigateToUpdatePage,
-                onChecked = {
-                    isAutoUpdateEnabled = !isAutoUpdateEnabled
-                    PreferenceUtil.updateValue(AUTO_UPDATE, isAutoUpdateEnabled)
-                },
             )
         }
         item {
@@ -112,6 +102,21 @@ fun AboutPage(
                 description = stringResource(R.string.sponsor_desc),
                 icon = Icons.Outlined.VolunteerActivism,
                 onClick = onNavigateToDonatePage,
+            )
+        }
+        item {
+            PreferenceItem(
+                title = stringResource(R.string.issue_tracker),
+                description = stringResource(R.string.issue_tracker_hint),
+                icon = Icons.Outlined.BugReport,
+                onClick = { uriHandler.openUri(issuesUrl) },
+            )
+        }
+        item {
+            PreferenceItem(
+                title = "yt-dlp: " + stringResource(R.string.issue_tracker),
+                icon = Icons.Outlined.BugReport,
+                onClick = { uriHandler.openUri(ytdlpIssuesUrl) },
             )
         }
         item {

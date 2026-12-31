@@ -176,7 +176,7 @@ Share the link and choose **Subtitles**. **Preset** takes your languages, **Cust
 
 ### How to download a video from any website
 
-Open **Tools → Browser**, go to the page and play the video. Then tap **Downloads** at the bottom right, and choose the quality.
+Tap the globe at the top of **Home**, go to the page and play the video. Then tap **Downloads** at the bottom right, and choose the quality.
 
 ### How to download private posts of your own account
 

@@ -36,8 +36,8 @@ import com.junkfood.seal.NotificationActionReceiver.Companion.NOTIFICATION_ID_KE
 import com.junkfood.seal.NotificationActionReceiver.Companion.TASK_ID_KEY
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
-import com.junkfood.seal.download.Task
 import com.junkfood.seal.download.Stage
+import com.junkfood.seal.download.Task
 import com.junkfood.seal.download.Task.DownloadState
 import com.junkfood.seal.download.stageText
 import com.junkfood.seal.ui.page.home.errorSummary
@@ -225,29 +225,6 @@ object NotificationUtil {
                 PendingIntent.FLAG_IMMUTABLE or
                 PendingIntent.FLAG_UPDATE_CURRENT,
         )
-
-    /** For the old downloader, which only runs custom commands from other apps. */
-    fun notifyProgress(
-        title: String,
-        notificationId: Int = DEFAULT_NOTIFICATION_ID,
-        progress: Int = PROGRESS_INITIAL,
-        taskId: String? = null,
-        text: String? = null,
-    ) {
-        if (!NOTIFICATION.getBoolean()) return
-        val builder =
-            progressBuilder(title)
-                .setProgress(PROGRESS_MAX, progress, progress < 0)
-                .setContentText(text?.removePrefix("[download]")?.trim())
-        taskId?.let {
-            builder.addAction(
-                R.drawable.outline_cancel_24,
-                context.getString(R.string.cancel),
-                buttonIntent(notificationId, ACTION_CANCEL_TASK, TASK_ID_KEY, it),
-            )
-        }
-        notificationManager.notify(notificationId, builder.build())
-    }
 
     private fun openAppIntent(notificationId: Int): PendingIntent =
         PendingIntent.getActivity(
@@ -490,27 +467,6 @@ object NotificationUtil {
         notificationManager.notify(notificationId, builder.build())
     }
 
-    fun finishNotificationForCustomCommands(
-        notificationId: Int = DEFAULT_NOTIFICATION_ID,
-        title: String? = null,
-        text: String? = null,
-    ) {
-        //        notificationManager.cancel(notificationId)
-        val alert = currentAlert(isError = false)
-        val builder =
-            NotificationCompat.Builder(context, alert.channelId)
-                .setSmallIcon(R.drawable.ic_stat_seal)
-                .setContentText(text)
-                .setProgress(0, 0, false)
-                .setAutoCancel(true)
-                .setOngoing(false)
-                .setStyle(null)
-        title?.let { builder.setContentTitle(title) }
-        applySmartNotificationSettings(builder, alert)
-
-        notificationManager.notify(notificationId, builder.build())
-    }
-
     fun makeServiceNotification(intent: PendingIntent, text: String? = null): Notification {
         serviceNotification =
             NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
@@ -526,14 +482,6 @@ object NotificationUtil {
                 .setForegroundServiceBehavior(FOREGROUND_SERVICE_IMMEDIATE)
                 .build()
         return serviceNotification
-    }
-
-    fun updateServiceNotificationForPlaylist(index: Int, itemCount: Int) {
-        serviceNotification =
-            NotificationCompat.Builder(context, serviceNotification)
-                .setContentTitle(context.getString(R.string.service_title) + " ($index/$itemCount)")
-                .build()
-        notificationManager.notify(SERVICE_NOTIFICATION_ID, serviceNotification)
     }
 
     fun cancelNotification(notificationId: Int) {
@@ -586,39 +534,6 @@ object NotificationUtil {
             }
     }
 
-    fun makeNotificationForCustomCommand(
-        notificationId: Int,
-        taskId: String,
-        progress: Int,
-        text: String? = null,
-        templateName: String,
-        taskUrl: String,
-    ) {
-        if (!NOTIFICATION.getBoolean()) return
-
-        val pendingIntent = buttonIntent(notificationId, ACTION_CANCEL_TASK, TASK_ID_KEY, taskId)
-
-        val builder = NotificationCompat.Builder(context, PROGRESS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_seal)
-            .setContentTitle(
-                "[${templateName}_${taskUrl}] " +
-                    context.getString(R.string.execute_command_notification)
-            )
-            .setContentText(text)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setProgress(PROGRESS_MAX, progress, progress == -1)
-            .addAction(
-                R.drawable.outline_cancel_24,
-                context.getString(R.string.cancel),
-                pendingIntent,
-            )
-        
-        applySmartNotificationSettings(builder)
-        
-        notificationManager.notify(notificationId, builder.build())
-    }
-
     fun cancelAllNotifications() {
         notificationManager.cancelAll()
     }
@@ -635,20 +550,6 @@ object NotificationUtil {
             }
             // Android 7.0 and below - Notifications always enabled
             else -> true
-        }
-    }
-    
-    /**
-     * Check if a specific notification channel is enabled
-     * Useful for Android 8.0+ (API 26+) where users can disable specific channels
-     */
-    fun isChannelEnabled(channelId: String = PROGRESS_CHANNEL_ID): Boolean {
-        return when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
-                val channel = notificationManager.getNotificationChannel(channelId)
-                channel?.importance != NotificationManager.IMPORTANCE_NONE
-            }
-            else -> areNotificationsEnabled()
         }
     }
 }

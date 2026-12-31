@@ -28,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Delete the File Too** — Removing a file on Home asks as in Downloads, with a check box to delete the file itself and its size. Before, Home only removed it from the list and never said that the file stays
 * **Hide in Both Places** — "Hide" was only on Home. Now it is with the details of a file, so Downloads has it as well
 
+### 🧹 One Place for Each Option
+
+Many options were in the app twice, and some of them on pages that only repeated others. Each has one place now. Nothing that the app can do is gone.
+
+* **Settings** — "Network type restriction" and its delay are in Network, which had a second switch for the same thing. "Restrict filenames" is only in Download directory, and the version of yt-dlp only in General. The list view is chosen on the page of the formats, and "Preset" or "Custom" in the download sheet
+* **Fewer Pages** — "Interface & interaction" had one option, which is in General now, below "Configure before download". "Troubleshooting" repeated four others. Its links for problems are in About
+* **Home and Tools** — The tools are in Tools and not in a second row on Home as well. The browser is the globe at the top of Home. "Hidden Content" is in the menu of Downloads
+* **Batch Import** — After the links, the same sheet opens as for every other download, instead of settings of its own. So a batch can also be only subtitles, use a proxy or sort formats
+* **Custom Commands** — They ran in two ways with two lists. Now all of them are in the queue on Home, where they can be canceled and tried again. "Show log" in the menu of the card has all that yt-dlp has written
+* **Aria2** — It uses the number of "Multi-threaded download" and has no second one
+* **Format Settings** — Those for videos were locked after a download of a song, and the other way round. They can always be changed now. "Save as audio" is only there when no sheet asks for the type
+
 ### 📝 Subtitles
 
 * **One Card for All Languages** — The subtitles of one video are one card on Home and in Downloads. A tap opens it and shows each language below it, another tap closes it

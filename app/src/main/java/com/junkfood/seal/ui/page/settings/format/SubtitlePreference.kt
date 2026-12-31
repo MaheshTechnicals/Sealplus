@@ -24,7 +24,6 @@ import com.junkfood.seal.ui.component.SealPage
 import com.junkfood.seal.util.AUTO_SUBTITLE
 import com.junkfood.seal.util.AUTO_TRANSLATED_SUBTITLES
 import com.junkfood.seal.util.EMBED_SUBTITLE
-import com.junkfood.seal.util.EXTRACT_AUDIO
 import com.junkfood.seal.util.KEEP_SUBTITLE_FILES
 import com.junkfood.seal.util.PreferenceStrings
 import com.junkfood.seal.util.PreferenceUtil.getString
@@ -68,8 +67,6 @@ fun SubtitlePreference(onNavigateBack: () -> Unit) {
                     .toString()
             }
         }
-
-    val downloadAudio by EXTRACT_AUDIO.booleanState
 
     SealPage(title = stringResource(id = R.string.subtitle), onNavigateBack = onNavigateBack) {
         item {
@@ -135,7 +132,6 @@ fun SubtitlePreference(onNavigateBack: () -> Unit) {
                 title = stringResource(id = R.string.embed_subtitles),
                 description = stringResource(id = R.string.embed_subtitles_desc),
                 isChecked = embedSubtitle,
-                enabled = !downloadAudio,
                 onClick = {
                     if (embedSubtitle) {
                         embedSubtitle = false
@@ -153,7 +149,7 @@ fun SubtitlePreference(onNavigateBack: () -> Unit) {
             PreferenceSwitch(
                 title = stringResource(id = R.string.keep_subtitle_files),
                 isChecked = keepSubtitles,
-                enabled = !downloadAudio && embedSubtitle,
+                enabled = embedSubtitle,
                 onClick = {
                     keepSubtitles = !keepSubtitles
                     KEEP_SUBTITLE_FILES.updateBoolean(keepSubtitles)

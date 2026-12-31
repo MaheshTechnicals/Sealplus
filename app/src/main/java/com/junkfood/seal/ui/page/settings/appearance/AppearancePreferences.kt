@@ -58,11 +58,8 @@ import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSingleChoiceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
-import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealPage
 import com.junkfood.seal.ui.component.SegmentedChoice
-import com.junkfood.seal.util.DarkThemePreference.Companion.OFF
-import com.junkfood.seal.util.DarkThemePreference.Companion.ON
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.STYLE_FRUIT_SALAD
 import com.junkfood.seal.util.STYLE_MONOCHROME
@@ -143,16 +140,13 @@ fun AppearancePreferences(onNavigateBack: () -> Unit, onNavigateTo: (String) -> 
         }
         item {
             val isDarkTheme = LocalDarkTheme.current.isDarkTheme()
-            PreferenceSwitchWithDivider(
+            PreferenceItem(
                 title = stringResource(R.string.dark_theme),
                 description = LocalDarkTheme.current.getDarkThemeDesc(),
                 icon = if (isDarkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
-                isChecked = isDarkTheme,
-                onChecked = {
-                    PreferenceUtil.modifyDarkThemePreference(if (isDarkTheme) OFF else ON)
-                },
-                onClick = { onNavigateTo(Route.DARK_THEME) },
-            )
+            ) {
+                onNavigateTo(Route.DARK_THEME)
+            }
         }
         item {
             PreferenceItem(

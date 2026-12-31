@@ -1,12 +1,10 @@
 package com.junkfood.seal.ui.component
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
@@ -21,7 +19,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 
 /** @param contentDescription Text label of the `TextField` for the accessibility service */
 @Composable
@@ -149,12 +146,3 @@ fun SealTextField(
     )
 }
 
-@Composable
-fun AdjacentLabel(modifier: Modifier = Modifier, text: String) {
-    Text(
-        text = text,
-        modifier = modifier.padding(bottom = 12.dp, start = 4.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}

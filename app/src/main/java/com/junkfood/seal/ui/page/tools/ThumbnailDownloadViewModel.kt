@@ -14,10 +14,10 @@ import com.junkfood.seal.util.makeToast
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -242,18 +242,6 @@ class ThumbnailDownloadViewModel : ViewModel() {
 
     fun updateFileName(name: String) {
         mutableViewStateFlow.update { it.copy(fileName = name) }
-    }
-
-    fun dismissDownloadSuccess() {
-        mutableViewStateFlow.update { it.copy(downloadSuccess = false) }
-    }
-
-    fun clearAll() {
-        debounceJob?.cancel()
-        stopToolFetch(fetchJob, fetchTaskKey)
-        sizeEstimateJob?.cancel()
-        rawThumbnailBytes = null
-        mutableViewStateFlow.value = ViewState()
     }
 
     override fun onCleared() {

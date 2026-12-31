@@ -10,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,25 +20,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VolunteerActivism
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -163,11 +154,6 @@ fun HomePage(
     onNavigateToDownloads: () -> Unit,
     onNavigateToSupport: () -> Unit,
     onNavigateToBrowser: () -> Unit,
-    onNavigateToBatchUrlImport: () -> Unit,
-    onNavigateToVideoInfoDownload: () -> Unit,
-    onNavigateToThumbnailDownload: () -> Unit,
-    onNavigateToCommentDownload: () -> Unit,
-    onDownloadSubtitles: () -> Unit,
     onNavigateToCookieGeneratorPage: (String) -> Unit,
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
@@ -688,26 +674,6 @@ fun HomePage(
                     modifier = Modifier.padding(horizontal = PageMargin).padding(top = 8.dp),
                 )
             }
-            item(key = "tools") {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = PageMargin, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ToolChip(R.string.tool_batch, Icons.Outlined.PlaylistAdd, onNavigateToBatchUrlImport)
-                    ToolChip(R.string.subtitle, Icons.Outlined.Subtitles, onDownloadSubtitles)
-                    ToolChip(R.string.thumbnail, Icons.Outlined.Image, onNavigateToThumbnailDownload)
-                    ToolChip(R.string.tool_video_info, Icons.Outlined.Info, onNavigateToVideoInfoDownload)
-                    ToolChip(
-                        R.string.tool_comments,
-                        Icons.Outlined.ChatBubbleOutline,
-                        onNavigateToCommentDownload,
-                    )
-                }
-            }
-
             if (isHistoryLoaded && activeDownloads.isEmpty() && recentFiveDownloadsFiltered.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(
@@ -1054,27 +1020,6 @@ private fun LinkField(
 }
 
 @Composable
-private fun ToolChip(textId: Int, icon: ImageVector, onClick: () -> Unit) {
-    AssistChip(
-        onClick = onClick,
-        label = { Text(stringResource(textId)) },
-        leadingIcon = {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
-        },
-        colors =
-            AssistChipDefaults.assistChipColors(
-                labelColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-        border =
-            AssistChipDefaults.assistChipBorder(
-                enabled = true,
-                borderColor = MaterialTheme.colorScheme.outlineVariant,
-            ),
-    )
-}
-
-@Composable
 private fun HeaderAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
         Icon(
@@ -1160,6 +1105,7 @@ private fun QueuedDownload(
     var details by remember { mutableStateOf<DownloadDetails?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
     var isChoosingProxy by remember { mutableStateOf(false) }
+    var isLogShown by remember { mutableStateOf(false) }
 
     QueuedDownloadRow(
         task = task,
@@ -1188,6 +1134,7 @@ private fun QueuedDownload(
                     context.makeToast(R.string.link_copied)
                 }
                 UiAction.ShowDetails -> details = task.toDetails(state)
+                UiAction.ShowLog -> isLogShown = true
                 is UiAction.OpenFile ->
                     action.filePath?.let {
                         FileUtil.openFile(path = it) { context.makeToast(R.string.file_unavailable) }
@@ -1203,6 +1150,7 @@ private fun QueuedDownload(
         },
     )
 
+    if (isLogShown) CommandLogSheet(taskId = task.id, onDismiss = { isLogShown = false })
     details?.let { DownloadDetailsSheet(details = it, onDismiss = { details = null }) }
 
     if (isChoosingProxy) {

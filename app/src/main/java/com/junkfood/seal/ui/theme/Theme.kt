@@ -22,10 +22,6 @@ import com.junkfood.seal.ui.common.LocalSealColorSwitch
 import com.kyant.monet.LocalTonalPalettes
 import com.kyant.monet.dynamicColorScheme
 
-fun Color.applyOpacity(enabled: Boolean): Color {
-    return if (enabled) this else this.copy(alpha = 0.62f)
-}
-
 @Composable
 @ReadOnlyComposable
 fun Color.harmonizeWith(other: Color) =

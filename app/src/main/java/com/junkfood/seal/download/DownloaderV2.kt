@@ -1,12 +1,11 @@
 package com.junkfood.seal.download
 
-import android.app.PendingIntent
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -25,10 +24,10 @@ import com.junkfood.seal.download.Task.DownloadState.Idle
 import com.junkfood.seal.download.Task.DownloadState.Paused
 import com.junkfood.seal.download.Task.DownloadState.ReadyWithInfo
 import com.junkfood.seal.download.Task.DownloadState.Running
+import com.junkfood.seal.download.Task.PauseReason
 import com.junkfood.seal.download.Task.RestartableAction.Download
 import com.junkfood.seal.download.Task.RestartableAction.FetchInfo
 import com.junkfood.seal.download.Task.TypeInfo
-import com.junkfood.seal.download.Task.PauseReason
 import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.DatabaseUtil
@@ -135,34 +134,6 @@ interface DownloaderV2 {
     fun applySettings() {}
 
     fun cleanup() {}
-}
-
-internal object FakeDownloaderV2 : DownloaderV2 {
-    override fun getTaskStateMap(): SnapshotStateMap<Task, Task.State> {
-        return mutableStateMapOf()
-    }
-
-    override fun cancel(task: Task): Boolean {
-        return false
-    }
-
-    override fun pause(task: Task): Boolean {
-        return false
-    }
-
-    override fun resume(task: Task): Boolean {
-        return false
-    }
-
-    override fun restart(task: Task) {}
-
-    override fun enqueue(task: Task) {}
-
-    override fun enqueue(task: Task, state: Task.State) {}
-
-    override fun remove(task: Task): Boolean {
-        return true
-    }
 }
 
 internal fun DownloadState.needsSignIn(url: String): Boolean =
@@ -571,6 +542,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         val state = taskStateMap[task]?.downloadState ?: return false
         if (state is DownloadState.Cancelable) task.cancelImpl()
         refusedTasks -= task.id
+        CommandLogs.clear(task.id)
         synchronized(stateLock) { taskStateMap.remove(task) }
         NotificationUtil.cancelNotification(task.notificationId)
         App.applicationScope.launch(Dispatchers.IO) { FileUtil.deleteTempFilesForTask(task.id) }
@@ -1214,20 +1186,25 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         // The user may have cancelled the task since doYourWork() picked it.
         if (downloadState != Idle && downloadState != ReadyWithInfo) return
         val template = type.template
+        val showProgress = outputListener(isAudio = false)
         scope
             .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
+                CommandLogs.clear(id)
                 DownloadUtil.executeCustomCommandTask(
                         url,
                         id,
                         template,
                         preferences,
-                        outputListener(isAudio = false),
-                    )
+                    ) { progress, secondsLeft, line ->
+                        CommandLogs.add(id, line)
+                        showProgress(progress, secondsLeft, line)
+                    }
                     .onFailure { throwable ->
                         if (throwable is YoutubeDL.CanceledException) {
                             return@onFailure
                         }
+                        CommandLogs.add(id, throwable.message.orEmpty())
                         downloadState = Error(throwable = throwable, action = Download)
                         NotificationUtil.notifyError(
                             title = viewState.title,
@@ -1237,7 +1214,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                             taskId = id,
                         )
                     }
-                    .onSuccess {
+                    .onSuccess { response ->
+                        CommandLogs.finish(id, response.out + "\n" + response.err)
                         downloadState = Completed(null)
                         // Newer versions of Android find the files by themselves.
                         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {

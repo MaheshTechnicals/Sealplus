@@ -4,7 +4,6 @@ import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.core.text.isDigitsOnly
 import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.ThemedToastManager
@@ -173,7 +172,3 @@ fun connectWithDelimiter(vararg strings: String?, delimiter: String): String =
         .filter { !it.isNullOrBlank() }
         .joinToString(separator = delimiter) { it.toString() }
 
-fun connectWithBlank(s1: String, s2: String): String {
-    val blank = if (s1.isEmpty() || s2.isEmpty()) "" else " "
-    return s1 + blank + s2
-}
