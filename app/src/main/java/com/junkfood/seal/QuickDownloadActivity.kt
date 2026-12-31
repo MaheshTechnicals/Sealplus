@@ -26,6 +26,7 @@ import com.junkfood.seal.ui.common.SettingsProvider
 import com.junkfood.seal.ui.common.StoragePermissionEffect
 import com.junkfood.seal.ui.common.ThemedToastHost
 import com.junkfood.seal.ui.common.needsStoragePermission
+import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.page.downloadv2.configure.Config
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
@@ -140,15 +141,12 @@ class QuickDownloadActivity : AppCompatActivity() {
                         if (sheetValue == DownloadDialogViewModel.SheetValue.Expanded) {
                             showDialog = true
                         } else if (sheetValue == DownloadDialogViewModel.SheetValue.Hidden) {
-                            launch { sheetState.hide() }
-                                .invokeOnCompletion { cause ->
-                                    // Cancelled when a new link opens the sheet again.
-                                    if (cause != null) return@invokeOnCompletion
-                                    showDialog = false
-                                    if (selectionState == SelectionState.Idle) {
-                                        this@QuickDownloadActivity.finish()
-                                    }
-                                }
+                            // Ends here when a new link opens the sheet again.
+                            sheetState.slideAway()
+                            showDialog = false
+                            if (selectionState == SelectionState.Idle) {
+                                this@QuickDownloadActivity.finish()
+                            }
                         }
                     }
 

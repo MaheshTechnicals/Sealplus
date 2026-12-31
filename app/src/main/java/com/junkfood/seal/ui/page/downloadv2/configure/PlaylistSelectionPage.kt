@@ -59,6 +59,7 @@ import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.PageSheet
 import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SealTopBar
+import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.page.download.PlaylistSelectionDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SelectionState
 import com.junkfood.seal.ui.page.settings.format.AudioQuickSettingsDialog
@@ -148,7 +149,7 @@ fun PlaylistSelectionPage(
     }
 
     val onDismissConfigurationSheet: () -> Unit = {
-        scope.launch { configureSheetState.hide(); showConfigurationSheet = false }
+        scope.launch { configureSheetState.slideAway(); showConfigurationSheet = false }
     }
 
     if (showConfigurationSheet) {

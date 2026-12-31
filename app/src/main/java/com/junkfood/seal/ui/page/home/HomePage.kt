@@ -110,6 +110,7 @@ import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.component.SectionHeader
 import com.junkfood.seal.ui.component.mediaIcon
 import com.junkfood.seal.ui.component.rememberOpenGroups
+import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.component.toRows
 import com.junkfood.seal.ui.page.downloadv2.UiAction
 import com.junkfood.seal.ui.page.downloadv2.configure.Config
@@ -921,7 +922,8 @@ fun HomePage(
             preferences = DownloadUtil.DownloadPreferences.createFromPreferences()
             showDialog = true
         } else {
-            launch { sheetState.hide(); showDialog = false }
+            sheetState.slideAway()
+            showDialog = false
         }
     }
     

@@ -89,6 +89,7 @@ import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SponsorItem
 import com.junkfood.seal.ui.component.gitHubAvatar
 import com.junkfood.seal.ui.component.gitHubProfile
+import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.PreferenceUtil.updateInt
@@ -258,7 +259,7 @@ fun GitHubSponsorsPage(onNavigateBack: () -> Unit) {
             }
             if (showSheet) {
                 SponsorDialog(sponsorShip = viewingSponsorShip, sheetState = sheetState) {
-                    scope.launch { sheetState.hide(); showSheet = false }
+                    scope.launch { sheetState.slideAway(); showSheet = false }
                 }
             }
         },

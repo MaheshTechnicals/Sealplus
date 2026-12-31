@@ -30,7 +30,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** Every sheet that comes from below. On a wide screen it stays in the middle. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +72,22 @@ fun SealModalBottomSheet(
                     .padding(bottom = 16.dp),
             content = content,
         )
+    }
+}
+
+/**
+ * Lets the sheet slide away, before it is removed.
+ *
+ * A touch on its way stops [SheetState.hide] with an exception. Then nobody would remove the sheet:
+ * it stayed above the page, often invisible, and took every touch, as if the app was frozen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+suspend fun SheetState.slideAway() {
+    try {
+        hide()
+    } catch (_: CancellationException) {
+        // Only go on when it was the touch, and not when the caller itself has ended.
+        currentCoroutineContext().ensureActive()
     }
 }
 

@@ -52,6 +52,7 @@ import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealModalBottomSheet
+import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.page.home.DetailRow
 import com.junkfood.seal.ui.page.home.fileTypeOf
 import com.junkfood.seal.util.FileUtil
@@ -99,7 +100,7 @@ fun VideoDetailDrawer(
     /** Lets the sheet slide away first. */
     fun closeAnd(action: () -> Unit) {
         scope.launch {
-            sheetState.hide()
+            sheetState.slideAway()
             onDismissRequest()
             action()
         }
