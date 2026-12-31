@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Nothing Gets Past It** — The first page in the browser could load before the proxy was set, and pictures and the check of the formats never used it. A proxy that hangs up without an answer is noticed now as well
 * **From Earlier Versions** — "For all downloads and the browser" becomes "on", everything else becomes "off". The app does not use a proxy by itself any more while it is off: a video that is blocked in your country says so, and one tap turns the proxy on and tries again
 
+### 🗂️ Browser Tabs
+
+* **They Stay Until You Close Them** — All tabs are there again when you come back to the browser, also after the app was closed. In incognito mode they are only kept while the app is open. "Close all" is in the list of tabs
+* **Back to the Same Page** — Leaving the browser with a few quick steps back no longer leaves you on the first page of the tab. The browser opens on the page that you came from
+* **A Cross to Leave** — The new ✕ in the address bar goes straight to Home in Seal Plus. The page stays open in its tab
+* **See What You Download** — After you start a download from the list of files, the app shows Home, where it is running. The tabs stay open
+* **Tabs That a Page Has Opened** — "Back" shows the page before them and does not close them any more
+
 ### 🐛 Fixes
 
 * **No Error After "Pause"** — A download that was paused, or stopped in another way, could now and then turn into "Download error" without any reason. And when it was resumed at once, the old and the new run could get in each other's way

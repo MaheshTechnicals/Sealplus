@@ -396,9 +396,19 @@ private fun PageRow(
 }
 
 @Composable
-internal fun TabsContent(onNewTab: () -> Unit, onShow: (BrowserTab) -> Unit) {
+internal fun TabsContent(onNewTab: () -> Unit, onShow: (BrowserTab) -> Unit, onCloseAll: () -> Unit) {
     Column {
-        SheetHeader(title = stringResource(R.string.browser_nav_tabs)) {
+        SheetHeader(title = stringResource(R.string.browser_nav_tabs), count = BrowserSession.tabs.size) {
+            if (BrowserSession.tabs.size > 1) {
+                IconButton(onClick = onCloseAll) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteSweep,
+                        contentDescription = stringResource(R.string.browser_close_all_tabs),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             TextButtonWithIcon(
                 icon = Icons.Outlined.Add,
                 text = stringResource(R.string.browser_new_tab),

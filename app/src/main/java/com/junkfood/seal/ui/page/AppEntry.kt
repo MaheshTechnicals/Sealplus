@@ -277,7 +277,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     BrowserPage(
                         onNavigateBack = onNavigateBack,
                         // The running downloads are there.
-                        onShowDownloads = {
+                        onGoHome = {
                             navController.popBackStack(route = Route.HOME, inclusive = false)
                         },
                         // Home shows the dialog. This page goes there for a shared link.

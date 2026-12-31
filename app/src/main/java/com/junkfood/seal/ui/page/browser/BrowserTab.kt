@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -67,7 +68,33 @@ internal data class LongPressTarget(
     val userAgent: String,
 )
 
-/** The open tabs. They stay until the app is closed, also while another screen is shown. */
+/**
+ * Remembers where the user was before going back several times in a row. That is how people leave
+ * the browser, and they want to find the page again that they came from, not the first one.
+ */
+internal class WayBack<T>(private val now: () -> Long) {
+    private var start: T? = null
+    private var lastStepAt = 0L
+
+    private val isGoing: Boolean
+        get() = now() - lastStepAt <= PAUSE
+
+    /** Called before each step back. */
+    fun step(position: () -> T) {
+        if (start == null || !isGoing) start = position()
+        lastStepAt = now()
+    }
+
+    /** Where to begin the next time, or null when the user has stayed on the last page for a while. */
+    fun end(): T? = start.takeIf { isGoing }.also { start = null }
+
+    private companion object {
+        /** Most pages need a moment to load again before people take the next step. */
+        const val PAUSE = 8_000L
+    }
+}
+
+/** The open tabs. They stay until the user closes them, also while the app is closed. */
 internal object BrowserSession {
     /** Every loaded page needs a lot of memory. Older ones are loaded again when they are shown. */
     private const val MAX_LOADED_TABS = 5
@@ -75,6 +102,38 @@ internal object BrowserSession {
     val tabs = mutableStateListOf<BrowserTab>()
     var current by mutableStateOf<BrowserTab?>(null)
         private set
+
+    private class Place(val tab: BrowserTab, val url: String, val title: String, val state: Bundle?)
+
+    private val wayBack = WayBack<Place>(SystemClock::elapsedRealtime)
+
+    init {
+        val saved = BrowserStore.loadTabs()
+        saved.tabs.forEach { tab ->
+            tabs += BrowserTab(tab.url, isDesktop = tab.isDesktop).apply { title = tab.title }
+        }
+        current = tabs.getOrNull(saved.shown)
+    }
+
+    /** What is worth keeping. A tab that is only open to sign in goes away by itself. */
+    val savedTabs: SavedTabs
+        get() {
+            val kept = tabs.filterNot { it.isTemporary }
+            return SavedTabs(
+                tabs = kept.map { SavedTabs.Tab(it.url, it.title.take(200), it.isDesktop) },
+                shown = kept.indexOf(current).coerceAtLeast(0),
+            )
+        }
+
+    /** Goes back in the page, or to the tab that opened it. False if there is nothing before it. */
+    fun goBack(): Boolean {
+        val tab = current ?: return false
+        val opener = tab.opener?.takeIf { it in tabs }
+        if (!tab.canGoBack && opener == null) return false
+        wayBack.step { Place(tab, tab.url, tab.title, tab.state()) }
+        if (tab.canGoBack) tab.webView?.goBack() else opener?.let(::show)
+        return true
+    }
 
     /** The last pop-up that has not said yet what it wants to show. Many never do. */
     var undecidedPopup: BrowserTab? = null
@@ -122,10 +181,27 @@ internal object BrowserSession {
         if (current in closed) current = tabs.maxByOrNull { it.lastShownAt }
     }
 
+    /** The page that is shown now is the one to come back to. */
+    fun stayHere() {
+        wayBack.end()
+    }
+
+    fun closeAll() {
+        undecidedPopup = null
+        tabs.forEach { it.unload() }
+        tabs.clear()
+        current = null
+        open(BrowserTab(HOME_URL))
+    }
+
     /** Frees the memory of all pages. Their address and their Back list are kept. */
     fun leave() {
         undecidedPopup = null
         tabs.forEach { it.unload() }
+        wayBack.end()?.takeIf { it.tab in tabs }?.let { place ->
+            place.tab.returnTo(place.url, place.title, place.state)
+            current = place.tab
+        }
     }
 }
 
@@ -149,6 +225,9 @@ internal class BrowserTab(
         private set
 
     var lastShownAt = 0L
+
+    /** Only open to sign in to a site. */
+    var isTemporary = false
 
     /** A pop-up that nobody has agreed to yet. It has no address when it opens. */
     var isUndecided = false
@@ -203,10 +282,22 @@ internal class BrowserTab(
         val view = webView ?: return
         webView = null
         widePages = null
-        if (!hasCrashed) savedState = Bundle().also { view.saveState(it) }
+        if (!hasCrashed) savedState = state(view)
         (view.parent as? ViewGroup)?.removeView(view)
         view.stopLoading()
         view.destroy()
+    }
+
+    /** The Back list, with the page that is shown now. */
+    fun state(view: WebView? = webView): Bundle? = view?.let { Bundle().also(it::saveState) }
+
+    /** For a tab that is not loaded: what it shows the next time. */
+    fun returnTo(url: String, title: String, state: Bundle?) {
+        this.url = url
+        this.title = title
+        pageUrl = url
+        pageTitle = title
+        savedState = state
     }
 
     fun showDesktopSite(isDesktop: Boolean) {
@@ -222,6 +313,9 @@ internal class BrowserTab(
         widePages?.remove()
         widePages = if (isDesktop) view.showWidePages() else null
     }
+
+    /** For the list of files, which the user has just opened. */
+    fun lookForMedia() = pageScript.lookAgain()
 
     /** Asks for the address again that the user opened, not for the "blocked" page it led to. */
     fun openAgain() {
@@ -278,6 +372,17 @@ private fun sniff(request: WebResourceRequest, tab: BrowserTab) {
     )
 }
 
+private fun BrowserTab.mediaFor(url: String, frameUrl: String, kind: SniffedKind) =
+    SniffedMedia(
+        url = url,
+        pageUrl = pageUrl,
+        pageUserAgent = userAgent,
+        kind = kind,
+        referer = PageScript.refererFor(frameUrl, url),
+        pageTitle = pageTitle,
+        pageThumbnail = pageThumbnail,
+    )
+
 private fun handleReport(report: PageReport, tab: BrowserTab) {
     when (report) {
         is PageReport.FileName -> tab.namedFile = report
@@ -309,9 +414,9 @@ private fun handleReport(report: PageReport, tab: BrowserTab) {
                     width = report.width,
                     height = report.height,
                     durationSec = report.seconds,
-    /** For the list of files, which the user has just opened. */
-    fun lookForMedia() = pageScript.lookAgain()
-
+                    name = report.name,
+                    isOnlyNamed = report.isOnlyNamed,
+                    isLinked = report.isLinked,
                 )
             )
         }
@@ -367,17 +472,6 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
                     mimeType = mimeType.orEmpty(),
                     sizeBytes = length.takeIf { it > 0 },
                     // A link that opens in a new tab was tapped on the page before.
-private fun BrowserTab.mediaFor(url: String, frameUrl: String, kind: SniffedKind) =
-    SniffedMedia(
-        url = url,
-        pageUrl = pageUrl,
-        pageUserAgent = userAgent,
-        kind = kind,
-        referer = PageScript.refererFor(frameUrl, url),
-        pageTitle = pageTitle,
-        pageThumbnail = pageThumbnail,
-    )
-
                     referer =
                         PageScript.refererFor(tab.pageUrl.ifEmpty { tab.opener?.pageUrl.orEmpty() }, url),
                     userAgent = userAgent.orEmpty(),
@@ -414,9 +508,6 @@ private fun BrowserTab.mediaFor(url: String, frameUrl: String, kind: SniffedKind
                     true
                 }
             view.requestFocusNodeHref(answer.obtainMessage())
-                    name = report.name,
-                    isOnlyNamed = report.isOnlyNamed,
-                    isLinked = report.isLinked,
             true
         }
     }

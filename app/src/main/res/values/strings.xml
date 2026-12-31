@@ -846,6 +846,7 @@
     <string name="browser_nav_downloads">Downloads</string>
     <string name="browser_reload">Reload</string>
     <string name="browser_stop">Stop</string>
+    <string name="browser_exit">Back to Seal Plus</string>
     <string name="browser_popup_title">Open new tab?</string>
     <string name="browser_popup_open">Open</string>
     <string name="browser_popup_block">Block</string>
@@ -853,10 +854,11 @@
     <string name="browser_download_link">Download link</string>
     <string name="browser_image_saved">Image saved: %1$s</string>
     <string name="browser_download_failed">Download failed</string>
-    <string name="browser_view">View</string>
     <string name="browser_file_saved">File saved to Download/SealPlus/Files</string>
     <string name="browser_blob_not_supported">This page creates the file in memory, so it cannot be downloaded</string>
     <string name="browser_nav_tabs">Tabs</string>
+    <string name="browser_close_all_tabs">Close all tabs</string>
+    <string name="browser_close_all_question">Close all %1$d tabs?</string>
     <string name="browser_new_tab">New tab</string>
     <string name="browser_open_new_tab">Open in new tab</string>
     <string name="browser_bookmarks">Bookmarks</string>
@@ -889,9 +891,9 @@
     <string name="browser_show_small_files">Show other files (%1$d)</string>
     <string name="browser_earlier_pages">From other pages</string>
     <string name="browser_live">Live</string>
+    <string name="browser_silent">No sound</string>
     <string name="browser_protected">Protected (DRM), cannot be downloaded</string>
     <string name="browser_ask_camera">Allow this site to use the camera?</string>
-    <string name="browser_silent">No sound</string>
     <string name="browser_ask_microphone">Allow this site to use the microphone?</string>
     <string name="browser_ask_camera_and_microphone">Allow this site to use the camera and the microphone?</string>
     <string name="browser_allow">Allow</string>

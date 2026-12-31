@@ -3,6 +3,7 @@ package com.junkfood.seal.ui.page.browser
 import com.junkfood.seal.App
 import com.junkfood.seal.util.BROWSER_BOOKMARKS
 import com.junkfood.seal.util.BROWSER_HISTORY
+import com.junkfood.seal.util.BROWSER_TABS
 import com.junkfood.seal.util.PRIVATE_MODE
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
@@ -18,6 +19,20 @@ import kotlinx.serialization.json.Json
 
 @Serializable internal data class SavedPage(val url: String, val title: String = "")
 
+/** The tabs as they are kept while the app is closed. [shown] is the place of the one on the screen. */
+@Serializable
+internal data class SavedTabs(val tabs: List<Tab> = emptyList(), val shown: Int = 0) {
+    @Serializable internal data class Tab(val url: String, val title: String = "", val isDesktop: Boolean = false)
+
+    /** Without those whose page cannot be opened again. */
+    fun usable(): SavedTabs {
+        val kept = tabs.filter { it.url.startsWith("http", ignoreCase = true) && it.url.length <= MAX_TAB_URL_LENGTH }.takeLast(MAX_TABS)
+        return SavedTabs(kept, kept.indexOf(tabs.getOrNull(shown)).coerceAtLeast(0))
+    }
+}
+
+private const val MAX_TABS = 100
+private const val MAX_TAB_URL_LENGTH = 8000
 private const val MAX_HISTORY = 300
 private const val MAX_URL_LENGTH = 2000
 
@@ -48,6 +63,13 @@ internal object BrowserStore {
     private val savedHistory = SavedList(BROWSER_HISTORY)
     val bookmarks = savedBookmarks.flow
     val history = savedHistory.flow
+
+    fun loadTabs(): SavedTabs =
+        runCatching { Json.decodeFromString<SavedTabs>(BROWSER_TABS.getString()) }.getOrDefault(SavedTabs()).usable()
+
+    /** Like the history, the tabs of the incognito mode are gone when the app is closed. */
+    fun saveTabs(tabs: SavedTabs) =
+        BROWSER_TABS.updateString(if (PRIVATE_MODE.getBoolean()) "" else Json.encodeToString(tabs.usable()))
 
     fun toggleBookmark(page: SavedPage) = savedBookmarks.update { list ->
         if (list.any { it.url == page.url }) list.filterNot { it.url == page.url }

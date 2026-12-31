@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -48,11 +50,18 @@ import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.MessageBarHost
+import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.page.proxy.ProxyPickerDialog
 import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 internal const val HOME_URL = "https://www.google.com"
@@ -63,6 +72,8 @@ private sealed interface Overlay {
     data object Downloads : Overlay
 
     data object Tabs : Overlay
+
+    data object CloseAllTabs : Overlay
 
     data object SavedPages : Overlay
 
@@ -94,7 +105,7 @@ private sealed interface Overlay {
 @Composable
 fun BrowserPage(
     onNavigateBack: () -> Unit,
-    onShowDownloads: () -> Unit = onNavigateBack,
+    onGoHome: () -> Unit = onNavigateBack,
     onDownloadPage: (String) -> Unit,
     signInUrl: String? = null,
     onSignedIn: () -> Unit = {},
@@ -172,6 +183,7 @@ fun BrowserPage(
             // Douyin's login page sends mobile browsers straight to the download page of its app
             // (issue #27).
             BrowserTab(toLoadableUrl(it), isDesktop = it.contains("douyin.com", ignoreCase = true))
+                .apply { isTemporary = true }
         }
     }
     remember {
@@ -196,7 +208,15 @@ fun BrowserPage(
             prompts.hideFullscreen()
             CookieManager.getInstance().flush()
             if (signInTab != null) BrowserSession.closeWithPopups(signInTab)
-            BrowserSession.unloadAll()
+            BrowserSession.leave()
+            BrowserStore.saveTabs(BrowserSession.savedTabs)
+        }
+    }
+    // Android can end the app at any moment.
+    LaunchedEffect(Unit) {
+        snapshotFlow { BrowserSession.savedTabs }.collectLatest { tabs ->
+            delay(1_000)
+            withContext(Dispatchers.IO) { BrowserStore.saveTabs(tabs) }
         }
     }
 
@@ -205,13 +225,12 @@ fun BrowserPage(
         tab.webView?.clearMatches()
     }
 
-    val canCloseTab = tab.opener != null && tab.opener in BrowserSession.tabs
-    BackHandler(enabled = prompts.isFullscreen || isFinding || tab.canGoBack || canCloseTab) {
+    val hasOpener = tab.opener != null && tab.opener in BrowserSession.tabs
+    BackHandler(enabled = prompts.isFullscreen || isFinding || tab.canGoBack || hasOpener) {
         when {
             prompts.isFullscreen -> prompts.hideFullscreen()
             isFinding -> stopFinding()
-            tab.canGoBack -> tab.webView?.goBack()
-            else -> BrowserSession.close(tab)
+            else -> BrowserSession.goBack()
         }
     }
 
@@ -239,19 +258,14 @@ fun BrowserPage(
     /** Goes to Home, where the download is shown. The page stays open in its tab. */
     fun showStarted() {
         overlay = null
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val result =
-                snackbar.showSnackbar(
-                    message = context.getString(R.string.browser_download_started),
-                    actionLabel = context.getString(R.string.browser_view),
-                    // With a button it would stay forever.
-                    duration = SnackbarDuration.Short,
-                )
-            if (result == SnackbarResult.ActionPerformed) onShowDownloads()
-        }
+        context.makeToast(R.string.browser_download_started)
+        // Who has not signed in yet is not finished here.
+        if (signInTab != null) return
+        BrowserSession.stayHere()
+        onGoHome()
     }
 
+    LaunchedEffect(tab.pageUrl) { MediaSniffer.shownPage = tab.pageUrl }
     val (onThisPage, onOtherPages) =
         detected.partition {
             // A tapped "#chapter" is still the same page.
@@ -265,7 +279,6 @@ fun BrowserPage(
                 enabled = tab.canGoBack,
                 onClick = { tab.webView?.goBack() },
             ),
-    LaunchedEffect(tab.pageUrl) { MediaSniffer.shownPage = tab.pageUrl }
             BrowserNavAction(
                 icon = Icons.AutoMirrored.Outlined.ArrowForward,
                 label = stringResource(R.string.browser_nav_forward),
@@ -312,6 +325,11 @@ fun BrowserPage(
                     onValueChange = { editedAddress = it },
                     onFocusChanged = { if (!it) editedAddress = null },
                     onGo = { navigateTo(editedAddress ?: tab.url) },
+                    // The tabs stay as they are.
+                    onExit = {
+                        BrowserSession.stayHere()
+                        onGoHome()
+                    },
                     onReloadOrStop = {
                         if (tab.progress < 100) tab.webView?.stopLoading() else tab.webView?.reload()
                     },
@@ -385,8 +403,24 @@ fun BrowserPage(
                         overlay = null
                         BrowserSession.show(it)
                     },
+                    onCloseAll = { overlay = Overlay.CloseAllTabs },
                 )
             }
+        Overlay.CloseAllTabs ->
+            SealDialog(
+                onDismissRequest = { overlay = null },
+                icon = Icons.Outlined.Tab,
+                title = { Text(stringResource(R.string.browser_close_all_question, BrowserSession.tabs.size)) },
+                confirmButton = {
+                    ConfirmButton(text = stringResource(R.string.close)) {
+                        overlay = null
+                        BrowserSession.closeAll()
+                    }
+                },
+                dismissButton = {
+                    DismissButton(text = stringResource(R.string.cancel), onClick = { overlay = null })
+                },
+            )
         Overlay.SavedPages ->
             BrowserSheet(onDismiss = { overlay = null }) {
                 SavedPagesContent(

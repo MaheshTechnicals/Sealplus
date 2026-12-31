@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
@@ -88,8 +89,8 @@ import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealMenuItem
 import com.junkfood.seal.ui.theme.sealColors
-
 import com.junkfood.seal.util.shortSizeText
+
 /** One action in the bottom bar (phones) or the side rail (tablets and landscape). */
 internal data class BrowserNavAction(
     val icon: ImageVector,
@@ -196,6 +197,7 @@ internal fun AddressBar(
     onFocusChanged: (Boolean) -> Unit,
     onGo: () -> Unit,
     onReloadOrStop: () -> Unit,
+    onExit: () -> Unit,
     menu: @Composable (onClose: () -> Unit) -> Unit,
 ) {
     val secure = value.startsWith("https://", ignoreCase = true)
@@ -259,7 +261,8 @@ internal fun AddressBar(
         }
         IconButton(onClick = onReloadOrStop, modifier = Modifier.size(40.dp)) {
             Icon(
-                imageVector = if (loading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                // The cross beside it leaves the browser.
+                imageVector = if (loading) Icons.Outlined.Stop else Icons.Outlined.Refresh,
                 contentDescription =
                     stringResource(if (loading) R.string.browser_stop else R.string.browser_reload),
                 modifier = Modifier.size(20.dp),
@@ -267,6 +270,13 @@ internal fun AddressBar(
             )
         }
         MoreMenu { close -> menu(close) }
+        IconButton(onClick = onExit, modifier = Modifier.padding(end = 4.dp).size(40.dp)) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.browser_exit),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -462,6 +472,8 @@ private fun DetectedRow(
                 // Nobody knows how long a live stream goes on.
                 if (media.isLive) null else media.sizeText(),
                 media.durationLabel,
+                media.format ?: media.kind.label(),
+                stringResource(R.string.browser_silent).takeIf { media.isSilent },
             )
             .joinToString(" · ")
     val partsText = media.segments?.let { stringResource(R.string.browser_parts, it) }
@@ -472,8 +484,6 @@ private fun DetectedRow(
                 .fillMaxWidth()
                 .clickable(enabled = !media.isProtected, onClick = onOpen)
                 .heightIn(min = 60.dp)
-                media.format ?: media.kind.label(),
-                stringResource(R.string.browser_silent).takeIf { media.isSilent },
                 .padding(start = PageMargin, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -532,16 +542,6 @@ private fun DetectedRow(
     }
 }
 
-@Composable
-private fun SniffedMedia.sizeText(): String {
-    val context = LocalContext.current
-    return sizeBytes?.let { (if (sizeIsEstimate) "~" else "") + shortSizeText(context, it) }
-        ?: stringResource(R.string.browser_size_unknown)
-}
-
-/** Name and details of one detected file. Confirm starts the download. */
-@Composable
-internal fun SniffedDownloadDialog(
 /**
  * "1080p" in front of a row, or the picture for its kind when the quality is not known. It has the
  * color of a download, except for what cannot be downloaded.
@@ -574,6 +574,16 @@ private fun QualityTile(media: SniffedMedia) {
     }
 }
 
+@Composable
+private fun SniffedMedia.sizeText(): String {
+    val context = LocalContext.current
+    return sizeBytes?.let { (if (sizeIsEstimate) "~" else "") + shortSizeText(context, it) }
+        ?: stringResource(R.string.browser_size_unknown)
+}
+
+/** Name and details of one detected file. Confirm starts the download. */
+@Composable
+internal fun SniffedDownloadDialog(
     media: SniffedMedia,
     onConfirm: (name: String, audioOnly: Boolean) -> Unit,
     onDismiss: () -> Unit,
