@@ -25,6 +25,9 @@ sealed interface UiAction {
     /** The site refuses this country, or the proxy did not work. */
     data object ChooseProxy : UiAction
 
+    /** The site only shows this to people with an account. */
+    data object SignIn : UiAction
+
     data class CopyErrorReport(val throwable: Throwable) : UiAction
 
     data object ShowDetails : UiAction

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -365,6 +366,9 @@ fun QueuedDownloadRow(
         when (need) {
             SiteAccess.Need.VideoPassword -> R.string.needs_video_password to R.string.needs_input_hint
             SiteAccess.Need.Login -> R.string.needs_login to R.string.needs_input_hint
+            SiteAccess.Need.SignIn -> R.string.needs_sign_in to R.string.needs_sign_in_hint
+            SiteAccess.Need.MaybeSignIn ->
+                R.string.maybe_needs_sign_in to R.string.maybe_needs_sign_in_hint
             SiteAccess.Need.OtherCountry ->
                 R.string.needs_other_country to R.string.needs_other_country_hint
             SiteAccess.Need.WorkingProxy ->
@@ -391,6 +395,10 @@ fun QueuedDownloadRow(
             if (need?.isAboutProxy == true) {
                 RowAction(Icons.Outlined.Public, R.string.proxy_choose) {
                     onAction(UiAction.ChooseProxy)
+                }
+            } else if (need?.isAboutSignIn == true) {
+                RowAction(Icons.Outlined.Person, R.string.browser_sign_in) {
+                    onAction(UiAction.SignIn)
                 }
             } else if (canRetry) {
                 RowAction(Icons.Outlined.Refresh, R.string.retry) { onAction(UiAction.Retry) }

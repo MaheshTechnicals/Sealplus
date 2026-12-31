@@ -183,6 +183,13 @@
     <string name="needs_video_password">This video needs a password</string>
     <string name="needs_login">This site needs an account</string>
     <string name="needs_login_desc">The app forgets the account when it ends. You can also log in with the browser in Settings &gt; Network &gt; Cookies.</string>
+    <string name="needs_sign_in">This site wants you to sign in</string>
+    <string name="needs_sign_in_hint">Tap the person, sign in, then tap Done.</string>
+    <string name="needs_sign_in_desc">Sign in with the browser of the app, then start the download again.</string>
+    <string name="needs_sign_in_settings">Sign in under Settings &gt; Network &gt; Cookies, then start the download again.</string>
+    <string name="maybe_needs_sign_in">X shows no video in this post</string>
+    <string name="maybe_needs_sign_in_hint">If you can see one there, tap the person and sign in.</string>
+    <string name="maybe_needs_sign_in_desc">If you can see one there, X only shows it to people who are signed in.</string>
     <string name="needs_input_hint">Share the link again and choose \"Custom\" to enter it.</string>
     <string name="needs_other_country">Not available in your country</string>
     <string name="needs_other_country_only">Only available in: %1$s</string>

@@ -319,6 +319,10 @@ fun CookieProfilePage(
     if (showManualCookieDialog) {
         ManualCookieInputDialog(
             cookiesViewModel = cookiesViewModel,
+            onSaved = {
+                isCookieEnabled = true
+                COOKIES.updateBoolean(true)
+            },
             onDismissRequest = {
                 showManualCookieDialog = false
                 cookieRefreshKey++
@@ -456,6 +460,7 @@ fun CookieGeneratorDialog(
 @Composable
 fun ManualCookieInputDialog(
     cookiesViewModel: CookiesViewModel,
+    onSaved: () -> Unit = {},
     onDismissRequest: () -> Unit = {},
 ) {
     val state by cookiesViewModel.stateFlow.collectAsStateWithLifecycle()
@@ -556,6 +561,8 @@ fun ManualCookieInputDialog(
                 scope.launch(Dispatchers.IO) {
                     cookiesViewModel.updateCookieProfile(profile.copy(content = cookieText))
                 }
+                // Text without any cookie in it would only end every download with an error.
+                if (DownloadUtil.parseCookieContent(profile.url, cookieText).isNotEmpty()) onSaved()
                 onDismissRequest()
             }
         },

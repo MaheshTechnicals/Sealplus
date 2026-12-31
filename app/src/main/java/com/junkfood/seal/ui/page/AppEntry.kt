@@ -23,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.junkfood.seal.database.objects.CookieProfile
+import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.common.Route
@@ -71,6 +72,7 @@ import com.junkfood.seal.ui.page.tools.VideoInfoDownloadPage
 import com.junkfood.seal.ui.page.videolist.VideoListPage
 import com.junkfood.seal.util.DownloadType
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 private const val TAG = "HomeEntry"
 
@@ -415,10 +417,14 @@ fun NavGraphBuilder.settingsGraph(
         }
         animatedComposable(Route.COOKIE_GENERATOR_WEBVIEW) {
             val profile = remember { cookiesViewModel.stateFlow.value.editingCookieProfile }
+            val downloader: DownloaderV2 = koinInject()
             BrowserPage(
                 onNavigateBack = onNavigateBack,
                 onDownloadPage = onDownloadPage,
                 signInUrl = profile.url,
+                onSignedIn = {
+                    cookiesViewModel.useSignIn(profile.url) { downloader.retryAfterSignIn(profile.url) }
+                },
             )
         }
         animatedComposable(Route.SEALPLUS_EXTRAS) {

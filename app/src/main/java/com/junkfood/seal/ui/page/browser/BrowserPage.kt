@@ -87,7 +87,8 @@ private sealed interface Overlay {
  * [onDownloadPage] opens the download dialog of the app for a web page, which finds the videos of
  * the many sites that yt-dlp knows.
  *
- * With [signInUrl], the browser is only open to sign in to that site, for its cookies.
+ * With [signInUrl], the browser is only open to sign in to that site, for its cookies. The user
+ * says with "Done" that this is finished, see [onSignedIn].
  */
 @Composable
 fun BrowserPage(
@@ -95,6 +96,7 @@ fun BrowserPage(
     onShowDownloads: () -> Unit = onNavigateBack,
     onDownloadPage: (String) -> Unit,
     signInUrl: String? = null,
+    onSignedIn: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -309,7 +311,14 @@ fun BrowserPage(
                         )
                     },
                 )
-                if (signInTab != null) SignInBar(onDone = onNavigateBack)
+                if (signInTab != null) {
+                    SignInBar(
+                        onDone = {
+                            onSignedIn()
+                            onNavigateBack()
+                        }
+                    )
+                }
                 if (isFinding) FindBar(tab = tab, onClose = ::stopFinding)
                 PageProgress(tab.progress)
             }

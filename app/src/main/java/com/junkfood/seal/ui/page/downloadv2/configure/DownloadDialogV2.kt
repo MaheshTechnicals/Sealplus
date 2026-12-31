@@ -184,6 +184,7 @@ fun DownloadDialog(
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
     state: DownloadDialogViewModel.SheetState = InputUrl(),
     onNavigateToCookieGeneratorPage: (String) -> Unit = {},
+    onSignIn: ((String) -> Unit)? = null,
     onActionPost: (Action) -> Unit = {},
 ) {
     var showVideoPresetDialog by remember { mutableStateOf(false) }
@@ -213,6 +214,7 @@ fun DownloadDialog(
                 }
             },
             onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
+            onSignIn = onSignIn,
             onActionPost = onActionPost,
         )
     }
@@ -280,7 +282,12 @@ fun DownloadDialog(
 }
 
 @Composable
-private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost: (Action) -> Unit) {
+private fun ErrorPage(
+    modifier: Modifier = Modifier,
+    state: Error,
+    onSignIn: ((String) -> Unit)?,
+    onActionPost: (Action) -> Unit,
+) {
     val view = LocalView.current
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -327,6 +334,12 @@ private fun ErrorPage(modifier: Modifier = Modifier, state: Error, onActionPost:
         var password by remember { mutableStateOf("") }
         if (need?.isAboutProxy == true) {
             CountryFields(url = url, need = need, message = state.throwable.message)
+        } else if (need?.isAboutSignIn == true) {
+            val signInPage = remember(url) { SiteAccess.signInPageOf(url) }
+            SignInNote(
+                need = need,
+                onSignIn = if (onSignIn != null && signInPage != null) ({ onSignIn(signInPage) }) else null,
+            )
         } else if (need != null && url.isNotEmpty()) {
             AccessFields(
                 need = need,
@@ -453,6 +466,35 @@ private fun ProxyChoice(urls: List<String>, chosenId: String?, onChoose: (String
     if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = { choose(it.id) })
 }
 
+/** For a site that wants an account. Without [onSignIn], the user has to do it in the settings. */
+@Composable
+private fun SignInNote(need: SiteAccess.Need, onSignIn: (() -> Unit)?) {
+    val isSure = need == SiteAccess.Need.SignIn
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(if (isSure) R.string.needs_sign_in else R.string.maybe_needs_sign_in),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        val what =
+            stringResource(
+                if (onSignIn != null) R.string.needs_sign_in_desc else R.string.needs_sign_in_settings
+            )
+        Text(
+            text = if (isSure) what else stringResource(R.string.maybe_needs_sign_in_desc) + " " + what,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (onSignIn != null) {
+            OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.browser_sign_in), maxLines = 1)
+            }
+        }
+    }
+}
+
 /** For a video or a site that yt-dlp can only open with a password. */
 @Composable
 private fun AccessFields(
@@ -509,6 +551,7 @@ private fun DownloadDialogContent(
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit,
     onPresetEdit: (DownloadType?) -> Unit,
     onNavigateToCookieGeneratorPage: (String) -> Unit,
+    onSignIn: ((String) -> Unit)?,
     onActionPost: (Action) -> Unit,
 ) {
     AnimatedContent(
@@ -568,7 +611,7 @@ private fun DownloadDialogContent(
             }
 
             is Error -> {
-                ErrorPage(state = state, onActionPost = onActionPost)
+                ErrorPage(state = state, onSignIn = onSignIn, onActionPost = onActionPost)
             }
 
             is Loading -> {

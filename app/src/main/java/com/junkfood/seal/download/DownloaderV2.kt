@@ -29,15 +29,18 @@ import com.junkfood.seal.download.Task.RestartableAction.Download
 import com.junkfood.seal.download.Task.RestartableAction.FetchInfo
 import com.junkfood.seal.download.Task.TypeInfo
 import com.junkfood.seal.download.Task.PauseReason
-import com.junkfood.seal.util.DatabaseUtil
+import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CountryAccess
+import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
 import com.junkfood.seal.util.NotificationUtil
 import com.junkfood.seal.util.PreferenceUtil
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.SUBTITLE_ERROR
+import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.YtDlpProcess
 import com.junkfood.seal.util.subtitlesToDownload
@@ -86,6 +89,14 @@ interface DownloaderV2 {
 
     fun restart(taskId: String) {
         getTaskStateMap().keys.find { it.id == taskId }?.let(::restart)
+    }
+
+    /** Starts the downloads again that failed because the site of [url] wants an account. */
+    fun retryAfterSignIn(url: String) {
+        getTaskStateMap()
+            .filter { (task, state) -> state.downloadState.needsSignIn(task.url) && SiteAccess.hasSameAccount(task.url, url) }
+            .keys
+            .forEach { restart(it) }
     }
 
     /** Enqueue a [Task] with an empty [Task.State] */
@@ -153,6 +164,9 @@ internal object FakeDownloaderV2 : DownloaderV2 {
         return true
     }
 }
+
+internal fun DownloadState.needsSignIn(url: String): Boolean =
+    this is DownloadState.Error && SiteAccess.needOf(throwable.message, url)?.isAboutSignIn == true
 
 /**
  * The queue state that restarts a task at [action].
@@ -585,8 +599,18 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     override fun resume(task: Task): Boolean = task.resumeImpl()
 
     override fun restart(task: Task) {
+        // Its settings are from before the user signed in, or turned the cookies on.
+        if (task.stateOrNull?.downloadState?.needsSignIn(task.url) == true && COOKIES.getBoolean()) {
+            SiteAccess.setSignedIn(task.url)
+        }
         task.restartImpl()
     }
+
+    private val Task.currentPreferences: DownloadUtil.DownloadPreferences
+        get() =
+            if (!preferences.cookies && SiteAccess.isSignedIn(url) && COOKIES.getBoolean())
+                preferences.copy(cookies = true)
+            else preferences
 
     override fun cleanup() {
         runCatching {
@@ -809,7 +833,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 DownloadUtil.fetchVideoInfoFromUrl(
                         url = url,
                         playlistIndex = playlistIndex,
-                        preferences = preferences,
+                        preferences = currentPreferences,
                         taskKey = id,
                     )
                     // A video that was read by its own link does not know its playlist.
@@ -918,7 +942,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         playlistUrl = if (type is TypeInfo.Playlist && !type.hasOwnLink) url else "",
                         playlistItem = (type as? TypeInfo.Playlist)?.index ?: 0,
                         taskId = id,
-                        downloadPreferences = preferences,
+                        downloadPreferences = currentPreferences,
                         avoidRefusedClient = avoidRefusedClient,
                         isWanted = { isActive },
                         onLateSubtitles = { lateSubtitles = it },
@@ -937,7 +961,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                     videoInfo = videoInfoSnapshot,
                                     languages = lateSubtitles.toList(),
                                     newTitle = preferences.newTitle,
-                                    preferences = preferences,
+                                    preferences = currentPreferences,
                                     group = group,
                                 )
                             )

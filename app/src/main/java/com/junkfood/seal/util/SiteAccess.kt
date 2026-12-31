@@ -2,6 +2,7 @@ package com.junkfood.seal.util
 
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * What the user typed because a site asked for it: the password of a video, or an account. It is
@@ -10,7 +11,12 @@ import java.util.concurrent.ConcurrentHashMap
 object SiteAccess {
     enum class Need {
         VideoPassword,
+        /** A name and a password that yt-dlp signs in with by itself. */
         Login,
+        /** An account that the user signs in to with the browser of the app. */
+        SignIn,
+        /** X says the same about a post without a video and about a video that it hides from guests. */
+        MaybeSignIn,
         /** The site refuses the country. See [CountryAccess]. */
         OtherCountry,
         /** The proxy that is set does not work. */
@@ -21,6 +27,10 @@ object SiteAccess {
         /** Whether choosing a proxy can help. */
         val isAboutProxy: Boolean
             get() = this == OtherCountry || this == WorkingProxy || this == OtherProxy
+
+        /** Whether signing in with the browser of the app can help. */
+        val isAboutSignIn: Boolean
+            get() = this == SignIn || this == MaybeSignIn
     }
 
     private class Login(val name: String, val password: String)
@@ -29,8 +39,16 @@ object SiteAccess {
     private val logins = ConcurrentHashMap<String, Login>()
     private val browserOnlySites = ConcurrentHashMap.newKeySet<String>()
     private val desktopOnlySites = ConcurrentHashMap.newKeySet<String>()
+    private val signedInSites = ConcurrentHashMap.newKeySet<String>()
     private val youtube = Regex("""youtube(-nocookie)?\.com|youtu\.be|^ytsearch""")
     private val unknownPage = Regex("[Uu]nable to (extract|recognize)")
+    /** Links whose site has its accounts under another address. */
+    private val otherAddresses =
+        listOf("twitter.com" to "x.com", "youtu.be" to "www.youtube.com", "fb.watch" to "www.facebook.com")
+            .map { (old, current) ->
+                val start = """^(https?://)?((www|mobile|m)\.)?""" + Regex.escape(old) + "(?=[/:?#]|$)"
+                Regex(start, RegexOption.IGNORE_CASE) to "https://$current"
+            }
     private val secretOptions = setOf("--video-password", "--username", "--password", "--proxy", "--geo-verification-proxy")
 
     /** What would help against this error of yt-dlp for [url], or null. */
@@ -40,10 +58,43 @@ object SiteAccess {
             url.isNotEmpty() && CountryAccess.isProxyUnwelcome(url, message) -> Need.OtherProxy
             message.contains("--video-password") -> Need.VideoPassword
             message.contains("--username") -> Need.Login
+            // A warning before the error may name the option as well.
+            message.substringAfter("ERROR:", message).contains("--cookies") -> Need.SignIn
+            message.contains("No video could be found in this tweet") -> Need.MaybeSignIn
             CountryAccess.isBlocked(message) -> Need.OtherCountry
             CountryAccess.isProxyError(message) -> Need.WorkingProxy
             else -> null
         }
+
+    /** The start page of the site of [url], which has its sign-in, or null if it is no link. */
+    fun signInPageOf(url: String): String? =
+        currentAddress(url).toHttpUrlOrNull()?.resolve("/")?.toString()
+
+    /**
+     * X still opens the links of twitter.com, but its accounts belong to x.com, and yt-dlp asks
+     * there. The cookies of twitter.com do not help.
+     */
+    internal fun currentAddress(url: String): String {
+        val (old, current) = otherAddresses.firstOrNull { (old, _) -> old.containsMatchIn(url) } ?: return url
+        return url.replaceFirst(old, current)
+    }
+
+    /** The user has signed in to the site of [url] after some downloads were added. */
+    fun setSignedIn(url: String) {
+        signedInSites.add(accountSiteOf(url))
+    }
+
+    fun isSignedIn(url: String): Boolean = accountSiteOf(url) in signedInSites
+
+    fun hasSameAccount(url: String, other: String): Boolean = accountSiteOf(url) == accountSiteOf(other)
+
+    /** One account is for "music.youtube.com" and "www.youtube.com". */
+    private fun accountSiteOf(url: String): String {
+        val address = currentAddress(url)
+        // The user may have typed only "instagram.com".
+        val link = if ("://" in address) address else "https://$address"
+        return link.toHttpUrlOrNull()?.let { it.topPrivateDomain() ?: it.host } ?: url
+    }
 
     fun setVideoPassword(url: String, password: String) {
         videoPasswords[url] = password

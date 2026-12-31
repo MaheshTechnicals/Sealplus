@@ -224,6 +224,27 @@ object DownloadUtil {
         return "." + (httpUrl.topPrivateDomain() ?: httpUrl.host.removePrefix("www."))
     }
 
+    private fun cookieAddress(url: String): String {
+        val current = SiteAccess.currentAddress(url)
+        return when {
+            current.startsWith("https://") -> current
+            current.startsWith("http://") -> current.replaceFirst("http://", "https://")
+            else -> "https://$current"
+        }
+    }
+
+    /** Some sites set their session cookies on "facebook.com", others on "www.facebook.com". */
+    private fun cookieAddresses(url: String, domain: String): Set<String> =
+        linkedSetOf(url, "https://www$domain", "https://${domain.drop(1)}")
+
+    /** Whether the browser of the app has cookies of the site of [url]. */
+    fun hasBrowserCookies(url: String): Boolean {
+        val address = cookieAddress(url)
+        val domain = cookieDomain(address).ifEmpty { return false }
+        val manager = CookieManager.getInstance()
+        return cookieAddresses(address, domain).any { !manager.getCookie(it).isNullOrBlank() }
+    }
+
     private fun parseHeaderCookies(profileUrl: String, header: String): List<Cookie> {
         val domain = cookieDomain(profileUrl)
         val cookies = mutableListOf<Cookie>()
@@ -957,7 +978,7 @@ object DownloadUtil {
             // profile. Parse them and skip the CookieManager lookup entirely.
             // ------------------------------------------------------------------
             if (profile.content.isNotEmpty()) {
-                val manual = parseCookieContent(profile.url, profile.content)
+                val manual = parseCookieContent(SiteAccess.currentAddress(profile.url), profile.content)
                 if (manual.isNotEmpty()) {
                     manual.forEach { c ->
                         val key = "${c.domain}|${c.name}"
@@ -977,18 +998,10 @@ object DownloadUtil {
             // Instagram session cookies (sessionid, csrftoken), and virtually every other
             // social-media auth cookie carry the Secure flag, so an http:// query returns
             // an empty or incomplete cookie string — causing silent auth failures.
-            val rawUrl = when {
-                profile.url.startsWith("https://") -> profile.url
-                profile.url.startsWith("http://")  -> profile.url.replaceFirst("http://", "https://")
-                else                               -> "https://${profile.url}"
-            }
+            val rawUrl = cookieAddress(profile.url)
             val baseDomain = cookieDomain(rawUrl).ifEmpty { continue }
 
-            // Some sites set their session cookies on "facebook.com", others on "www.facebook.com".
-            val urlVariants =
-                linkedSetOf(rawUrl, "https://www$baseDomain", "https://${baseDomain.drop(1)}")
-
-            for (url in urlVariants) {
+            for (url in cookieAddresses(rawUrl, baseDomain)) {
                 // getCookie returns "name1=val1; name2=val2; ..." or null if nothing is set.
                 val raw = manager.getCookie(url) ?: continue
                 raw.split(";").forEach rawCookie@{ pair ->

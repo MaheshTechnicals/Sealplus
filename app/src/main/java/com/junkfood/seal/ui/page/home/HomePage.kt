@@ -139,6 +139,7 @@ import com.junkfood.seal.util.SPONSOR_DIALOG_FREQUENCY
 import com.junkfood.seal.util.SPONSOR_DIALOG_LAST_SHOWN
 import com.junkfood.seal.util.SPONSOR_FREQ_OFF
 import com.junkfood.seal.util.SPONSOR_FREQ_WEEKLY
+import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.getErrorReport
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.matchUrlFromClipboard
@@ -777,6 +778,7 @@ fun HomePage(
                                 state = entry.state,
                                 showThumbnail = showThumbnails,
                                 downloader = downloader,
+                                onSignIn = onNavigateToCookieGeneratorPage,
                                 modifier = openGroups.rowAnimation(this),
                             )
                         entry is QueueEntry.Group && index < 0 ->
@@ -804,6 +806,7 @@ fun HomePage(
                                         state = part.state,
                                         showThumbnail = showThumbnails,
                                         downloader = downloader,
+                                        onSignIn = onNavigateToCookieGeneratorPage,
                                         modifier = modifier,
                                         part = place,
                                     )
@@ -926,6 +929,11 @@ fun HomePage(
         // Remembered because Config() reads preferences, and inside the if so that every open
         // starts from the saved choice.
         val dialogConfig = remember { Config() }
+        val openSignIn = { url: String ->
+            // An open sheet would bring the app back to Home.
+            dialogViewModel.postAction(Action.HideSheet)
+            onNavigateToCookieGeneratorPage(url)
+        }
         DownloadDialog(
             state = dialogState,
             sheetState = sheetState,
@@ -933,11 +941,8 @@ fun HomePage(
             preferences = preferences,
             onPreferencesUpdate = { preferences = it },
             onActionPost = { dialogViewModel.postAction(it) },
-            onNavigateToCookieGeneratorPage = { url ->
-                // An open sheet would bring the app back to Home.
-                dialogViewModel.postAction(Action.HideSheet)
-                onNavigateToCookieGeneratorPage(url)
-            },
+            onNavigateToCookieGeneratorPage = openSignIn,
+            onSignIn = openSignIn,
         )
     }
     
@@ -1237,6 +1242,7 @@ private fun QueuedDownload(
     state: Task.State,
     showThumbnail: Boolean,
     downloader: DownloaderV2,
+    onSignIn: (String) -> Unit,
     modifier: Modifier = Modifier,
     part: GroupPart? = null,
 ) {
@@ -1263,6 +1269,7 @@ private fun QueuedDownload(
                 UiAction.Resume -> downloader.resume(task)
                 UiAction.Retry -> downloader.restart(task)
                 UiAction.ChooseProxy -> isChoosingProxy = true
+                UiAction.SignIn -> SiteAccess.signInPageOf(task.url)?.let(onSignIn)
                 is UiAction.CopyErrorReport -> {
                     clipboardManager.setText(
                         AnnotatedString(getErrorReport(action.throwable, task.url))
