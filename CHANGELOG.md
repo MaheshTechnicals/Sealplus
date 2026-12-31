@@ -64,6 +64,7 @@ Many options were in the app twice, and some of them on pages that only repeated
 
 ### 🐛 Fixes
 
+* **No Error After "Pause"** — A download that was paused, or stopped in another way, could now and then turn into "Download error" without any reason. And when it was resumed at once, the old and the new run could get in each other's way
 * **Crash at Every Start** — When a download with a very long ID was in the queue, which some sites of the in-app browser have, the app closed right after it was opened, every time. Such downloads work now, too: their file name was too long before
 * **Playlists and Channels with Cookies** — With cookies turned on, no playlist, channel or search of YouTube opened ("Unable to recognize tab page"), and SoundCloud did not work either. The app said that it is the browser of the phone, and these sites send a page for phones then, which yt-dlp cannot read
 * **"Too Many Requests" for Subtitles** — YouTube refuses the subtitles that it translates by machine, for example English for a video in Hindi, for a minute after a video is opened. That ended the whole download with an error. Now nothing fails because of a subtitle. YouTube refuses new visitors above all, so the app stays the same visitor, which should make most of the wait go away. If it still has to wait, the video is finished without waiting, and the subtitles follow with a card of their own

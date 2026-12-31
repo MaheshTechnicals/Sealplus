@@ -44,6 +44,7 @@ import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.YtDlpProcess
 import com.junkfood.seal.util.subtitlesToDownload
 import com.yausername.youtubedl_android.YoutubeDL
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.set
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 
 private const val TAG = "DownloaderV2"
@@ -802,6 +804,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         scope
             .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
+                waitForLastRun()
                 DownloadUtil.fetchVideoInfoFromUrl(
                         url = url,
                         playlistIndex = playlistIndex,
@@ -841,7 +844,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
                     }
                     .onFailure { throwable ->
+                        // The user has stopped it.
+                        if (!isActive) return@onFailure
+                        // Left over from an earlier run that was stopped. This one failed by itself,
+                        // but the library does not say why.
                         if (throwable is YoutubeDL.CanceledException) {
+                            if (downloadState is FetchingInfo) task.downloadState = Idle
                             return@onFailure
                         }
                         val networkUnavailable = !PreferenceUtil.isNetworkAvailableForDownload()
@@ -907,6 +915,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         scope
             .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
+                waitForLastRun()
                 val avoidRefusedClient = refusedTasks.remove(id)
                 var lateSubtitles = emptySet<String>()
                 DownloadUtil.downloadVideo(
@@ -951,7 +960,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         }
                     }
                     .onFailure { throwable ->
+                        // The user has stopped it.
+                        if (!isActive) return@onFailure
+                        // Left over from an earlier run that was stopped. This one failed by itself,
+                        // but the library does not say why.
                         if (throwable is YoutubeDL.CanceledException) {
+                            if (downloadState is Running) downloadState = ReadyWithInfo
                             return@onFailure
                         }
                         val retries = retryCountMap.getOrDefault(id, 0)
@@ -1095,14 +1109,36 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         }
     }
 
+    /** The runs that are ending. Two runs of one task would write to the same file. */
+    private val endingRuns = ConcurrentHashMap<String, Job>()
+
+    private fun Task.stopRun(state: DownloadState.Cancelable) {
+        endingRuns[id] = state.job
+        // First the job. Otherwise the last words of yt-dlp could still turn the task into an error.
+        state.job.cancel()
+        if (YtDlpProcess.stop(state.taskId)) return
+        // It may be about to start its process.
+        scope.launch {
+            repeat(10) {
+                delay(300)
+                if (state.job.isCompleted) return@launch
+                YtDlpProcess.stop(state.taskId)
+            }
+        }
+    }
+
+    private suspend fun Task.waitForLastRun() {
+        val run = endingRuns.remove(id) ?: return
+        withTimeoutOrNull(10_000) { run.join() }
+    }
+
     private fun Task.pauseForReason(
         preState: DownloadState.Cancelable,
         reason: PauseReason,
     ): Boolean {
         // A live stream cannot go on where it was. What is recorded so far becomes the file.
         if ((preState as? Running)?.stage == Stage.Live) return YtDlpProcess.finish(preState.taskId)
-        val res = YtDlpProcess.stop(preState.taskId)
-        preState.job.cancel()
+        stopRun(preState)
         val progress = if (preState is Running) preState.progress else null
         downloadState =
             DownloadState.Paused(action = preState.action, progress = progress, reason = reason)
@@ -1130,8 +1166,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         retryCountMap.remove(id)
         when (val preState = downloadState) {
             is DownloadState.Cancelable -> {
-                val res = YtDlpProcess.stop(preState.taskId)
-                preState.job.cancel()
+                stopRun(preState)
                 val progress = if (preState is Running) preState.progress else null
                 NotificationUtil.cancelNotification(notificationId)
                 downloadState =
@@ -1190,6 +1225,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         scope
             .launch(ytDlpDispatcher, CoroutineStart.LAZY) {
                 App.librariesReady.join()
+                waitForLastRun()
                 CommandLogs.clear(id)
                 DownloadUtil.executeCustomCommandTask(
                         url,
@@ -1201,7 +1237,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                         showProgress(progress, secondsLeft, line)
                     }
                     .onFailure { throwable ->
+                        // The user has stopped it.
+                        if (!isActive) return@onFailure
+                        // Left over from an earlier run that was stopped. This one failed by itself,
+                        // but the library does not say why.
                         if (throwable is YoutubeDL.CanceledException) {
+                            if (downloadState is Running) downloadState = Idle
                             return@onFailure
                         }
                         CommandLogs.add(id, throwable.message.orEmpty())
