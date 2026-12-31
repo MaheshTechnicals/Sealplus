@@ -425,7 +425,7 @@ object DownloadUtil {
                     else if (phone != null && SiteAccess.isUnknownPage(message) && SiteAccess.setDesktopOnly(url))
                         // The last header counts.
                         request.addOption("--add-header", desktopUserAgent(phone))
-                    else if (!CountryAccess.tryOtherWay(url, message, mayBeUnreachable = true))
+                    else if (!CountryAccess.tryOtherWay(url, message))
                         throw mostHelpful(firstError, error)
                     if (firstError == null) firstError = error
                 }
@@ -528,7 +528,7 @@ object DownloadUtil {
     private fun optionsOf(url: String, preferences: DownloadPreferences): List<String> =
         YoutubeDLRequest(url)
             .apply { preferences.copy(cookies = false).infoOptions(url, null).site(this) }
-            .buildCommand() + "cookies: ${preferences.cookies}" + "proxy: ${CountryAccess.choiceFor(url)}"
+            .buildCommand() + "cookies: ${preferences.cookies}" + "proxy: ${ProxySwitch.active?.id}"
 
     private fun choiceOf(preferences: DownloadPreferences): List<String> =
         YoutubeDLRequest(emptyList<String>())

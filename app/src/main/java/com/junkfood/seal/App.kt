@@ -54,6 +54,8 @@ import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.SDCARD_URI
 import com.junkfood.seal.util.SERVICE_WORKERS_REMOVED
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
+import com.junkfood.seal.util.ProxySwitch
+import com.junkfood.seal.util.SwitchedClient
 import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.VIDEO_DIRECTORY
 import com.junkfood.seal.util.YT_DLP_VERSION
@@ -87,7 +89,7 @@ class App : Application(), SingletonImageLoader.Factory {
      * (returning 403) still serve the image.
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        val callFactory = {
+        val client = SwitchedClient {
             OkHttpClient.Builder()
                 .addNetworkInterceptor(
                     Interceptor { chain ->
@@ -108,7 +110,7 @@ class App : Application(), SingletonImageLoader.Factory {
                 .build()
         }
         return ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = callFactory)) }
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
             .crossfade(true)
             .build()
     }
@@ -172,6 +174,8 @@ class App : Application(), SingletonImageLoader.Factory {
                         FileUtil.writeContentToFile(it, getCookiesFile())
                     }
                 }
+                // It may have stopped working since the app was closed.
+                ProxySwitch.check()
                 UpdateUtil.deleteOutdatedApk()
                 FastYtDlp.prepare(this@App)
             } catch (th: Throwable) {

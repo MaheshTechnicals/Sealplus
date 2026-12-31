@@ -62,7 +62,7 @@ object ThumbnailUtil {
     // "this video has no maxres thumbnail, fall back to a lower tier".
     private const val MAXRES_MIN_BYTES = 2_000L
 
-    private val httpClient: OkHttpClient by lazy {
+    private val httpClient = SwitchedClient {
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)

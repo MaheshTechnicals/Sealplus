@@ -1,11 +1,11 @@
 package com.junkfood.seal.util
 
+import android.content.Context
 import com.junkfood.seal.App
+import com.junkfood.seal.R
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
-import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
-import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
 import java.security.MessageDigest
 import java.util.Locale
@@ -33,24 +33,23 @@ data class SavedProxy(
     val countryName: String
         get() = countryNameOf(country)
 
+    /** "United States", or the address as long as nobody knows the country. */
+    val label: String
+        get() = countryName.ifEmpty { address.hostAndPort }
+
     /** "🇺🇸" */
     val flag: String
-        get() =
+        get() = flagOf(country)
+
+    companion object {
+        fun flagOf(country: String): String =
             if (country.length != 2) "🌐"
             else country.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
 
-    companion object {
         fun countryNameOf(code: String): String =
             if (code.isEmpty()) ""
             else Locale.Builder().setRegion(code).build().displayCountry.ifEmpty { code }
     }
-}
-
-/** When a proxy is used without being asked for. The numbers are saved. */
-enum class ProxyUse(val id: Int) {
-    Never(0),
-    WhenBlocked(1),
-    Always(2),
 }
 
 /** The proxies of the user. They are stored in the app only, and are not part of any backup. */
@@ -64,18 +63,12 @@ object ProxyStore {
     val list: List<SavedProxy>
         get() = state.value
 
-    private val favourite = MutableStateFlow(PROXY_DEFAULT.getString())
-    val favouriteId: StateFlow<String> = favourite.asStateFlow()
+    private val selection = MutableStateFlow(PROXY_SELECTED.getString())
+    val selectedId: StateFlow<String> = selection.asStateFlow()
 
-    /** The one to use when nobody has chosen. */
-    val default: SavedProxy?
-        get() = find(favourite.value) ?: list.firstOrNull { it.works } ?: list.firstOrNull()
-
-    var use: ProxyUse
-        get() = ProxyUse.entries.firstOrNull { it.id == PROXY_USE.getInt() } ?: ProxyUse.WhenBlocked
-        set(value) {
-            PROXY_USE.updateInt(value.id)
-        }
+    /** The one that was used last. Before that, the best guess. */
+    val selected: SavedProxy?
+        get() = find(selection.value) ?: list.firstOrNull { it.works } ?: list.firstOrNull()
 
     /** Only sends through a proxy what needs it. The file often comes without one. */
     var savesData: Boolean
@@ -103,6 +96,12 @@ object ProxyStore {
         }
     }
 
+    fun forgetChoices() =
+        synchronized(savedChoices) {
+            savedChoices.clear()
+            PROXY_CHOICES.updateString("")
+        }
+
     fun recallChoice(url: String): String? = synchronized(savedChoices) { savedChoices[keyOf(url)] }
 
     private fun keyOf(url: String): String =
@@ -110,9 +109,9 @@ object ProxyStore {
 
     fun find(id: String?): SavedProxy? = list.firstOrNull { it.id == id }
 
-    fun setDefault(id: String) {
-        favourite.value = id
-        PROXY_DEFAULT.updateString(id)
+    fun select(id: String) {
+        selection.value = id
+        PROXY_SELECTED.updateString(id)
     }
 
     /** Adds [proxy], or replaces the one with its id. The same address is not kept twice. */
@@ -120,16 +119,6 @@ object ProxyStore {
 
     /** Changes a proxy that is still in the list. */
     fun update(proxy: SavedProxy) = change { list -> list.map { if (it.id == proxy.id) proxy else it } }
-
-    /** For [proxy] after a download could not use it. It is tested again: it may just have been busy. */
-    fun reportBroken(proxy: SavedProxy) {
-        update(proxy.copy(works = false))
-        App.applicationScope.launch(Dispatchers.IO) {
-            val tested = test(proxy).getOrNull() ?: return@launch
-            // The user may have changed it in the meantime.
-            if (find(proxy.id)?.address == proxy.address) update(tested)
-        }
-    }
 
     fun removeBroken() = change { list -> list.filter { it.works } }
 
@@ -150,4 +139,14 @@ object ProxyStore {
             val country = CountryAccess.countryOf(proxy.address)
             proxy.copy(country = country, works = true, millis = (System.nanoTime() - start) / 1_000_000)
         }
+}
+
+/** Why a test failed, in words that help. */
+internal fun Context.proxyErrorText(error: Throwable): String {
+    val message = error.message.orEmpty()
+    return when {
+        message.contains("407") || message.contains("authentication", ignoreCase = true) ||
+            message.contains("SOCKS: ", ignoreCase = true) -> getString(R.string.proxy_wrong_account)
+        else -> getString(R.string.proxy_fails, message.ifEmpty { error.javaClass.simpleName })
+    }
 }

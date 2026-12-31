@@ -48,7 +48,8 @@ import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.MessageBarHost
-import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
+import com.junkfood.seal.ui.page.proxy.ProxyPickerDialog
+import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
 import kotlinx.coroutines.launch
@@ -126,14 +127,19 @@ fun BrowserPage(
             }
 
             override fun offerProxy(tab: BrowserTab) {
-                if (tab !== BrowserSession.current || BrowserProxy.current != null) return
-                if (!BrowserProxy.isSupported) return
+                if (tab !== BrowserSession.current || !BrowserProxy.isSupported) return
+                val isOn = ProxySwitch.active != null
+                // Perhaps it is the proxy that does not answer. The page opens again with another one.
+                if (isOn) ProxySwitch.check()
                 scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val result =
                         snackbar.showSnackbar(
                             message = context.getString(R.string.browser_site_blocked),
-                            actionLabel = context.getString(R.string.browser_use_proxy),
+                            actionLabel =
+                                context.getString(
+                                    if (isOn) R.string.proxy_choose else R.string.browser_use_proxy
+                                ),
                             duration = SnackbarDuration.Long,
                         )
                     if (result == SnackbarResult.ActionPerformed && overlay == null)
@@ -153,7 +159,14 @@ fun BrowserPage(
         }
     }
 
-    remember { BrowserProxy.applySettings() }
+    val proxy by ProxySwitch.activeFlow.collectAsStateWithLifecycle(ProxySwitch.active)
+    // No page is loaded before the proxy is set. The first one would see the address of the user.
+    var isReady by remember { mutableStateOf(false) }
+    LaunchedEffect(proxy?.address) {
+        if (proxy != null && !BrowserProxy.isSupported) context.makeToast(R.string.browser_no_proxy)
+        BrowserProxy.use(proxy)
+        if (isReady) BrowserSession.current?.openAgain() else isReady = true
+    }
     val signInTab = remember {
         signInUrl?.let {
             // Douyin's login page sends mobile browsers straight to the download page of its app
@@ -166,10 +179,10 @@ fun BrowserPage(
         else if (BrowserSession.current == null) BrowserSession.open(BrowserTab(HOME_URL))
     }
     val tab = BrowserSession.current ?: return
-    LaunchedEffect(tab) {
+    LaunchedEffect(tab, isReady) {
         editedAddress = null
         isFinding = false
-        tab.load(context, host)
+        if (isReady) tab.load(context, host)
     }
 
     // A page that nobody sees must not keep the phone awake.
@@ -220,7 +233,6 @@ fun BrowserPage(
     }
 
     fun downloadThisPage() {
-        BrowserProxy.carryOver(tab.pageUrl)
         onDownloadPage(tab.pageUrl)
     }
 
@@ -381,15 +393,8 @@ fun BrowserPage(
                 )
             }
         Overlay.ChooseProxy ->
-            ProxyPickerDialog(
-                selectedId = BrowserProxy.current?.id,
-                canPickNone = true,
-                onPick = {
-                    overlay = null
-                    BrowserProxy.choose(it) { tab.openAgain() }
-                },
-                onDismiss = { overlay = null },
-            )
+            // The page opens again by itself.
+            ProxyPickerDialog(canTurnOff = true, onDismiss = { overlay = null })
         Overlay.ClearData ->
             ClearDataDialog(onDismiss = { overlay = null }, onCleared = { tab.webView?.clearCache(true) })
         is Overlay.LongPress ->

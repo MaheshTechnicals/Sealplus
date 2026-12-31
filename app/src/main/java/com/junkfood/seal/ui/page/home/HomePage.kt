@@ -115,7 +115,8 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Ac
 import com.junkfood.seal.ui.page.downloadv2.configure.FormatPage
 import com.junkfood.seal.ui.page.downloadv2.configure.PlaylistSelectionPage
 import com.junkfood.seal.ui.page.downloadv2.configure.SubtitlePage
-import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
+import com.junkfood.seal.ui.page.proxy.ProxyButton
+import com.junkfood.seal.ui.page.proxy.ProxyPickerDialog
 import com.junkfood.seal.ui.page.videolist.HistoryDialogs
 import com.junkfood.seal.ui.page.videolist.HistoryFile
 import com.junkfood.seal.ui.page.videolist.HistoryRow
@@ -124,7 +125,6 @@ import com.junkfood.seal.ui.page.videolist.rememberHistoryListState
 import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.BATTERY_POPUP_HIDDEN
 import com.junkfood.seal.util.BatteryUtil
-import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.DISABLE_PREVIEW
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
@@ -159,6 +159,7 @@ fun HomePage(
     onNavigateToDownloads: () -> Unit,
     onNavigateToSupport: () -> Unit,
     onNavigateToBrowser: () -> Unit,
+    onNavigateToProxy: () -> Unit,
     onNavigateToCookieGeneratorPage: (String) -> Unit,
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
@@ -655,6 +656,7 @@ fun HomePage(
                     }
                 },
                 actions = {
+                    ProxyButton(onClick = onNavigateToProxy)
                     IconButton(onClick = onNavigateToBrowser) {
                         Icon(Icons.Outlined.Language, stringResource(R.string.browser_title))
                     }
@@ -1167,16 +1169,10 @@ private fun QueuedDownload(
 
     if (isChoosingProxy) {
         ProxyPickerDialog(
-            selectedId = CountryAccess.proxyFor(task.url)?.id,
             errorMessage = (state.downloadState as? Task.DownloadState.Error)?.throwable?.message,
-            onPick = { proxy ->
-                isChoosingProxy = false
-                CountryAccess.choose(task.url, proxy?.id)
-                CountryAccess.copyWay(task.url, state.videoInfo?.originalUrl)
-                CountryAccess.copyWay(task.url, state.videoInfo?.webpageUrl)
-                downloader.restart(task)
-            },
             onDismiss = { isChoosingProxy = false },
+            // The queue only does that by itself when it is another proxy than before.
+            onConnected = { downloader.restart(task) },
         )
     }
 

@@ -1,6 +1,8 @@
 package com.junkfood.seal.util
 
+import java.io.InterruptedIOException
 import java.net.Authenticator
+import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.PasswordAuthentication
 import java.net.Proxy
@@ -13,94 +15,59 @@ import okhttp3.Request
 
 /**
  * Videos that a site only shows in some countries. Nearly all sites look at the IP address, so such
- * a video needs a connection from another country: a VPN, which this app does not notice, or one of
- * the proxies in [ProxyStore]. A few sites believe the header X-Forwarded-For instead.
+ * a video needs a connection from another country: a VPN, which this app does not notice, or a
+ * proxy, see [ProxySwitch]. A few sites believe the header X-Forwarded-For instead.
  */
 object CountryAccess {
     private sealed interface Way {
-        /** As if there was no proxy. */
-        data object Direct : Way
-
         /** Only says that the request comes from another country. */
         data object Header : Way
 
+        /** The proxy that is on has changed. This link uses it like everything else. */
+        data object Again : Way
+
+        /** Another proxy than the one that is on, because that is in the wrong country for it. */
         data class Through(val proxyId: String) : Way
     }
 
     /** What is tried for a link after it was refused. */
     private val ways: MutableMap<String, Way> = ConcurrentHashMap()
 
-    /** What the user has chosen for a link. */
-    private val choices: MutableMap<String, Way> = ConcurrentHashMap()
-
     /** Why a link was refused, and which proxies have not worked for it. */
-    private class Search(
-        val message: String?,
-        val tried: Set<String> = emptySet(),
-        val attempts: Int = 1,
-    )
+    private class Search(val message: String?, val tried: Set<String>, val attempts: Int)
 
     private val searches = ConcurrentHashMap<String, Search>()
 
-    /**
-     * Downloads [url] through the proxy with [proxyId]. When that is null, the settings decide,
-     * except for "all downloads": this one then goes without a proxy.
-     */
-    fun choose(url: String, proxyId: String?) {
-        ways.remove(url)
-        searches.remove(url)
-        when {
-            proxyId != null -> choices[url] = Way.Through(proxyId)
-            ProxyStore.use == ProxyUse.Always -> choices[url] = Way.Direct
-            else -> choices.remove(url)
-        }
-        remember(url)
+    /** The proxy that yt-dlp was last given for a link. */
+    private val usedProxies = ConcurrentHashMap<String, String>()
+
+    fun usesProxy(url: String?): Boolean = url != null && usedProxies.containsKey(url)
+
+    /** For when the user has turned on another proxy, or none. */
+    fun forgetWays() {
+        ways.clear()
+        searches.clear()
+        ProxyStore.forgetChoices()
     }
 
     /** A download that is continued after the app was closed takes the same way again. */
     private fun remember(url: String) =
-        ProxyStore.rememberChoice(
-            url,
-            when (val way = choices[url] ?: ways[url]) {
-                is Way.Through -> (if (url in choices) CHOSEN else TRIED) + way.proxyId
-                Way.Direct -> CHOSEN
-                Way.Header,
-                null -> null
-            },
-        )
+        ProxyStore.rememberChoice(url, (ways[url] as? Way.Through)?.let { TRIED + it.proxyId })
 
     private fun recall(url: String) {
-        if (url in choices || url in ways) return
-        val saved = ProxyStore.recallChoice(url) ?: return
-        val id = saved.drop(1)
-        when {
-            saved == CHOSEN -> choices[url] = Way.Direct
-            saved.startsWith(CHOSEN) -> choices[url] = Way.Through(id)
-            else -> ways[url] = Way.Through(id)
-        }
+        if (url in ways) return
+        val saved = ProxyStore.recallChoice(url)?.takeIf { it.startsWith(TRIED) } ?: return
+        ways[url] = Way.Through(saved.drop(1))
     }
 
-    private const val CHOSEN = "="
     private const val TRIED = "~"
 
-    /** Changes when the user chooses another way for [url], but not when the app tries one. */
-    fun choiceFor(url: String): String {
-        recall(url)
-        return choices[url]?.toString()
-            ?: ProxyStore.default?.id.takeIf { ProxyStore.use == ProxyUse.Always }.orEmpty()
-    }
-
-    /** The proxy that is used for [url] now. */
+    /** The proxy that is used for [url] now. None while the switch is off. */
     fun proxyFor(url: String): SavedProxy? {
+        val active = ProxySwitch.active ?: return null
         recall(url)
-        val chosen = choices[url]
-        if (chosen == Way.Direct) return null
         // It may have been removed from the list in the meantime.
-        (chosen as? Way.Through)?.let { ProxyStore.find(it.proxyId) }?.let { return it }
-        if (ProxyStore.use == ProxyUse.Always) return ProxyStore.default
-        return (ways[url] as? Way.Through)
-            ?.takeIf { ProxyStore.use == ProxyUse.WhenBlocked }
-            ?.let { ProxyStore.find(it.proxyId) }
+        return (ways[url] as? Way.Through)?.let { ProxyStore.find(it.proxyId) } ?: active
     }
 
     private val blockedRegex =
@@ -116,10 +83,13 @@ object CountryAccess {
     fun isBlocked(message: String?): Boolean = message != null && blockedRegex.containsMatchIn(message)
 
     private val unreachableRegex =
-        Regex("Connection reset|Connection refused|timed out|getaddrinfo|Failed to resolve|UNEXPECTED_EOF")
+        Regex(
+            "Connection (reset|refused|aborted|broken)|RemoteDisconnected|Remote end closed|timed out|" +
+                "getaddrinfo|Failed to resolve|UNEXPECTED_EOF|EOF occurred"
+        )
 
-    /** Internet providers block whole sites like this. It can also just be a bad connection. */
-    fun isUnreachable(message: String?): Boolean =
+    /** There was no answer. That can be the site, the connection, or a proxy that has died. */
+    internal fun isUnreachable(message: String?): Boolean =
         message != null && unreachableRegex.containsMatchIn(message)
 
     private val proxyErrorRegex =
@@ -154,19 +124,15 @@ object CountryAccess {
 
     /**
      * The best of [proxies] for a link that was refused with [message], or null when none can help.
-     * [default] is the one that the user prefers. It comes last while it is broken, because waiting
-     * for it takes long.
+     * If the site does not name any countries, those in [country] come first.
      */
-    internal fun bestOf(
-        proxies: List<SavedProxy>,
-        default: SavedProxy?,
-        message: String?,
-    ): SavedProxy? {
-        val fastest = compareByDescending<SavedProxy> { it.works }.thenBy { it.millis }
-        if (countryListIn(message) == null)
-            return default?.takeIf { it in proxies && (it.works || proxies.none { p -> p.works }) }
-                ?: proxies.minWithOrNull(fastest)
-        return proxies.filter { isAvailableIn(it.country, message) }.minWithOrNull(fastest)
+    internal fun bestOf(proxies: List<SavedProxy>, country: String, message: String?): SavedProxy? {
+        val best =
+            compareByDescending<SavedProxy> { it.works }
+                .thenByDescending { country.isNotEmpty() && it.country == country }
+                .thenBy { it.millis }
+        if (countryListIn(message) == null) return proxies.minWithOrNull(best)
+        return proxies.filter { isAvailableIn(it.country, message) }.minWithOrNull(best)
             // Nobody knows where these are.
             ?: proxies.firstOrNull { it.country.isEmpty() }
     }
@@ -177,6 +143,7 @@ object CountryAccess {
      */
     fun optionsFor(url: String, needsHttp: Boolean = false): List<Pair<String, String>> {
         val proxy = proxyFor(url)
+        if (proxy != null) usedProxies[url] = proxy.id else usedProxies.remove(url)
         return when {
             proxy != null -> {
                 val address = if (needsHttp) ProxyBridge.httpAddressOf(proxy.address) else proxy.address
@@ -187,7 +154,7 @@ object CountryAccess {
                 }
             }
             // The country does not matter much: this is only tried when the site does not say one.
-            url !in choices && ways[url] == Way.Header -> listOf("--xff" to "US")
+            ways[url] == Way.Header -> listOf("--xff" to "US")
             else -> emptyList()
         }
     }
@@ -196,10 +163,8 @@ object CountryAccess {
      * Chooses another way to open [url] after it failed with [message]. Returns false when there is
      * none left. [optionsFor] knows the new way.
      */
-    fun tryOtherWay(url: String, message: String?, mayBeUnreachable: Boolean = false): Boolean {
-        // The user can choose again.
-        if (url in choices && proxyFor(url) != null || choices[url] == Way.Direct) return false
-        val next = findOtherWay(url, message, mayBeUnreachable)
+    fun tryOtherWay(url: String, message: String?): Boolean {
+        val next = findOtherWay(url, message)
         if (next == null) {
             // With a VPN or another proxy, the next try starts from the beginning.
             ways.remove(url)
@@ -209,43 +174,52 @@ object CountryAccess {
         return next != null
     }
 
-    private fun findOtherWay(url: String, message: String?, mayBeUnreachable: Boolean): Way? {
-        if (ProxyStore.use == ProxyUse.Always && ProxyStore.default != null) return null
-        val current = ways[url]
-        if (current is Way.Through) {
-            val search = searches[url] ?: Search(message)
-            val proxy = ProxyStore.find(current.proxyId)
-            val useless =
-                when {
-                    // Without any internet, no proxy can be reached.
-                    isProxyError(message) && PreferenceUtil.isNetworkAvailable() -> {
-                        proxy?.let { ProxyStore.reportBroken(it) }
-                        setOf(current.proxyId)
-                    }
-                    // The country is the wrong one as well.
-                    isBlocked(message) ->
-                        ProxyStore.list.filter { it.country == proxy?.country }.map { it.id }.toSet() + current.proxyId
-                    else -> return null
-                }
-            if (search.attempts >= MAX_ATTEMPTS) return null
-            searches[url] = Search(search.message, search.tried + useless, search.attempts + 1)
-            return bestOf(
-                    ProxyStore.list.filter { it.works && it.id !in search.tried + useless },
-                    ProxyStore.default,
-                    search.message,
-                )
-                ?.let { Way.Through(it.id) }
-        }
-        val isBlocked = isBlocked(message)
-        if (!isBlocked && !(mayBeUnreachable && isUnreachable(message)) || current != null) return null
-        searches[url] = Search(message)
-        return when {
-            ProxyStore.use == ProxyUse.WhenBlocked && ProxyStore.list.isNotEmpty() ->
-                bestOf(ProxyStore.list, ProxyStore.default, message)?.let { Way.Through(it.id) }
+    private fun findOtherWay(url: String, message: String?): Way? {
+        val proxy = proxyFor(url)
+        if (proxy == null) {
             // For known countries, yt-dlp has already tried the header.
-            !isBlocked || ignoresHeader(url) || countryListIn(message) != null -> null
-            else -> Way.Header
+            val canHelp =
+                isBlocked(message) && ways[url] == null && !ignoresHeader(url) && countryListIn(message) == null
+            return if (canHelp) Way.Header else null
         }
+        // Without any internet, no proxy can be reached.
+        val hasNoAnswer =
+            (isProxyError(message) || isUnreachable(message)) && PreferenceUtil.isNetworkAvailable()
+        val isSameAsBefore = usedProxies[url].let { it == null || it == proxy.id }
+        val isActive = proxy.id == ProxySwitch.active?.id
+        val useless =
+            when {
+                // Another download has already found out that the old one was broken.
+                hasNoAnswer && !isSameAsBefore -> emptySet()
+                hasNoAnswer && isActive && ProxySwitch.replaceIfBroken() -> emptySet()
+                // It works, but not for this site. Or there is no other one.
+                hasNoAnswer && isActive ->
+                    if (isProxyError(message)) setOf(proxy.id) else return null
+                hasNoAnswer -> {
+                    ProxySwitch.reportBroken(proxy)
+                    setOf(proxy.id)
+                }
+                // The country is the wrong one as well.
+                isBlocked(message) ->
+                    ProxyStore.list
+                        .filter { proxy.country.isNotEmpty() && it.country == proxy.country }
+                        .map { it.id }
+                        .toSet() + proxy.id
+                else -> return null
+            }
+        val old = searches[url]
+        val search =
+            Search(
+                // The answer that names the countries says more than the ones after it.
+                message = listOf(message, old?.message).firstOrNull { countryListIn(it) != null } ?: message,
+                tried = old?.tried.orEmpty() + useless,
+                attempts = (old?.attempts ?: 0) + 1,
+            )
+        if (search.attempts >= MAX_ATTEMPTS) return null
+        searches[url] = search
+        if (useless.isEmpty()) return Way.Again
+        return bestOf(ProxyStore.list.filter { it.works && it.id !in search.tried }, proxy.country, search.message)
+            ?.let { Way.Through(it.id) }
     }
 
     private const val MAX_ATTEMPTS = 4
@@ -254,9 +228,10 @@ object CountryAccess {
     fun copyWay(from: String, to: String?) {
         if (to == null || to == from) return
         recall(from)
-        ways[from]?.let { ways[to] = it }
-        choices[from]?.let { choices[to] = it }
-        if (from in ways || from in choices) remember(to)
+        ways[from]?.let {
+            ways[to] = it
+            remember(to)
+        }
     }
 
     /** These sites only look at the IP address. Trying the header would just take longer. */
@@ -307,8 +282,7 @@ object CountryAccess {
     fun countryOf(proxy: ProxyAddress): String {
         val client =
             OkHttpClient.Builder()
-                .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
+                .callTimeout(12, TimeUnit.SECONDS)
                 .via(proxy)
                 .build()
         fun ask(host: String): String {
@@ -318,9 +292,13 @@ object CountryAccess {
                 countryIn(it.body!!.string()) ?: error("No country")
             }
         }
-        // Some providers block single sites. The error of the first one says more.
         return runCatching { ask("www.cloudflare.com") }
-            .recoverCatching { first -> runCatching { ask("one.one.one.one") }.getOrElse { throw first } }
+            .recoverCatching { first ->
+                // Nobody is there, or it is far too slow. Asking again would only take longer.
+                if (first is ConnectException || first is InterruptedIOException) throw first
+                // Some providers block single sites. The error of the first one says more.
+                runCatching { ask("one.one.one.one") }.getOrElse { throw first }
+            }
             .getOrThrow()
     }
 

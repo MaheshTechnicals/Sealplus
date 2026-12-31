@@ -30,6 +30,7 @@ import com.junkfood.seal.download.Task.RestartableAction.FetchInfo
 import com.junkfood.seal.download.Task.TypeInfo
 import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CountryAccess
+import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
@@ -57,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -137,6 +139,9 @@ interface DownloaderV2 {
 
     fun cleanup() {}
 }
+
+internal fun DownloadState.needsProxy(url: String): Boolean =
+    this is DownloadState.Error && SiteAccess.needOf(throwable.message, url)?.isAboutProxy == true
 
 internal fun DownloadState.needsSignIn(url: String): Boolean =
     this is DownloadState.Error && SiteAccess.needOf(throwable.message, url)?.isAboutSignIn == true
@@ -370,6 +375,15 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     doYourWork()
                     updateForegroundService()
                 }
+        }
+
+        // The switch for proxies counts for what is in the queue as well.
+        scope.launch {
+            ProxySwitch.activeFlow
+                .map { it?.id }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { if (it == null) goOnWithoutProxy() else retryWithProxy() }
         }
 
         // Finished tasks leave the queue once history shows them. Without this, an item deleted
@@ -789,6 +803,24 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             }
         }
     }
+
+    /** What still comes through the proxy stops and goes on from where it was. */
+    private fun goOnWithoutProxy() {
+        taskStateMap.toMap().forEach { (task, state) ->
+            val downloadState = state.downloadState as? DownloadState.Cancelable ?: return@forEach
+            // These do not load anything any more, or would end.
+            val stage = (downloadState as? Running)?.stage
+            if (stage == Stage.Live || stage == Stage.Merging || stage == Stage.Processing) return@forEach
+            val info = state.videoInfo
+            if (listOf(task.url, info?.originalUrl, info?.webpageUrl).none(CountryAccess::usesProxy)) return@forEach
+            if (task.pauseForReason(downloadState, PauseReason.User)) task.resumeImpl()
+        }
+    }
+
+    private fun retryWithProxy() =
+        taskStateMap.toMap().forEach { (task, state) ->
+            if (state.downloadState.needsProxy(task.url)) task.restartImpl()
+        }
 
     private fun Task.queuedStateFor(action: Task.RestartableAction): DownloadState =
         queuedState(type = type, hasInfo = info != null, action = action)

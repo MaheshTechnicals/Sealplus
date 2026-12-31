@@ -19,7 +19,6 @@ object Route {
     const val DARK_THEME = "dark_theme"
     const val DOWNLOAD_FORMAT = "download_format"
     const val NETWORK_PREFERENCES = "network_preferences"
-    const val COUNTRY_ACCESS = "country_access"
     const val COOKIE_PROFILE = "cookie_profile"
     const val COOKIE_GENERATOR_WEBVIEW = "cookie_webview"
     const val SUBTITLE_PREFERENCES = "subtitle_preferences"
@@ -39,6 +38,7 @@ object Route {
     const val COMMENT_DOWNLOAD = "comment_download"
     const val COMMENT_DETAIL = "comment_detail"
     const val BROWSER = "browser"
+    const val PROXY = "proxy"
 
     const val TEMPLATE_ID = "template_id"
     const val VIDEO_INFO_ID = "video_info_id"

@@ -89,8 +89,10 @@ import com.junkfood.seal.ui.page.settings.command.CommandTemplateDialog
 import com.junkfood.seal.ui.page.settings.command.TemplatePickerDialog
 import com.junkfood.seal.ui.page.settings.format.FormatSortingDialog
 import com.junkfood.seal.ui.page.settings.network.CookiesQuickSettingsDialog
-import com.junkfood.seal.ui.page.settings.network.ProxyEditDialog
-import com.junkfood.seal.ui.page.settings.network.ProxySelector
+import com.junkfood.seal.ui.page.proxy.ProxyEditDialog
+import com.junkfood.seal.ui.page.proxy.ProxySelector
+import com.junkfood.seal.ui.page.proxy.activeProxy
+import com.junkfood.seal.ui.page.proxy.switchProxy
 import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CUSTOM_COMMAND
@@ -115,7 +117,7 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
-import com.junkfood.seal.util.ProxyStore
+import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.SiteAccess
@@ -263,7 +265,7 @@ private fun ErrorPage(
         var userName by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
         if (need?.isAboutProxy == true) {
-            CountryFields(url = url, need = need, message = state.throwable.message)
+            CountryFields(need = need, message = state.throwable.message) { onActionPost(state.action) }
         } else if (need?.isAboutSignIn == true) {
             val signInPage = remember(url) { SiteAccess.signInPageOf(url) }
             SignInNote(
@@ -318,8 +320,7 @@ private fun ErrorPage(
 
 /** For a video that its site does not show in this country. */
 @Composable
-private fun CountryFields(url: String, need: SiteAccess.Need, message: String?) {
-    var chosenId by remember(url) { mutableStateOf(CountryAccess.proxyFor(url)?.id) }
+private fun CountryFields(need: SiteAccess.Need, message: String?, onConnected: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -354,46 +355,50 @@ private fun CountryFields(url: String, need: SiteAccess.Need, message: String?) 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ProxySelector(
-            selectedId = chosenId,
-            onSelect = {
-                chosenId = it.id
-                CountryAccess.choose(url, it.id)
-            },
             modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
             errorMessage = message,
+            onConnected = onConnected,
         )
     }
 }
 
-/** Lets the user download [urls] through a proxy from the start, for example for another country. */
+/** The switch of the whole app, where it is needed. */
 @Composable
-private fun ProxyChoice(urls: List<String>, chosenId: String?, onChoose: (String?) -> Unit) {
+private fun ProxyChoice() {
+    val context = LocalContext.current
+    val active by activeProxy()
+    val connectingId by ProxySwitch.connectingId.collectAsStateWithLifecycle()
     var isAdding by remember { mutableStateOf(false) }
-
-    fun choose(id: String?) {
-        urls.forEach { CountryAccess.choose(it, id) }
-        onChoose(id)
-    }
+    val isOn = active != null || connectingId != null
 
     OptionRow(
-        title = stringResource(R.string.proxy_use_one),
-        description = stringResource(R.string.proxy_use_one_desc),
+        title = stringResource(R.string.proxy),
+        description =
+            stringResource(
+                when {
+                    connectingId != null -> R.string.proxy_connecting
+                    active != null -> R.string.proxy_on_desc
+                    else -> R.string.proxy_use_one_desc
+                }
+            ),
         modifier =
-            Modifier.toggleable(value = chosenId != null, role = Role.Switch) { isOn ->
-                if (!isOn) choose(null)
-                else ProxyStore.default?.let { choose(it.id) } ?: run { isAdding = true }
+            Modifier.toggleable(value = isOn, role = Role.Switch) {
+                switchProxy(context, it, onAdd = { isAdding = true })
             },
     ) {
-        Switch(checked = chosenId != null, onCheckedChange = null)
+        Switch(checked = isOn, onCheckedChange = null)
     }
-    AnimatedVisibility(visible = chosenId != null) {
+    AnimatedVisibility(visible = active != null) {
         ProxySelector(
-            selectedId = chosenId,
-            onSelect = { choose(it.id) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)
         )
     }
-    if (isAdding) ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = { choose(it.id) })
+    if (isAdding) {
+        ProxyEditDialog(
+            onDismiss = { isAdding = false },
+            onSaved = { ProxySwitch.connect(context, it, isTested = it.works) },
+        )
+    }
 }
 
 /** For a site that wants an account. Without [onSignIn], the user has to do it in the settings. */
@@ -647,9 +652,8 @@ private fun ConfigurePage(
     val usePreset = !useFormatSelection || selectedType == Playlist
     val canProceed = selectedType in config.typeEntries
 
-    var proxyId by remember(url) { mutableStateOf(CountryAccess.proxyFor(url)?.id) }
-
-    LaunchedEffect(url, selectedType, preferences, proxyId) {
+    val proxy by activeProxy()
+    LaunchedEffect(url, selectedType, preferences, proxy?.address) {
         if (selectedType !in listOf(Audio, Video, Subtitles)) return@LaunchedEffect
         // Not for a sheet that was opened by mistake.
         delay(300)
@@ -751,7 +755,7 @@ private fun ConfigurePage(
                 FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
             }
             moreOptions(selectedType)
-            ProxyChoice(urls = listOf(url), chosenId = proxyId, onChoose = { proxyId = it })
+            ProxyChoice()
         }
         ActionButtons(
             canProceed = canProceed,
@@ -886,11 +890,7 @@ fun ConfigurePagePlaylistVariant(
                     Switch(checked = preferences.numberPlaylistFiles, onCheckedChange = null)
                 }
             }
-            if (urls.isNotEmpty()) {
-                var proxyId by
-                    remember(urls) { mutableStateOf(CountryAccess.proxyFor(urls.first())?.id) }
-                ProxyChoice(urls = urls, chosenId = proxyId, onChoose = { proxyId = it })
-            }
+            if (urls.isNotEmpty()) ProxyChoice()
         }
 
         ActionButtons(

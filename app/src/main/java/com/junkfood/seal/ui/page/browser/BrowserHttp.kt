@@ -1,8 +1,8 @@
 package com.junkfood.seal.ui.page.browser
 
 import android.webkit.CookieManager
-import com.junkfood.seal.util.CountryAccess.via
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.SwitchedClient
 import java.util.concurrent.TimeUnit
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -33,9 +33,9 @@ internal object BrowserHttp {
 
     /** For what the user asked for. Most requests only look something up: the timeouts are short. */
     val client: OkHttpClient
-        get() = BrowserProxy.current?.let { directClient.newBuilder().via(it.address).build() } ?: directClient
+        get() = switchedClient.current
 
-    private val directClient by lazy {
+    private val switchedClient = SwitchedClient {
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)

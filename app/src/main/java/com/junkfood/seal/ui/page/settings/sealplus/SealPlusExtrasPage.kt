@@ -8,7 +8,6 @@ import androidx.compose.material.icons.outlined.Downloading
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.VolunteerActivism
@@ -61,7 +60,6 @@ private val SponsorFrequencyTexts =
 fun SealPlusExtrasPage(
     onNavigateBack: () -> Unit,
     onNavigateToSecurity: () -> Unit = {},
-    onNavigateToCountryAccess: () -> Unit = {},
 ) {
     val downloader: DownloaderV2 = koinInject()
     var notificationSound by remember { mutableStateOf(NOTIFICATION_SOUND.getBoolean()) }
@@ -116,16 +114,6 @@ fun SealPlusExtrasPage(
                 },
                 valueRange = 1f..MAX_DOWNLOADS.toFloat(),
                 steps = MAX_DOWNLOADS - 2,
-            )
-        }
-
-        item { PreferenceSubtitle(text = stringResource(R.string.network)) }
-        item {
-            PreferenceItem(
-                title = stringResource(R.string.country_access),
-                description = stringResource(R.string.country_access_desc),
-                icon = Icons.Outlined.Public,
-                onClick = onNavigateToCountryAccess,
             )
         }
 

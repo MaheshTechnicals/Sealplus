@@ -418,6 +418,8 @@ private val unreachableErrors =
         WebViewClient.ERROR_IO,
         WebViewClient.ERROR_FAILED_SSL_HANDSHAKE,
         WebViewClient.ERROR_UNKNOWN,
+        // A proxy that does not answer.
+        WebViewClient.ERROR_PROXY_AUTHENTICATION,
     )
 
 private class TabWebViewClient(private val tab: BrowserTab, private val host: BrowserHost) :

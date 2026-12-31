@@ -442,8 +442,7 @@ private fun NothingDetected() {
 /**
  * One detected file. The names of such files say little, so the quality and the size come first.
  *
- * There is no picture: loading it would be a request of the app next to those of the browser, and
- * without the proxy of the browser.
+ * There is no picture: loading it would be a request of the app next to those of the browser.
  */
 @Composable
 private fun DetectedRow(

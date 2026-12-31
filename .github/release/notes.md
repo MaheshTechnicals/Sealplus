@@ -21,6 +21,11 @@ Sharing a link is simpler, playlists and batches are one card each, large files 
 * **"Sign in" on the failed download** — For X, Instagram, Facebook and YouTube, the app now says that a login is missing and opens the site for it. After "Done", the download starts again by itself
 * **A login is used at once** — Cookies are turned on after you sign in. Before, they stayed off
 
+### 🌍 One switch for the proxy
+
+* **At the top of Home** — Turn your proxy on or off for the whole app: downloads, the browser and pictures. The flag shows where you are connected
+* **It keeps going** — When a proxy stops working, the app connects to another one of your list
+
 ### ⚡ Speed
 
 * **Large files** — In our test, a file of 1.2 GB went from 50 to about 100 MB/s

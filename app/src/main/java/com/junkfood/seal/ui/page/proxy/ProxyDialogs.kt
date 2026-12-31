@@ -1,7 +1,8 @@
-package com.junkfood.seal.ui.page.settings.network
+package com.junkfood.seal.ui.page.proxy
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +52,6 @@ import androidx.core.text.isDigitsOnly
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
-import com.junkfood.seal.ui.component.DialogSingleChoiceItem
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.LoadingSpinner
 import com.junkfood.seal.ui.component.SealDialog
@@ -60,7 +61,9 @@ import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.ProxyAddress
 import com.junkfood.seal.util.ProxyStore
+import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.SavedProxy
+import com.junkfood.seal.util.proxyErrorText
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -72,29 +75,30 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** "United States", or the address as long as nobody knows the country. */
-internal fun SavedProxy.label(): String = countryName.ifEmpty { address.hostAndPort }
+/** The proxy that the whole app uses now, or null while the switch is off. */
+@Composable
+internal fun activeProxy(): State<SavedProxy?> =
+    ProxySwitch.activeFlow.collectAsStateWithLifecycle(ProxySwitch.active)
 
-/** "1.2.3.4:8080 · HTTP · 320 ms" */
+/** For every switch in the app that shows it. [onAdd] is called when there is no proxy yet. */
+internal fun switchProxy(context: Context, isOn: Boolean, onAdd: () -> Unit) {
+    when {
+        !isOn -> ProxySwitch.turnOff()
+        ProxyStore.selected == null -> onAdd()
+        else -> ProxySwitch.connect(context)
+    }
+}
+
+/** "1.2.3.4:8080 · 320 ms" */
 @Composable
 internal fun SavedProxy.details(): String =
     listOfNotNull(
             address.hostAndPort,
-            if (address.isSocks) "SOCKS5" else "HTTP",
+            "SOCKS5".takeIf { address.isSocks },
             if (works) stringResource(R.string.proxy_millis, millis)
             else stringResource(R.string.proxy_not_working),
         )
         .joinToString(" · ")
-
-/** Why a test failed, in words that help. */
-internal fun Context.proxyErrorText(error: Throwable): String {
-    val message = error.message.orEmpty()
-    return when {
-        message.contains("407") || message.contains("authentication", ignoreCase = true) ||
-            message.contains("SOCKS: ", ignoreCase = true) -> getString(R.string.proxy_wrong_account)
-        else -> getString(R.string.proxy_fails, message.ifEmpty { error.javaClass.simpleName })
-    }
-}
 
 /**
  * Adds a proxy, or changes [proxy]. "Save" tests it first, which also finds its country. One that
@@ -391,6 +395,7 @@ internal suspend fun testAndSave(proxies: List<SavedProxy>): Int =
 internal fun ProxyRow(
     proxy: SavedProxy,
     isSelected: Boolean,
+    isConnecting: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
@@ -405,15 +410,44 @@ internal fun ProxyRow(
                 .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(
-            selected = isSelected,
-            onClick = null,
-            modifier = Modifier.padding(end = 16.dp),
-        )
+        ProxyMark(isSelected = isSelected, isConnecting = isConnecting)
         ProxyText(proxy = proxy, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         actions()
     }
 }
+
+/** The first entry of such a list: no proxy. */
+@Composable
+internal fun ProxyOffRow(
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+                .heightIn(min = 52.dp)
+                .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProxyMark(isSelected = isSelected, isConnecting = false)
+        Text(
+            text = stringResource(R.string.proxy_without),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+@Composable
+private fun ProxyMark(isSelected: Boolean, isConnecting: Boolean) =
+    // Both are as wide, so the text beside them does not move.
+    Box(modifier = Modifier.padding(end = 16.dp).size(24.dp), contentAlignment = Alignment.Center) {
+        if (isConnecting) LoadingSpinner(size = 20.dp)
+        else RadioButton(selected = isSelected, onClick = null)
+    }
 
 /** The flag, the country, and the address below it. */
 @Composable
@@ -422,7 +456,7 @@ private fun ProxyText(proxy: SavedProxy, modifier: Modifier = Modifier) {
         Text(text = proxy.flag, style = MaterialTheme.typography.titleLarge)
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
-                text = proxy.label(),
+                text = proxy.label,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -441,19 +475,22 @@ private fun ProxyText(proxy: SavedProxy, modifier: Modifier = Modifier) {
 }
 
 /**
- * Lets the user choose one of the saved proxies, or add one. [onPick] gets null for "No proxy",
- * which is only offered when [canPickNone]. [errorMessage] is what the site said: the proxies in
- * countries that it allows come first.
+ * Turns on one of the saved proxies, or a new one, for the whole app. The dialog stays open until
+ * the proxy has answered: if it does not, the user can take another one.
+ *
+ * [errorMessage] is what a site said: the proxies in countries that it allows come first.
  */
 @Composable
 fun ProxyPickerDialog(
-    selectedId: String?,
-    onPick: (SavedProxy?) -> Unit,
     onDismiss: () -> Unit,
-    canPickNone: Boolean = false,
+    canTurnOff: Boolean = false,
     errorMessage: String? = null,
+    onConnected: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val proxies by ProxyStore.flow.collectAsStateWithLifecycle()
+    val active by activeProxy()
+    val connectingId by ProxySwitch.connectingId.collectAsStateWithLifecycle()
     var isAdding by remember { mutableStateOf(false) }
     val sorted =
         remember(proxies, errorMessage) {
@@ -462,6 +499,13 @@ fun ProxyPickerDialog(
                     .thenByDescending { it.works }
             )
         }
+
+    fun connect(proxy: SavedProxy, isTested: Boolean = false) =
+        ProxySwitch.connect(context, proxy, isTested) {
+            onDismiss()
+            onConnected()
+        }
+
     SealDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.proxy_choose)) },
@@ -477,29 +521,33 @@ fun ProxyPickerDialog(
                 CountryAccess.countriesIn(errorMessage)?.let {
                     DialogDescription(stringResource(R.string.needs_other_country_only, it))
                 }
-                if (proxies.isEmpty()) DialogDescription(stringResource(R.string.proxy_none_yet))
+                DialogDescription(
+                    stringResource(if (proxies.isEmpty()) R.string.proxy_none_yet else R.string.proxy_on_desc)
+                )
                 LazyColumn(
-                    // The chosen one may be far down the list.
+                    // The one that is on may be far down the list.
                     state =
                         rememberLazyListState(
-                            (sorted.indexOfFirst { it.id == selectedId } - 1).coerceAtLeast(0)
+                            (sorted.indexOfFirst { it.id == active?.id } - 1).coerceAtLeast(0)
                         )
                 ) {
-                    if (canPickNone) {
+                    if (canTurnOff) {
                         item {
-                            DialogSingleChoiceItem(
-                                text = stringResource(R.string.proxy_without),
-                                selected = selectedId == null,
-                            ) {
-                                onPick(null)
-                            }
+                            ProxyOffRow(
+                                isSelected = active == null && connectingId == null,
+                                onClick = {
+                                    ProxySwitch.turnOff()
+                                    onDismiss()
+                                },
+                            )
                         }
                     }
                     items(sorted, key = { it.id }) { proxy ->
                         ProxyRow(
                             proxy = proxy,
-                            isSelected = proxy.id == selectedId,
-                            onClick = { onPick(proxy) },
+                            isSelected = proxy.id == active?.id,
+                            isConnecting = proxy.id == connectingId,
+                            onClick = { connect(proxy) },
                         )
                     }
                 }
@@ -507,21 +555,22 @@ fun ProxyPickerDialog(
         },
     )
     if (isAdding) {
-        ProxyEditDialog(onDismiss = { isAdding = false }, onSaved = onPick)
+        ProxyEditDialog(
+            onDismiss = { isAdding = false },
+            onSaved = { connect(it, isTested = it.works) },
+        )
     }
 }
 
-/** Shows the chosen proxy in one line. A tap opens the list. */
+/** Shows in one line which proxy is on. A tap opens the list. */
 @Composable
 fun ProxySelector(
-    selectedId: String?,
-    onSelect: (SavedProxy) -> Unit,
     modifier: Modifier = Modifier,
     errorMessage: String? = null,
+    onConnected: () -> Unit = {},
 ) {
-    val proxies by ProxyStore.flow.collectAsStateWithLifecycle()
+    val active by activeProxy()
     var isChoosing by remember { mutableStateOf(false) }
-    val selected = proxies.firstOrNull { it.id == selectedId }
     Surface(
         onClick = { isChoosing = true },
         modifier = modifier,
@@ -534,14 +583,15 @@ fun ProxySelector(
                 Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selected == null) {
+            val proxy = active
+            if (proxy == null) {
                 Text(
                     text = stringResource(R.string.proxy_choose),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge,
                 )
             } else {
-                ProxyText(proxy = selected, modifier = Modifier.weight(1f))
+                ProxyText(proxy = proxy, modifier = Modifier.weight(1f))
             }
             Icon(
                 imageVector = Icons.Outlined.ExpandMore,
@@ -553,13 +603,9 @@ fun ProxySelector(
     }
     if (isChoosing) {
         ProxyPickerDialog(
-            selectedId = selectedId,
             errorMessage = errorMessage,
-            onPick = { proxy ->
-                isChoosing = false
-                proxy?.let(onSelect)
-            },
             onDismiss = { isChoosing = false },
+            onConnected = onConnected,
         )
     }
 }

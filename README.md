@@ -113,7 +113,8 @@ Get the APK from **[sealplus.in/download](https://sealplus.in/download.html)** o
 ### Videos that are blocked in your country
 
 - Add your own HTTP or SOCKS5 proxies. Each one is tested and shown with its country
-- For a blocked video, the app takes a proxy from the right country by itself. A VPN app works too
+- One switch at the top of Home turns the proxy on or off for the whole app: downloads, browser and pictures
+- When a proxy stops working, the app connects to another one of your list. A VPN app works too
 
 ### Private
 

@@ -27,11 +27,13 @@ private const val TAG = "FormatValidator"
  */
 object FormatValidator {
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val httpClient = SwitchedClient {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
 
     private val missingCodes = setOf(403, 404, 410)
 
@@ -253,7 +255,7 @@ object FormatValidator {
     /** Asks for the playlist and its first piece. Without a clear answer, the stream stays. */
     private fun isStreamMissing(url: String?): Boolean {
         fun ask(request: Request.Builder, read: (Response) -> Boolean) =
-            httpClient
+            httpClient.current
                 .newBuilder()
                 .callTimeout(4, TimeUnit.SECONDS)
                 .build()

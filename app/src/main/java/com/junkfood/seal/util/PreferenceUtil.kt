@@ -114,8 +114,11 @@ const val RESTRICT_FILENAMES = "restrict_filenames"
 const val AV1_HARDWARE_ACCELERATED = "av1_hardware_accelerated"
 const val FORCE_IPV4 = "force_ipv4"
 const val PROXIES = "proxies"
-const val PROXY_DEFAULT = "proxy_default"
+const val PROXY_ON = "proxy_on"
+const val PROXY_SELECTED = "proxy_default"
+/** Only for those who come from version 4.0. */
 const val PROXY_USE = "proxy_use"
+const val PROXY_USE_ALWAYS = 2
 const val PROXY_SAVES_DATA = "proxy_saves_data"
 const val PROXY_CHOICES = "proxy_choices"
 const val NO_CHECK_CERTIFICATE = "no_check_certificate"
@@ -316,7 +319,6 @@ private val IntPreferenceDefaults =
         NETWORK_TYPE_RESTRICTION to NETWORK_ANY,
         NETWORK_PAUSE_DELAY_SECONDS to 25,
         MAX_CONCURRENT_DOWNLOADS to 1,
-        PROXY_USE to ProxyUse.WhenBlocked.id,
         SPONSOR_DIALOG_FREQUENCY to SPONSOR_FREQ_WEEKLY,
     )
 

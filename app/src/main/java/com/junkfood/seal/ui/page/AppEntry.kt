@@ -37,6 +37,7 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.hidden.HiddenContentPage
 import com.junkfood.seal.ui.page.home.HomePage
 import com.junkfood.seal.ui.page.onboarding.OnboardingScreen
+import com.junkfood.seal.ui.page.proxy.ProxyPage
 import com.junkfood.seal.ui.page.settings.SettingsPage
 import com.junkfood.seal.ui.page.settings.about.AboutPage
 import com.junkfood.seal.ui.page.settings.about.CreditsPage
@@ -55,7 +56,6 @@ import com.junkfood.seal.ui.page.settings.format.SubtitlePreference
 import com.junkfood.seal.ui.page.settings.general.GeneralDownloadPreferences
 import com.junkfood.seal.ui.page.settings.network.CookieProfilePage
 import com.junkfood.seal.ui.page.settings.network.CookiesViewModel
-import com.junkfood.seal.ui.page.settings.network.CountryAccessPage
 import com.junkfood.seal.ui.page.settings.network.NetworkPreferences
 import com.junkfood.seal.ui.page.settings.sealplus.SealPlusExtrasPage
 import com.junkfood.seal.ui.page.settings.security.SecuritySettingsPage
@@ -186,6 +186,10 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                                 launchSingleTop = true
                             }
                         },
+                        onNavigateToProxy = {
+                            view.slightHapticFeedback()
+                            navController.navigate(Route.PROXY) { launchSingleTop = true }
+                        },
                     )
                 }
                 animatedComposable(Route.DOWNLOADS) {
@@ -268,6 +272,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                         videoInfoId = it.arguments?.getInt(Route.VIDEO_INFO_ID) ?: -1,
                     )
                 }
+                animatedComposable(Route.PROXY) { ProxyPage(onNavigateBack) }
                 animatedComposable(Route.BROWSER) {
                     BrowserPage(
                         onNavigateBack = onNavigateBack,
@@ -361,7 +366,6 @@ fun NavGraphBuilder.settingsGraph(
                 onNavigateBack()
             }
         }
-        animatedComposable(Route.COUNTRY_ACCESS) { CountryAccessPage(onNavigateBack) }
         animatedComposable(Route.COOKIE_PROFILE) {
             CookieProfilePage(
                 cookiesViewModel = cookiesViewModel,
@@ -386,7 +390,6 @@ fun NavGraphBuilder.settingsGraph(
             SealPlusExtrasPage(
                 onNavigateBack = onNavigateBack,
                 onNavigateToSecurity = { onNavigateTo(Route.SECURITY_SETTINGS) },
-                onNavigateToCountryAccess = { onNavigateTo(Route.COUNTRY_ACCESS) },
             )
         }
         animatedComposable(Route.HIDDEN_CONTENT) {

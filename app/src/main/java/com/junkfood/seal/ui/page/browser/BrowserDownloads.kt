@@ -19,6 +19,7 @@ import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
 import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getInt
+import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.makeToast
 import java.io.File
 import java.net.URLDecoder
@@ -110,7 +111,7 @@ internal fun downloadFile(context: Context, file: FileToDownload, name: String) 
             return
         }
         if (!checkNetworkForDownload(context)) return
-        if (BrowserProxy.current != null) {
+        if (ProxySwitch.active != null) {
             // Android's download manager cannot use a proxy.
             saveContent(context, file, name) { target -> downloadTo(target, file) }
             context.makeToast(R.string.browser_download_started)
@@ -253,7 +254,6 @@ internal fun startLinkDownload(downloader: DownloaderV2, target: LongPressTarget
             referer = target.pageUrl,
             pageUserAgent = target.userAgent,
         )
-    BrowserProxy.carryOver(link)
     downloader.enqueue(Task(url = link, preferences = preferences))
 }
 
@@ -308,7 +308,6 @@ internal fun enqueueSniffed(
             // "Recent downloads" even when the global Incognito setting is on.
             privateMode = false,
         )
-    BrowserProxy.carryOver(media.url)
     // Start the card with the real name too, so it never shows the URL while downloading.
     downloader.enqueue(
         Task(url = media.url, preferences = preferences),

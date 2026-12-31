@@ -88,10 +88,10 @@ import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SearchField
 import com.junkfood.seal.ui.component.SegmentedChoice
 import com.junkfood.seal.ui.component.TextButtonWithIcon
-import com.junkfood.seal.ui.page.settings.network.label
 import com.junkfood.seal.util.BROWSER_AD_BLOCK
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
+import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.makeToast
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -190,10 +190,10 @@ internal fun BrowserMenu(
         tab.webView?.reload()
     }
     if (BrowserProxy.isSupported) {
-        val proxy = BrowserProxy.current
+        val proxy = ProxySwitch.active
         SealMenuItem(
             if (proxy == null) stringResource(R.string.browser_proxy_off)
-            else stringResource(R.string.browser_proxy_on, "${proxy.flag} ${proxy.label()}"),
+            else stringResource(R.string.browser_proxy_on, "${proxy.flag} ${proxy.label}"),
             Icons.Outlined.Public,
         ) {
             onClose()
