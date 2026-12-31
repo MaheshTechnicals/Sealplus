@@ -240,6 +240,8 @@ internal fun DeleteSavedEntriesDialog(
     val close = { state.idsToDelete = emptySet() }
     SealDialog(
         onDismissRequest = close,
+        icon = Icons.Outlined.Delete,
+        isDanger = true,
         title = { Text(stringResource(titleId)) },
         text = { Text(pluralStringResource(textId, ids.size, ids.size)) },
         confirmButton = {

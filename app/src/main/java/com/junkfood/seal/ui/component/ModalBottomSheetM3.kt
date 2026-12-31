@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
@@ -34,6 +35,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Every sheet that comes from below. On a wide screen it stays in the middle. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +56,7 @@ fun SealModalBottomSheet(
         delay(300)
         if (sheetState.targetValue == SheetValue.Expanded) sheetState.expand()
     }
+    LaunchedEffect(sheetState) { sheetState.finishOpening() }
 
     ModalBottomSheet(
         modifier = modifier,
@@ -88,6 +92,22 @@ suspend fun SheetState.slideAway() {
     } catch (_: CancellationException) {
         // Only go on when it was the touch, and not when the caller itself has ended.
         currentCoroutineContext().ensureActive()
+    }
+}
+
+/**
+ * Opens the sheet again when something has stopped it on its way up, for example a touch. It stayed
+ * below the screen then: nothing was to be seen, and the page did not react any more.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun SheetState.finishOpening() {
+    while (withTimeoutOrNull(300) { snapshotFlow { isVisible }.first { it } } == null) {
+        if (targetValue != SheetValue.Hidden) continue
+        try {
+            show()
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        }
     }
 }
 

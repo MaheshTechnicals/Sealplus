@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.component.DialogButtonHeight
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.theme.SealTheme
@@ -37,6 +39,7 @@ fun SponsorSupportDialog(onDismiss: () -> Unit, onSupport: () -> Unit) {
         onDismissRequest = onDismiss,
         title = {
             Row(
+                modifier = Modifier.padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -78,10 +81,10 @@ fun SponsorSupportDialog(onDismiss: () -> Unit, onSupport: () -> Unit) {
         },
         confirmButton = {
             // Below each other and outside of the text, so that both can be seen on any screen.
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+            Column {
                 Button(
                     onClick = onSupport,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = DialogButtonHeight),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(text = stringResource(R.string.support_us))

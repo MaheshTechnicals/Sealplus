@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -574,6 +575,8 @@ fun DeleteCookieDialog(cookiesViewModel: CookiesViewModel, onDismissRequest: () 
     val state by cookiesViewModel.stateFlow.collectAsStateWithLifecycle()
     SealDialog(
         onDismissRequest = onDismissRequest,
+        icon = Icons.Outlined.Delete,
+        isDanger = true,
         title = { Text(stringResource(R.string.remove)) },
         text = {
             Text(
@@ -594,6 +597,8 @@ fun DeleteCookieDialog(cookiesViewModel: CookiesViewModel, onDismissRequest: () 
 fun ClearCookiesDialog(onDismissRequest: () -> Unit = {}, onConfirm: () -> Unit) {
     SealDialog(
         onDismissRequest = onDismissRequest,
+        icon = Icons.Outlined.DeleteSweep,
+        isDanger = true,
         title = { Text(stringResource(R.string.clear_all_cookies)) },
         text = { Text(stringResource(R.string.clear_all_cookies_desc)) },
         dismissButton = { DismissButton { onDismissRequest() } },

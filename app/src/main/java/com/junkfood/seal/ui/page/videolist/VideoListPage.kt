@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -78,6 +77,7 @@ import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.CenteredList
 import com.junkfood.seal.ui.component.EmptyState
+import com.junkfood.seal.ui.component.MessageBarHost
 import com.junkfood.seal.ui.component.MoreMenu
 import com.junkfood.seal.ui.component.PageBar
 import com.junkfood.seal.ui.component.PageInsets
@@ -254,7 +254,7 @@ fun VideoListPage(
             )
         },
         bottomBar = { HistorySelectionBar(historyState, visibleList, fileSizeMap) },
-        snackbarHost = { SnackbarHost(hostState = hostState) },
+        snackbarHost = { MessageBarHost(hostState = hostState) },
     ) { innerPadding ->
         // An empty list would forget how far it was scrolled when the user was here before.
         if (loadedList == null) return@Scaffold

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
@@ -93,27 +96,69 @@ fun FilledButtonWithIcon(
     }
 }
 
+/** The button of a dialog that goes on. */
 @Composable
 fun ConfirmButton(
     text: String = stringResource(R.string.confirm),
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, enabled = enabled) { Text(text) }
+    DialogButton(text = text, onClick = onClick, enabled = enabled, colors = ButtonDefaults.buttonColors())
 }
 
 @Composable
-fun DismissButton(text: String = stringResource(R.string.dismiss), onClick: () -> Unit) {
-    TextButton(
+fun DismissButton(
+    text: String = stringResource(R.string.dismiss),
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    DialogButton(
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+    )
+}
+
+/** For what cannot be undone. */
+@Composable
+fun DestructiveButton(text: String, onClick: () -> Unit) {
+    DialogButton(
+        text = text,
         onClick = onClick,
         colors =
-            ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
             ),
+    )
+}
+
+@Composable
+private fun DialogButton(
+    text: String,
+    onClick: () -> Unit,
+    colors: ButtonColors,
+    enabled: Boolean = true,
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = DialogButtonHeight),
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(text)
+        Text(text = text, textAlign = TextAlign.Center)
     }
 }
+
+/** For the few dialogs that draw a button of their own. */
+val DialogButtonHeight = 44.dp
 
 @Composable
 fun LinkButton(
@@ -129,17 +174,6 @@ fun LinkButton(
         icon = icon,
         text = text,
     )
-}
-
-/** For what cannot be undone. */
-@Composable
-fun DestructiveButton(text: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-    ) {
-        Text(text)
-    }
 }
 
 /** The one red button of a page. It starts a download, or leads to it. */

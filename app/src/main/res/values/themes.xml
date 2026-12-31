@@ -14,4 +14,16 @@
         <item name="android:windowContentOverlay">@null</item>
     </style>
 
+    <!-- Android moves whole windows by itself, so this stays smooth while the app is busy, and a
+         dialog can still leave when it is no longer in the page. -->
+    <style name="Motion.SealPlus.Dialog" parent="">
+        <item name="android:windowEnterAnimation">@anim/dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/dialog_exit</item>
+    </style>
+
+    <style name="Motion.SealPlus.Toast" parent="">
+        <item name="android:windowEnterAnimation">@anim/toast_enter</item>
+        <item name="android:windowExitAnimation">@anim/toast_exit</item>
+    </style>
+
 </resources>

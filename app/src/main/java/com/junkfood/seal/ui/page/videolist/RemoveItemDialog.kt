@@ -1,9 +1,12 @@
 package com.junkfood.seal.ui.page.videolist
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +44,8 @@ fun RemoveItemDialog(
     var deleteFile by remember { mutableStateOf(false) }
     SealDialog(
         onDismissRequest = onDismissRequest,
+        icon = Icons.Outlined.Delete,
+        isDanger = true,
         title = { Text(stringResource(R.string.delete_info)) },
         isList = true,
         text = {
@@ -50,7 +55,7 @@ fun RemoveItemDialog(
                         items.singleOrNull()?.let {
                             stringResource(R.string.delete_info_msg).format(it.videoTitle)
                         } ?: stringResource(R.string.delete_multiple_items_msg).format(items.size),
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val sizeText =

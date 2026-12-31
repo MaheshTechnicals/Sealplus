@@ -202,6 +202,8 @@ private fun DeleteProxyDialog(
 ) {
     SealDialog(
         onDismissRequest = onDismiss,
+        icon = Icons.Outlined.Delete,
+        isDanger = true,
         title = { Text(title) },
         text = { Text(text, maxLines = 12, overflow = TextOverflow.Ellipsis) },
         confirmButton = {

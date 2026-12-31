@@ -54,6 +54,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.backup.BackupUtil
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
+import com.junkfood.seal.ui.common.ToastKind
 import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DestructiveButton
@@ -110,7 +111,7 @@ fun TemplateListPage(onNavigateBack: () -> Unit, onNavigateToEditPage: (Int) -> 
     BackHandler(isMultiSelectEnabled) { isMultiSelectEnabled = false }
 
     fun showExported(count: Int) =
-        context.makeToast(context.getString(R.string.template_exported).format(count))
+        context.makeToast(context.getString(R.string.template_exported).format(count), ToastKind.Success)
 
     SealPage(
         title =
@@ -152,7 +153,8 @@ fun TemplateListPage(onNavigateBack: () -> Unit, onNavigateToEditPage: (Int) -> 
                             scope.launch {
                                 val count = DatabaseUtil.importTemplatesFromJson(json)
                                 context.makeToast(
-                                    context.getString(R.string.template_imported).format(count)
+                                    context.getString(R.string.template_imported).format(count),
+                                    ToastKind.Success,
                                 )
                             }
                         }
@@ -256,6 +258,8 @@ fun TemplateListPage(onNavigateBack: () -> Unit, onNavigateToEditPage: (Int) -> 
     if (showDeleteDialog) {
         SealDialog(
             onDismissRequest = { showDeleteDialog = false },
+            icon = Icons.Outlined.Delete,
+            isDanger = true,
             title = { Text(stringResource(R.string.remove_template)) },
             text = {
                 Text(

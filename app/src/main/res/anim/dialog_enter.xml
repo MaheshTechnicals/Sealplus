@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <alpha
+        android:duration="120"
+        android:fromAlpha="0"
+        android:interpolator="@android:interpolator/linear"
+        android:toAlpha="1" />
+    <scale
+        android:duration="320"
+        android:fromXScale="0.88"
+        android:fromYScale="0.88"
+        android:interpolator="@interpolator/motion_arrive"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:toXScale="1"
+        android:toYScale="1" />
+    <translate
+        android:duration="320"
+        android:fromYDelta="24dp"
+        android:interpolator="@interpolator/motion_arrive"
+        android:toYDelta="0" />
+</set>

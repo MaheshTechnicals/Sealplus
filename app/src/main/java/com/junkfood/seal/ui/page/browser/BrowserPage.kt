@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -48,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.common.LocalWindowWidthState
+import com.junkfood.seal.ui.component.MessageBarHost
 import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
@@ -286,7 +286,7 @@ fun BrowserPage(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { MessageBarHost(snackbar) },
         topBar = {
             // Scaffold does not pad the top bar for the status bar, so the address bar does it here.
             Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {

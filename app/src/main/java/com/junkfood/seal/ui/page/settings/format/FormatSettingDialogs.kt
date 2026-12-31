@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material.icons.outlined.Sync
@@ -85,6 +86,7 @@ internal fun ExperimentalFeatureDialog(
 ) {
     SealDialog(
         onDismissRequest = onDismissRequest,
+        icon = Icons.Outlined.Science,
         title = { Text(stringResource(id = R.string.enable_experimental_feature)) },
         text = { Text(text) },
         dismissButton = { DismissButton { onDismissRequest() } },

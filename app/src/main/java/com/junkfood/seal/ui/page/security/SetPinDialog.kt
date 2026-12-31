@@ -9,7 +9,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.ui.theme.sealColors
@@ -170,9 +170,11 @@ fun SetPinDialog(onDismiss: () -> Unit, onPinSet: () -> Unit, modifier: Modifier
             if (state == SetPinState.SUCCESS) null
             else {
                 {
-                    TextButton(onClick = onDismiss, enabled = !isSaving) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
+                    DismissButton(
+                        text = stringResource(android.R.string.cancel),
+                        enabled = !isSaving,
+                        onClick = onDismiss,
+                    )
                 }
             },
     )

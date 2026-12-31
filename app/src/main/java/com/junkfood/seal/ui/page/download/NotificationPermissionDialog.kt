@@ -1,5 +1,7 @@
 package com.junkfood.seal.ui.page.download
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -17,6 +19,7 @@ fun NotificationPermissionDialog(
 ) {
     SealDialog(
         onDismissRequest = onDismissRequest,
+        icon = Icons.Outlined.NotificationsActive,
         title = { Text(text = stringResource(id = R.string.enable_notifications)) },
         text = { Text(text = stringResource(id = R.string.enable_notifications_desc)) },
         confirmButton = {

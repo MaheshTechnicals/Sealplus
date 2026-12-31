@@ -1,10 +1,13 @@
 package com.junkfood.seal.ui.page
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.component.DialogButtonHeight
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.LoadingSpinner
 import com.junkfood.seal.ui.component.SealDialog
@@ -90,24 +95,25 @@ fun UpdateDialogImpl(
     SealDialog(
         // Only the button closes it: a tap next to the dialog would cancel the download.
         onDismissRequest = {},
+        icon = Icons.Outlined.SystemUpdate,
         title = { Text(title) },
         text = {
             val strong = MaterialTheme.colorScheme.onSurface
             Text(
                 text = remember(releaseNote, strong) { releaseNotes(releaseNote, strong) },
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                textAlign = TextAlign.Start,
             )
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (downloadStatus !is UpdateUtil.DownloadStatus.Progress) onConfirmUpdate()
-                }
+                },
+                modifier = Modifier.heightIn(min = DialogButtonHeight),
+                shape = MaterialTheme.shapes.medium,
             ) {
-                Row(
-                    modifier = Modifier.animateContentSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (downloadStatus is UpdateUtil.DownloadStatus.Progress) {
                         // Keeps moving while GitHub has not sent anything yet.
                         LoadingSpinner(

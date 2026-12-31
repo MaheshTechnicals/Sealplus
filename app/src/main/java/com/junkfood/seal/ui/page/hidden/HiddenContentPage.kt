@@ -92,6 +92,8 @@ fun HiddenContentPage(
     itemToDelete?.let { info ->
         SealDialog(
             onDismissRequest = { itemToDelete = null },
+            icon = Icons.Outlined.Delete,
+            isDanger = true,
             title = { Text(stringResource(R.string.delete_info)) },
             text = { Text(stringResource(R.string.delete_hidden_msg).format(info.videoTitle)) },
             confirmButton = {

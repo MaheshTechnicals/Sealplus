@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderDelete
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -53,6 +54,7 @@ import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.ui.common.ToastKind
 import com.junkfood.seal.ui.common.booleanState
 import com.junkfood.seal.ui.common.stringState
 import com.junkfood.seal.ui.component.ConfirmButton
@@ -244,7 +246,7 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
                         clearTempFiles(context.getInternalTempDir())
                 }
             withContext(Dispatchers.Main) {
-                context.makeToast(context.getString(R.string.clear_temp_files_count, count))
+                context.makeToast(context.getString(R.string.clear_temp_files_count, count), ToastKind.Success)
             }
         }
     }
@@ -374,6 +376,8 @@ fun DownloadDirectoryPreferences(onNavigateBack: () -> Unit) {
     if (showClearTempDialog) {
         SealDialog(
             onDismissRequest = { showClearTempDialog = false },
+            icon = Icons.Outlined.DeleteSweep,
+            isDanger = true,
             title = { Text(stringResource(id = R.string.clear_temp_files)) },
             text = {
                 Text(

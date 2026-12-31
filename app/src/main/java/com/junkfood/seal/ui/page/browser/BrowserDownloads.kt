@@ -12,6 +12,7 @@ import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.ui.common.ToastKind
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
@@ -204,7 +205,7 @@ internal fun downloadImage(context: Context, url: String, pageUrl: String, userA
         }
         withContext(Dispatchers.Main) {
             saved
-                .onSuccess { context.makeToast(context.getString(R.string.browser_image_saved, it)) }
+                .onSuccess { context.makeToast(context.getString(R.string.browser_image_saved, it), ToastKind.Success) }
                 .onFailure { context.makeToast(R.string.browser_download_failed) }
         }
     }

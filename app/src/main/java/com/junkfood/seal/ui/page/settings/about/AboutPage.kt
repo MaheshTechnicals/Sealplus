@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Slideshow
@@ -232,6 +233,7 @@ fun AutoUpdateUnavailableDialog(onDismissRequest: () -> Unit = {}) {
     }
     SealDialog(
         onDismissRequest = onDismissRequest,
+        icon = Icons.Outlined.Info,
         title = { Text(text = stringResource(id = R.string.feature_unavailable)) },
         text = {
             ClickableText(

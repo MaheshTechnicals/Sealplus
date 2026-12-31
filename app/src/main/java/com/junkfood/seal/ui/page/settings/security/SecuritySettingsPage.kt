@@ -2,6 +2,7 @@ package com.junkfood.seal.ui.page.settings.security
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -220,6 +222,8 @@ fun SecuritySettingsPage(onBackPressed: () -> Unit, modifier: Modifier = Modifie
     if (showDisableSecurityDialog) {
         SealDialog(
             onDismissRequest = { showDisableSecurityDialog = false },
+            icon = Icons.Outlined.LockOpen,
+            isDanger = true,
             title = { Text(stringResource(R.string.disable_security)) },
             text = { Text(stringResource(R.string.disable_security_warning)) },
             confirmButton = {
@@ -242,11 +246,15 @@ fun SecuritySettingsPage(onBackPressed: () -> Unit, modifier: Modifier = Modifie
     if (showResetAppLockDialog) {
         SealDialog(
             onDismissRequest = { showResetAppLockDialog = false },
+            icon = Icons.Outlined.RestartAlt,
+            isDanger = true,
             title = { Text(stringResource(R.string.reset_app_lock)) },
             text = {
                 Text(
                     text = stringResource(R.string.reset_app_lock_warning),
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    // It has a list in it.
+                    textAlign = TextAlign.Start,
                 )
             },
             confirmButton = {

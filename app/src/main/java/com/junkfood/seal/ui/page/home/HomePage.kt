@@ -24,11 +24,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -510,6 +515,7 @@ fun HomePage(
         }
         SealDialog(
             onDismissRequest = close,
+            icon = Icons.Outlined.NotificationsActive,
             title = { Text(stringResource(R.string.notification_permission_required)) },
             text = { Text(stringResource(R.string.notification_permission_desc)) },
             confirmButton = {
@@ -531,6 +537,7 @@ fun HomePage(
     if (showBatteryOptimizationDialog) {
         SealDialog(
             onDismissRequest = { closeBatteryDialog() },
+            icon = Icons.Outlined.BatteryChargingFull,
             title = { Text(stringResource(R.string.battery_configuration)) },
             text = {
                 val howTo = remember {
@@ -583,6 +590,7 @@ fun HomePage(
     if (showExitDialog) {
         SealDialog(
             onDismissRequest = { showExitDialog = false },
+            icon = Icons.Outlined.Logout,
             title = { Text(stringResource(R.string.exit_app_title)) },
             text = { Text(stringResource(R.string.exit_app_message)) },
             confirmButton = {
@@ -846,6 +854,7 @@ fun HomePage(
     if (showClearDialog) {
         SealDialog(
             onDismissRequest = { showClearDialog = false },
+            icon = Icons.Outlined.ClearAll,
             title = { Text(stringResource(R.string.clear_recent)) },
             text = { Text(stringResource(R.string.clear_recent_desc)) },
             confirmButton = {
@@ -1036,6 +1045,8 @@ private fun HeaderAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
 private fun DeleteDialog(text: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
     SealDialog(
         onDismissRequest = onDismiss,
+        icon = Icons.Outlined.Delete,
+        isDanger = true,
         title = { Text(stringResource(R.string.delete_info)) },
         text = { Text(text) },
         confirmButton = { DestructiveButton(stringResource(R.string.delete), onDelete) },

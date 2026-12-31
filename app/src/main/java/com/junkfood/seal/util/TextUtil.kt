@@ -7,15 +7,18 @@ import androidx.compose.ui.res.stringResource
 import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.ThemedToastManager
+import com.junkfood.seal.ui.common.ToastKind
+import com.junkfood.seal.ui.common.toastKindOf
 import java.util.regex.Pattern
 import kotlin.math.roundToInt
 
 fun Context.makeToast(stringId: Int) {
-    ThemedToastManager.showToast(this, stringId)
+    // The context knows the language of the app.
+    ThemedToastManager.showToast(getString(stringId), toastKindOf(stringId))
 }
 
-fun Context.makeToast(message: String) {
-    ThemedToastManager.showToast(message)
+fun Context.makeToast(message: String, kind: ToastKind = ToastKind.Info) {
+    ThemedToastManager.showToast(message, kind)
 }
 
 private const val GIGA_BYTES = 1024f * 1024f * 1024f

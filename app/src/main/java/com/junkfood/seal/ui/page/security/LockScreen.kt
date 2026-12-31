@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.junkfood.seal.R
+import com.junkfood.seal.ui.common.ToastKind
 import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.AuthenticationManager
@@ -119,7 +120,7 @@ fun LockScreen(
                         AuthenticationManager.updateLastAuthTime()
                         onUnlocked()
                     },
-                    onError = { error -> context.makeToast(error) },
+                    onError = { error -> context.makeToast(error, ToastKind.Error) },
                     onFailed = { context.makeToast(R.string.authentication_failed) },
                 )
             }

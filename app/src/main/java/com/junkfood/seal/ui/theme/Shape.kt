@@ -11,5 +11,5 @@ val Shapes =
         small = RoundedCornerShape(8.dp),
         medium = RoundedCornerShape(12.dp),
         large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(24.dp),
     )
