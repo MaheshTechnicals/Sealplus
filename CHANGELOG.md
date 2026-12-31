@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Numbers in Front of the Names** — The files of a playlist can start with 01, 02, 03, in the order of the playlist, so that audiobooks and courses stay in order in every file manager and player. The switch is in the sheet of the playlist and in the settings for folders
 * **Chapters and Clips** — A video that is split by its chapters, and several clips of one video, are one card too
 
+### 🔗 Sharing a Link
+
+* **One Seal Plus in the Share Menu** — There were two, and both led to the same sheet. Now there is one. It opens the sheet above the other app, without leaving that app
+* **Web Button** — Next to the link at the top of the sheet, "Web" opens it in the browser of the app, for sites where the video has to be found first or that want a login. With the app lock, it asks for the PIN before
+* **Without the Sheet** — When "Configure before download" is off, a small dialog asks whether to download the link or to open it in the browser
+
 ### 🏠 Recent Downloads
 
 * **The Same as in Downloads** — The files on Home have the same rows, buttons and dialogs as those in Downloads. A long press starts choosing several, with a bar below to choose all, share or remove them. A long press on a playlist chooses all of its videos

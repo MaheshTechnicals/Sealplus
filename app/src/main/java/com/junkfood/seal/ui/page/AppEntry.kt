@@ -32,6 +32,7 @@ import com.junkfood.seal.ui.common.arg
 import com.junkfood.seal.ui.common.id
 import com.junkfood.seal.ui.common.slideInVerticallyComposable
 import com.junkfood.seal.ui.page.browser.BrowserPage
+import com.junkfood.seal.ui.page.browser.BrowserSession
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.hidden.HiddenContentPage
 import com.junkfood.seal.ui.page.home.HomePage
@@ -67,6 +68,7 @@ import com.junkfood.seal.ui.page.tools.VideoInfoDetailPage
 import com.junkfood.seal.ui.page.tools.VideoInfoDownloadPage
 import com.junkfood.seal.ui.page.videolist.VideoListPage
 import com.junkfood.seal.util.DownloadType
+import kotlinx.coroutines.flow.first
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -108,6 +110,16 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
         if (sharedUrl.isNotBlank() && navController.currentDestination?.route != Route.HOME) {
             navController.popBackStack(route = Route.HOME, inclusive = false)
         }
+    }
+
+    val browserUrl by dialogViewModel.browserUrlFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(browserUrl) {
+        if (browserUrl.isBlank()) return@LaunchedEffect
+        // At the start of the app, the first page has to be there before another one can open.
+        navController.currentBackStackEntryFlow.first()
+        BrowserSession.openLink(browserUrl)
+        navController.navigate(Route.BROWSER) { launchSingleTop = true }
+        dialogViewModel.consumeBrowserUrl()
     }
 
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route

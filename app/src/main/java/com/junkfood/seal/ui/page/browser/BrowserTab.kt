@@ -88,6 +88,9 @@ internal object BrowserSession {
         show(tab)
     }
 
+    /** For a link from another app: a new tab, unless the page is open already. */
+    fun openLink(url: String) = open(tabs.firstOrNull { it.url == url && !it.isUndecided } ?: BrowserTab(url))
+
     fun show(tab: BrowserTab) {
         current?.takeIf { it !== tab }?.webView?.onPause()
         tab.lastShownAt = System.nanoTime()

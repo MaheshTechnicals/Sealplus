@@ -265,6 +265,10 @@
     <string name="auto_subtitle">Automatic captions</string>
     <string name="auto_subtitle_desc">Download auto-generated captions</string>
     <string name="title_activity_share">Quick download</string>
+    <string name="share_quick_download_desc">Save it with your settings</string>
+    <string name="share_web" translatable="false">Seal Plus Web</string>
+    <string name="web" translatable="false">Web</string>
+    <string name="share_web_desc">Open the link in the browser of the app</string>
     <string name="abs_hint">Most video streaming platforms deliver audio and video separately, you can select and merge an audio-only format with a video-only format to a single video.</string>
     <string name="video_audio_merge_hint">Video and audio selected — will be automatically merged on download.</string>
     <string name="video_title_sample_text">Video title sample text</string>

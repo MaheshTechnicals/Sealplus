@@ -901,6 +901,7 @@ fun HomePage(
             onActionPost = { dialogViewModel.postAction(it) },
             onNavigateToCookieGeneratorPage = openSignIn,
             onSignIn = openSignIn,
+            onOpenInBrowser = dialogViewModel::openInBrowser,
         )
     }
     

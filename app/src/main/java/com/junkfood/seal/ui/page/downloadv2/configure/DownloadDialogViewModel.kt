@@ -118,11 +118,15 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         MutableStateFlow(SheetState.InputUrl())
     private val mSheetValueFlow: MutableStateFlow<SheetValue> = MutableStateFlow(SheetValue.Hidden)
     private val mSharedUrlFlow: MutableStateFlow<String> = MutableStateFlow("")
+    private val mBrowserUrlFlow: MutableStateFlow<String> = MutableStateFlow("")
 
     val selectionStateFlow = mSelectionStateFlow.asStateFlow()
     val sheetStateFlow = mSheetStateFlow.asStateFlow()
     val sheetValueFlow = mSheetValueFlow.asStateFlow()
     val sharedUrlFlow = mSharedUrlFlow.asStateFlow()
+
+    /** A link that the user wants to see in the browser of the app. Empty when there is none. */
+    val browserUrlFlow = mBrowserUrlFlow.asStateFlow()
 
     /**
      * Starts a download for [urlList]. Opens the configure sheet only when the
@@ -148,6 +152,16 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
 
     fun consumeSharedUrl() {
         mSharedUrlFlow.update { "" }
+    }
+
+    fun openInBrowser(url: String) {
+        // An open sheet would bring the app back to Home.
+        postAction(Action.HideSheet)
+        mBrowserUrlFlow.update { url }
+    }
+
+    fun consumeBrowserUrl() {
+        mBrowserUrlFlow.update { "" }
     }
 
     private val sheetState

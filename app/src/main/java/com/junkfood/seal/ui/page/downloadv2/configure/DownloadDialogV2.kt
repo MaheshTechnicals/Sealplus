@@ -25,7 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -76,7 +79,6 @@ import com.junkfood.seal.ui.component.PageSheet
 import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SegmentedChoice
 import com.junkfood.seal.ui.component.SheetTitle
-import com.junkfood.seal.ui.page.settings.command.TemplatePickerDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Action
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SelectionState
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.Configure
@@ -84,10 +86,12 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Sh
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.InputUrl
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SheetState.Loading
 import com.junkfood.seal.ui.page.settings.command.CommandTemplateDialog
+import com.junkfood.seal.ui.page.settings.command.TemplatePickerDialog
 import com.junkfood.seal.ui.page.settings.format.FormatSortingDialog
 import com.junkfood.seal.ui.page.settings.network.CookiesQuickSettingsDialog
 import com.junkfood.seal.ui.page.settings.network.ProxyEditDialog
 import com.junkfood.seal.ui.page.settings.network.ProxySelector
+import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.CountryAccess
@@ -175,6 +179,7 @@ fun DownloadDialog(
     state: DownloadDialogViewModel.SheetState = InputUrl(),
     onNavigateToCookieGeneratorPage: (String) -> Unit = {},
     onSignIn: ((String) -> Unit)? = null,
+    onOpenInBrowser: (String) -> Unit,
     onActionPost: (Action) -> Unit = {},
 ) {
     var editedPreset by remember { mutableStateOf<DownloadType?>(null) }
@@ -193,6 +198,7 @@ fun DownloadDialog(
             onPresetEdit = { editedPreset = it },
             onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
             onSignIn = onSignIn,
+            onOpenInBrowser = onOpenInBrowser,
             onActionPost = onActionPost,
         )
     }
@@ -476,6 +482,7 @@ private fun DownloadDialogContent(
     onPresetEdit: (DownloadType?) -> Unit,
     onNavigateToCookieGeneratorPage: (String) -> Unit,
     onSignIn: ((String) -> Unit)?,
+    onOpenInBrowser: (String) -> Unit,
     onActionPost: (Action) -> Unit,
 ) {
     AnimatedContent(
@@ -494,6 +501,7 @@ private fun DownloadDialogContent(
                 if (state.urlList.size == 1) {
                     ConfigurePage(
                         url = state.urlList.first(),
+                        onOpenInBrowser = onOpenInBrowser,
                         config = config,
                         preferences = preferences,
                         onPresetEdit = onPresetEdit,
@@ -619,6 +627,7 @@ fun FormatPage(
 private fun ConfigurePage(
     modifier: Modifier = Modifier,
     url: String = "",
+    onOpenInBrowser: (String) -> Unit,
     config: Config,
     preferences: DownloadUtil.DownloadPreferences,
     onPreferencesUpdate: (DownloadUtil.DownloadPreferences) -> Unit = {},
@@ -667,7 +676,14 @@ private fun ConfigurePage(
             modifier.verticalScroll(rememberScrollState()).padding(horizontal = PageMargin),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SheetHeader(title = stringResource(R.string.download), note = url)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SheetHeader(
+                title = stringResource(R.string.download),
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                note = url,
+            )
+            WebButton { onOpenInBrowser(url) }
+        }
         SegmentedChoice(
             options = config.typeEntries,
             selected = selectedType,
@@ -941,6 +957,26 @@ private fun AdditionalSettings(
                 onPreferenceUpdate()
             },
         )
+    }
+}
+
+/** Opens the link in the browser of the app instead, for sites where the video has to be found first. */
+@Composable
+private fun WebButton(onClick: () -> Unit) {
+    val description = stringResource(R.string.share_web_desc)
+    Button(
+        onClick = onClick,
+        modifier = Modifier.height(40.dp).semantics { contentDescription = description },
+        shape = MaterialTheme.shapes.medium,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.sealColors.action,
+                contentColor = MaterialTheme.sealColors.onAction,
+            ),
+        contentPadding = PaddingValues(start = 12.dp, end = 14.dp),
+    ) {
+        Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.web), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
     }
 }
 

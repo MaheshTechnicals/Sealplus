@@ -13,6 +13,7 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.SettingsProvider
 import com.junkfood.seal.ui.common.StoragePermissionEffect
@@ -30,7 +31,6 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.matchUrlFromSharedText
 import com.junkfood.seal.util.setLanguage
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -54,9 +54,7 @@ class MainActivity : AppCompatActivity() {
         // Handle shared URL from intent on cold launch. A recreated activity still has its old
         // intent, which must not replace a newer link that is waiting behind the lock screen.
         if (savedInstanceState == null) {
-            intent.getSharedURL()?.let { url ->
-                dialogViewModel.setSharedUrl(url)
-            }
+            handleLink(intent)
         }
         
         setContent {
@@ -146,9 +144,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val url = intent.getSharedURL()
-        if (url != null) {
-            dialogViewModel.setSharedUrl(url)
+        handleLink(intent)
+    }
+
+    /** A link for the download sheet or for the browser. Both wait until the app is unlocked. */
+    private fun handleLink(intent: Intent) {
+        if (intent.action == ACTION_OPEN_IN_BROWSER) {
+            intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                ?.let(dialogViewModel::openInBrowser)
+        } else {
+            intent.getSharedURL()?.let(dialogViewModel::setSharedUrl)
         }
     }
 
@@ -156,10 +162,6 @@ class MainActivity : AppCompatActivity() {
         val intent = this
 
         return when (intent.action) {
-            Intent.ACTION_VIEW -> {
-                intent.dataString
-            }
-
             Intent.ACTION_SEND -> {
                 intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sharedContent ->
                     intent.removeExtra(Intent.EXTRA_TEXT)
@@ -178,6 +180,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Opens the link in [Intent.EXTRA_TEXT] in the browser of the app. */
+        const val ACTION_OPEN_IN_BROWSER = "com.junkfood.seal.action.OPEN_IN_BROWSER"
         private const val TAG = "MainActivity"
         private var sharedUrlCached = ""
     }
