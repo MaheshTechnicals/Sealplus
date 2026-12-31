@@ -2,7 +2,6 @@ package com.junkfood.seal.ui.page.home
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,10 +20,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -38,7 +35,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -48,13 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.junkfood.seal.R
-import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.DownloadGroup
 import com.junkfood.seal.download.Stage
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.download.stageText
 import com.junkfood.seal.ui.component.DownloadProgressBar
-import com.junkfood.seal.ui.component.FileGroupItem
 import com.junkfood.seal.ui.component.GroupArrow
 import com.junkfood.seal.ui.component.GroupState
 import com.junkfood.seal.ui.component.GroupTag
@@ -192,97 +186,6 @@ private fun RowNote(text: String, modifier: Modifier = Modifier, color: Color = 
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
-}
-
-/**
- * A download that is finished. A tap opens its file.
- *
- * @param part when it is shown inside of a group
- */
-@Composable
-fun FinishedDownloadRow(
-    downloadInfo: DownloadedVideoInfo,
-    onClick: () -> Unit,
-    onShare: () -> Unit,
-    onCopyLink: () -> Unit,
-    onShowDetails: () -> Unit,
-    onDelete: () -> Unit,
-    onHide: () -> Unit,
-    modifier: Modifier = Modifier,
-    refreshKey: Int = 0,
-    part: GroupPart? = null,
-) {
-    val context = LocalContext.current
-    // Null until it is known, so that an existing file does not flash as missing.
-    val facts by
-        produceState<FileFacts?>(initialValue = null, downloadInfo.videoPath, refreshKey) {
-            value = withContext(Dispatchers.IO) { readFileFacts(context, downloadInfo.videoPath) }
-        }
-    val isMissing = facts == FileFacts.Missing
-    val menu =
-        @Composable {
-            MoreMenu { close ->
-                SealMenuItem(stringResource(R.string.details), Icons.Outlined.Info) {
-                    close()
-                    onShowDetails()
-                }
-                SealMenuItem(stringResource(R.string.share), Icons.Outlined.Share) {
-                    close()
-                    onShare()
-                }
-                SealMenuItem(stringResource(R.string.copy_link), Icons.Outlined.Link) {
-                    close()
-                    onCopyLink()
-                }
-                SealMenuItem(stringResource(R.string.hide), Icons.Outlined.VisibilityOff) {
-                    close()
-                    onHide()
-                }
-                SealMenuItem(
-                    stringResource(R.string.delete),
-                    Icons.Outlined.Delete,
-                    isDestructive = true,
-                ) {
-                    close()
-                    onDelete()
-                }
-            }
-        }
-
-    if (part != null) {
-        FileGroupItem(
-            title = part.title ?: downloadInfo.videoTitle,
-            path = downloadInfo.videoPath,
-            fileSize = facts?.sizeBytes?.coerceAtLeast(0),
-            isLast = part.isLast,
-            onClick = onClick,
-            modifier = modifier,
-            thumbnailUrl = downloadInfo.thumbnailUrl.takeUnless { part.isSameVideo },
-            actions = menu,
-        )
-        return
-    }
-
-    DownloadRow(
-        thumbnail = downloadInfo.thumbnailUrl,
-        icon = mediaIcon(downloadInfo.videoPath),
-        title = downloadInfo.videoTitle,
-        modifier = modifier.clickable(onClick = onClick).alpha(if (isMissing) 0.6f else 1f),
-        actions = menu,
-    ) {
-        if (isMissing) {
-            RowNote(stringResource(R.string.file_unavailable), color = MaterialTheme.colorScheme.error)
-        } else {
-            RowNote(
-                listOfNotNull(
-                        fileTypeOf(downloadInfo.videoPath),
-                        facts?.let { shortSizeText(context, it.sizeBytes) },
-                        downloadInfo.videoAuthor.takeIf { it.isNotBlank() && it != "null" },
-                    )
-                    .joinToString(" · ")
-            )
-        }
-    }
 }
 
 /** A download of the queue: what it does now, how far it is, and what can be done with it. */

@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Numbers in Front of the Names** — The files of a playlist can start with 01, 02, 03, in the order of the playlist, so that audiobooks and courses stay in order in every file manager and player. The switch is in the sheet of the playlist and in the settings for folders
 * **Chapters and Clips** — A video that is split by its chapters, and several clips of one video, are one card too
 
+### 🏠 Recent Downloads
+
+* **The Same as in Downloads** — The files on Home have the same rows, buttons and dialogs as those in Downloads. A long press starts choosing several, with a bar below to choose all, share or remove them. A long press on a playlist chooses all of its videos
+* **Delete the File Too** — Removing a file on Home asks as in Downloads, with a check box to delete the file itself and its size. Before, Home only removed it from the list and never said that the file stays
+* **Hide in Both Places** — "Hide" was only on Home. Now it is with the details of a file, so Downloads has it as well
+
 ### 📝 Subtitles
 
 * **One Card for All Languages** — The subtitles of one video are one card on Home and in Downloads. A tap opens it and shows each language below it, another tap closes it

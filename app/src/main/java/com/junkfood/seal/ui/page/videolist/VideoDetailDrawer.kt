@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +82,7 @@ fun VideoDetailDrawer(
     info: DownloadedVideoInfo,
     isFileAvailable: Boolean = true,
     onDismissRequest: () -> Unit,
+    onHide: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -201,6 +203,14 @@ fun VideoDetailDrawer(
                             .runCatching { openUri(info.videoUrl) }
                             .onFailure { context.makeToast(R.string.open_link_failed) }
                     }
+                }
+                SheetAction(
+                    Icons.Outlined.VisibilityOff,
+                    stringResource(R.string.hide),
+                    Modifier.weight(1f),
+                ) {
+                    view.slightHapticFeedback()
+                    closeAnd(onHide)
                 }
                 SheetAction(
                     Icons.Outlined.Delete,

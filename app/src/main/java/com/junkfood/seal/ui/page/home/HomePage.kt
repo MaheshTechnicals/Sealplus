@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -59,9 +60,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,7 +101,6 @@ import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DestructiveButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.EmptyState
-import com.junkfood.seal.ui.component.FileGroup
 import com.junkfood.seal.ui.component.OpenGroups
 import com.junkfood.seal.ui.component.PageBar
 import com.junkfood.seal.ui.component.PageInsets
@@ -108,7 +108,6 @@ import com.junkfood.seal.ui.component.PageMargin
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealDrawing
 import com.junkfood.seal.ui.component.SectionHeader
-import com.junkfood.seal.ui.component.mediaIcon
 import com.junkfood.seal.ui.component.rememberOpenGroups
 import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.component.toRows
@@ -121,6 +120,11 @@ import com.junkfood.seal.ui.page.downloadv2.configure.FormatPage
 import com.junkfood.seal.ui.page.downloadv2.configure.PlaylistSelectionPage
 import com.junkfood.seal.ui.page.downloadv2.configure.SubtitlePage
 import com.junkfood.seal.ui.page.settings.network.ProxyPickerDialog
+import com.junkfood.seal.ui.page.videolist.HistoryDialogs
+import com.junkfood.seal.ui.page.videolist.HistoryFile
+import com.junkfood.seal.ui.page.videolist.HistoryRow
+import com.junkfood.seal.ui.page.videolist.HistorySelectionBar
+import com.junkfood.seal.ui.page.videolist.rememberHistoryListState
 import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.BATTERY_POPUP_HIDDEN
 import com.junkfood.seal.util.BatteryUtil
@@ -129,6 +133,7 @@ import com.junkfood.seal.util.DISABLE_PREVIEW
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
+import com.junkfood.seal.util.FileUtil.getFileSize
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.getLong
@@ -489,11 +494,28 @@ fun HomePage(
     // "Disable preview": no thumbnails on the cards of running downloads. Read once per visit.
     val showThumbnails = remember { !DISABLE_PREVIEW.getBoolean() }
 
-    // The one of detailsItems whose details are open. A swipe goes to the next one.
-    var detailsIndex by remember { mutableStateOf<Int?>(null) }
-    var detailsItems by remember { mutableStateOf(emptyList<DownloadedVideoInfo>()) }
-    
-    BackHandler { showExitDialog = true }
+    // The finished files that are on this page: those of a playlist that still runs, and the last ones.
+    val shownFiles =
+        remember(recentFiveDownloadsFiltered, filesOfGroups, groupsInQueue) {
+            groupsInQueue.flatMap { filesOfGroups[it].orEmpty() } + recentFiveDownloadsFiltered
+        }
+    val historyState = rememberHistoryListState()
+    LaunchedEffect(shownFiles) {
+        historyState.keepOnly(shownFiles)
+        if (shownFiles.isEmpty()) historyState.isSelecting = false
+    }
+    // 0 for a file that is gone. Read again on every return to the app, where that can happen.
+    val fileSizes by
+        produceState(initialValue = emptyMap<Int, Long>(), shownFiles, lifecycleRefreshTrigger) {
+            value = withContext(Dispatchers.IO) { shownFiles.associate { it.id to it.videoPath.getFileSize() } }
+        }
+
+    BackHandler {
+        if (historyState.isSelecting) historyState.isSelecting = false else showExitDialog = true
+    }
+    LaunchedEffect(historyState.isSelecting) {
+        if (historyState.isSelecting) keyboardController?.hide()
+    }
 
     if (showNotificationPermissionDialog) {
         val close = {
@@ -598,42 +620,12 @@ fun HomePage(
         keyboardController?.hide()
     }
 
-    val recentRow: @Composable (DownloadedVideoInfo, GroupPart?, Modifier) -> Unit =
-        { info, part, modifier ->
-            RecentDownload(
-                downloadInfo = info,
-                part = part,
-                onShowDetails = {
-                    detailsItems =
-                        recentFiveDownloadsFiltered.takeIf { list -> list.any { it.id == info.id } }
-                            ?: listOf(info)
-                    detailsIndex = detailsItems.indexOfFirst { it.id == info.id }
-                },
-                onHide = { hidden ->
-                    localHiddenIds = localHiddenIds + hidden.id
-                    // Must finish after leaving Home: the file is moved first, then
-                    // the new path is saved.
-                    App.applicationScope.launch(Dispatchers.IO) {
-                        // Android can refuse it. Then the row has to come back.
-                        if (!DatabaseUtil.hideItem(hidden)) {
-                            withContext(Dispatchers.Main) {
-                                localHiddenIds = localHiddenIds - hidden.id
-                            }
-                        }
-                    }
-                },
-                onDelete = { deleted ->
-                    localHiddenIds = localHiddenIds + deleted.id
-                    scope.launch(Dispatchers.IO) {
-                        DatabaseUtil.deleteInfoList(
-                            infoList = listOf(deleted),
-                            deleteFile = false,
-                        )
-                    }
-                },
-                modifier = modifier,
-                refreshKey = lifecycleRefreshTrigger,
-            )
+    val stopSelecting =
+        @Composable {
+            HeaderAction(Icons.Outlined.Close, R.string.cancel) {
+                view.slightHapticFeedback()
+                historyState.isSelecting = false
+            }
         }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -679,6 +671,7 @@ fun HomePage(
                 scrollBehavior = scrollBehavior,
             )
         },
+        bottomBar = { HistorySelectionBar(historyState, shownFiles, fileSizes) },
     ) { padding ->
         CenteredList(padding) {
             item(key = "link") {
@@ -742,6 +735,10 @@ fun HomePage(
                                 .takeIf { it > 0 },
                         modifier = Modifier.padding(top = 10.dp).animateItem(),
                     ) {
+                        if (historyState.isSelecting) {
+                            if (recentFiveDownloadsFiltered.isEmpty()) stopSelecting()
+                            return@SectionHeader
+                        }
                         val failed =
                             activeDownloads.filter { (_, state) ->
                                 state.downloadState is Task.DownloadState.Canceled ||
@@ -811,7 +808,14 @@ fun HomePage(
                                         modifier = modifier,
                                         part = place,
                                     )
-                                is QueueEntry.Part.File -> recentRow(part.info, place, modifier)
+                                is QueueEntry.Part.File ->
+                                    HistoryFile(
+                                        file = part.info,
+                                        state = historyState,
+                                        fileSize = fileSizes[part.info.id],
+                                        modifier = modifier,
+                                        part = place,
+                                    )
                             }
                         }
                     }
@@ -822,8 +826,13 @@ fun HomePage(
                 item(key = "recent header") {
                     SectionHeader(
                         text = stringResource(R.string.recent_downloads),
-                        modifier = Modifier.padding(top = 10.dp).animateItem(),
+                        // As high as "Show all", so that nothing moves when that makes room for "Cancel".
+                        modifier = Modifier.padding(top = 10.dp).animateItem().heightIn(min = 48.dp),
                     ) {
+                        if (historyState.isSelecting) {
+                            stopSelecting()
+                            return@SectionHeader
+                        }
                         TextButton(onClick = onNavigateToDownloads) {
                             Text(stringResource(R.string.show_all))
                         }
@@ -841,38 +850,32 @@ fun HomePage(
                         if (index < 0) entry.key else entry.key + entry.items[index].id
                     },
                     contentType = { (entry, index) -> entry.isGroup to (index >= 0) },
-                ) { (entry, index) ->
-                    when {
-                        index >= 0 ->
-                            recentRow(
-                                entry.items[index],
-                                GroupPart(
-                                    isLast = index == entry.items.lastIndex,
-                                    title = if (entry.isSubtitles) entry.names[index] else null,
-                                    isSameVideo = entry.isSameVideo,
-                                ),
-                                openGroups.partAnimation(this, entry.key, index, entry.items.size),
-                            )
-                        entry.isGroup ->
-                            FileGroup(
-                                title = entryTitle(entry),
-                                note = groupNote(entry),
-                                thumbnailUrl = entry.items.first().thumbnailUrl,
-                                icon = mediaIcon(entry.items.first().videoPath),
-                                group = openGroups[entry.key],
-                                onToggle = {
-                                    view.slightHapticFeedback()
-                                    openGroups.toggle(entry.key)
-                                },
-                                tagId = entry.group?.kind?.textId,
-                                modifier = openGroups.rowAnimation(this),
-                            )
-                        else -> recentRow(entry.items.single(), null, openGroups.rowAnimation(this))
-                    }
-                }
+                ) { (entry, index) -> HistoryRow(entry, index, openGroups, historyState, fileSizes) }
             }
         }
     }
+
+    HistoryDialogs(
+        state = historyState,
+        fileSizes = fileSizes,
+        onRemove = { files, deleteFile ->
+            localHiddenIds = localHiddenIds + files.map { it.id }
+            // Must finish after leaving Home. Large files take a moment.
+            App.applicationScope.launch(Dispatchers.IO) {
+                DatabaseUtil.deleteInfoList(infoList = files, deleteFile = deleteFile)
+            }
+        },
+        onHide = { file ->
+            localHiddenIds = localHiddenIds + file.id
+            // Must finish after leaving Home: the file is moved first, then the new path is saved.
+            App.applicationScope.launch(Dispatchers.IO) {
+                // Android can refuse it. Then the row has to come back.
+                if (!DatabaseUtil.hideItem(file)) {
+                    withContext(Dispatchers.Main) { localHiddenIds = localHiddenIds - file.id }
+                }
+            }
+        },
+    )
 
     if (showClearDialog) {
         SealDialog(
@@ -890,19 +893,6 @@ fun HomePage(
             },
             dismissButton = { DismissButton { showClearDialog = false } },
         )
-    }
-
-    detailsIndex?.let { index ->
-        // The list can become shorter while its details are open.
-        val items = detailsItems.filter { item -> recentDownloads.any { it.id == item.id } }
-        if (items.isEmpty()) detailsIndex = null
-        else {
-            DownloadDetailsSheet(
-                items = items.map { it.toDetails() },
-                initialIndex = index.coerceAtMost(items.lastIndex),
-                onDismiss = { detailsIndex = null },
-            )
-        }
     }
 
     // Download Dialog
@@ -1096,91 +1086,6 @@ private fun HeaderAction(icon: ImageVector, textId: Int, onClick: () -> Unit) {
     }
 }
 
-/** A finished download on Home, with what its menu does. */
-@Composable
-private fun RecentDownload(
-    downloadInfo: DownloadedVideoInfo,
-    part: GroupPart?,
-    onShowDetails: () -> Unit,
-    onHide: (DownloadedVideoInfo) -> Unit,
-    onDelete: (DownloadedVideoInfo) -> Unit,
-    modifier: Modifier,
-    refreshKey: Int,
-) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val clipboardManager = LocalClipboardManager.current
-    var isDeleting by remember { mutableStateOf(false) }
-
-    // The progress of a running download draws this page several times a second. With the same
-    // functions every time, the rows and an open menu stay as they are.
-    val info by rememberUpdatedState(downloadInfo)
-    val showDetails by rememberUpdatedState(onShowDetails)
-    val hide by rememberUpdatedState(onHide)
-    val onClick = remember {
-        {
-            FileUtil.openFile(info.videoPath) { context.makeToast(R.string.file_unavailable) }
-            Unit
-        }
-    }
-    val onShare = remember {
-        {
-            view.slightHapticFeedback()
-            FileUtil.createIntentForSharingFile(info.videoPath)?.let {
-                val title = context.getString(R.string.share)
-                context.startActivity(Intent.createChooser(it, title))
-            } ?: context.makeToast(R.string.file_unavailable)
-            Unit
-        }
-    }
-    val onCopyLink = remember {
-        {
-            view.slightHapticFeedback()
-            clipboardManager.setText(AnnotatedString(info.videoUrl))
-            context.makeToast(R.string.link_copied)
-        }
-    }
-    val onDetailsClick = remember {
-        {
-            view.slightHapticFeedback()
-            showDetails()
-        }
-    }
-    val onDeleteClick = remember {
-        {
-            view.slightHapticFeedback()
-            isDeleting = true
-        }
-    }
-    val onHideClick = remember {
-        {
-            view.slightHapticFeedback()
-            hide(info)
-        }
-    }
-    FinishedDownloadRow(
-        downloadInfo = downloadInfo,
-        onClick = onClick,
-        onShare = onShare,
-        onCopyLink = onCopyLink,
-        onShowDetails = onDetailsClick,
-        onDelete = onDeleteClick,
-        onHide = onHideClick,
-        modifier = modifier,
-        refreshKey = refreshKey,
-        part = part,
-    )
-    if (isDeleting) {
-        DeleteDialog(
-            text = stringResource(R.string.delete_info_msg).format(info.videoTitle),
-            onDismiss = { isDeleting = false },
-        ) {
-            isDeleting = false
-            onDelete(info)
-        }
-    }
-}
-
 @Composable
 private fun DeleteDialog(text: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
     SealDialog(
@@ -1298,7 +1203,7 @@ private fun QueuedDownload(
         },
     )
 
-    details?.let { DownloadDetailsSheet(items = listOf(it), onDismiss = { details = null }) }
+    details?.let { DownloadDetailsSheet(details = it, onDismiss = { details = null }) }
 
     if (isChoosingProxy) {
         ProxyPickerDialog(
