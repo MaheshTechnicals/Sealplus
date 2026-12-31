@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🌍 One Switch for the Proxy
+
+* **On Home, for the Whole App** — The key at the top of Home opens the new page "Proxy": one switch, and the list of your proxies below it. While it is on, all downloads, the in-app browser and the pictures come through the chosen proxy, and its flag waves at the top of Home. While it is off, nothing does
+* **The Same Switch Everywhere** — The download sheet and the menu of the browser show and change this switch. Before, each of them and SealPlus Extras had a choice of its own, and none of them could turn off the others
+* **Tested Before It Is Used** — A tap on a proxy connects to it. It is only used once it has answered. If it does not, everything stays as it was
+* **Another One Takes Over** — When the proxy stops working, the app connects to another one of your list, first to one in the same country, and says so. Downloads and the open page go on with it
+* **At Once** — When you turn it off, running downloads go on from where they are without the proxy. When you turn it on, downloads that failed because of the country start again, and the open page loads again
+* **Nothing Gets Past It** — The first page in the browser could load before the proxy was set, and pictures and the check of the formats never used it. A proxy that hangs up without an answer is noticed now as well
+* **From Earlier Versions** — "For all downloads and the browser" becomes "on", everything else becomes "off". The app does not use a proxy by itself any more while it is off: a video that is blocked in your country says so, and one tap turns the proxy on and tries again
+
+### 🐛 Fixes
+
+* **No Error After "Pause"** — A download that was paused, or stopped in another way, could now and then turn into "Download error" without any reason. And when it was resumed at once, the old and the new run could get in each other's way
+
 ## [4.1.0] - 2026-12-31
 
 One entry in the share menu with a way into the browser, one card for a playlist or a batch, faster large
@@ -39,16 +53,6 @@ files, and one place for each option. It also fixes a crash that closed the app 
 * **Delete the File Too** — Removing a file on Home asks as in Downloads, with a check box to delete the file itself and its size. Before, Home only removed it from the list and never said that the file stays
 * **Hide in Both Places** — "Hide" was only on Home. Now it is with the details of a file, so Downloads has it as well
 
-### 🌍 One Switch for the Proxy
-
-* **On Home, for the Whole App** — The key at the top of Home opens the new page "Proxy": one switch, and the list of your proxies below it. While it is on, all downloads, the in-app browser and the pictures come through the chosen proxy, and its flag waves at the top of Home. While it is off, nothing does
-* **The Same Switch Everywhere** — The download sheet and the menu of the browser show and change this switch. Before, each of them and SealPlus Extras had a choice of its own, and none of them could turn off the others
-* **Tested Before It Is Used** — A tap on a proxy connects to it. It is only used once it has answered. If it does not, everything stays as it was
-* **Another One Takes Over** — When the proxy stops working, the app connects to another one of your list, first to one in the same country, and says so. Downloads and the open page go on with it
-* **At Once** — When you turn it off, running downloads go on from where they are without the proxy. When you turn it on, downloads that failed because of the country start again, and the open page loads again
-* **Nothing Gets Past It** — The first page in the browser could load before the proxy was set, and pictures and the check of the formats never used it. A proxy that hangs up without an answer is noticed now as well
-* **From Version 4.0** — "For all downloads and the browser" becomes "on", everything else becomes "off". The app does not use a proxy by itself any more while it is off: a video that is blocked in your country says so, and one tap turns the proxy on and tries again
-
 ### 💬 Dialogs and Messages
 
 * **All Dialogs Drawn Again** — They have one look: buttons of the same width that are easy to hit, and an icon for each question. What deletes something is marked in red tones
@@ -74,7 +78,6 @@ Many options were in the app twice, and some of them on pages that only repeated
 
 ### 🐛 Fixes
 
-* **No Error After "Pause"** — A download that was paused, or stopped in another way, could now and then turn into "Download error" without any reason. And when it was resumed at once, the old and the new run could get in each other's way
 * **Crash at Every Start** — When a download with a very long ID was in the queue, which some sites of the in-app browser have, the app closed right after it was opened, every time. Such downloads work now, too: their file name was too long before
 * **Playlists and Channels with Cookies** — With cookies turned on, no playlist, channel or search of YouTube opened ("Unable to recognize tab page"), and SoundCloud did not work either. The app said that it is the browser of the phone, and these sites send a page for phones then, which yt-dlp cannot read
 * **"Too Many Requests" for Subtitles** — YouTube refuses the subtitles that it translates by machine, for example English for a video in Hindi, for a minute after a video is opened. That ended the whole download with an error. Now nothing fails because of a subtitle. YouTube refuses new visitors above all, so the app stays the same visitor, which should make most of the wait go away. If it still has to wait, the video is finished without waiting, and the subtitles follow with a card of their own
