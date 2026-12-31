@@ -4,7 +4,6 @@
     <string name="extract_audio">Sadece sesi indir</string>
     <string name="create_thumbnail">Küçük resmi kaydet</string>
     <string name="settings">Ayarlar</string>
-    <string name="download_settings_desc">Genel, format, özel komut</string>
     <string name="download">İndir</string>
     <string name="url_empty">Bağlantı boş bırakılamaz</string>
     <string name="extract_audio_summary">Video yerine sadece ses dosyasını indirip kaydeder.</string>
@@ -13,17 +12,13 @@
     <string name="yt_dlp_update_fail">yt-dlp\'nin son sürümü yüklenemedi. İnternete bağlı olduğunuzdan emin olun.</string>
     <string name="fetching_info">Video bilgileri alınıyor…</string>
     <string name="permission_denied">Erişim izni reddedildi</string>
-    <string name="download_success_msg">İndirme tamamlandı</string>
     <string name="download_error_msg">Dosya indirilemedi</string>
-    <string name="download_start_msg">\"%1$s\" indiriliyor</string>
     <string name="fetch_info_error_msg">Video bilgileri alınamadı</string>
     <string name="general_settings">Genel</string>
     <string name="language">Uygulama dili</string>
-    <string name="language_settings">Arayüz dilini değiştirin</string>
     <string name="task_running">Şu anda devam eden bir indirme işlemi var</string>
     <string name="paste_msg">Bağlantıyı yapıştır</string>
     <string name="paste_fail_msg">Panodaki metinde geçerli bir bağlantı bulunamadı</string>
-    <string name="ytdlp_version">yt-dlp Sürümü</string>
     <string name="ytdlp_update">En güncel yt-dlp sürümünü yüklemek için dokunun</string>
     <string name="ytdlp_update_action">yt-dlp\'yi güncelle</string>
     <string name="delete_info">Silinsin mi?</string>
@@ -45,18 +40,15 @@
     <string name="readme_desc">GitHub deposuna ve README dosyasına göz atın</string>
     <string name="readme" translatable="false">README</string>
     <string name="video">Video</string>
-    <string name="checked">Kontrol edildi</string>
     <string name="credits">Emeği Geçenler</string>
     <string name="credits_desc">Emeği geçenler ve açık kaynaklı yazılımlar</string>
     <string name="custom_command">Özel komut</string>
     <string name="custom_command_desc">yt-dlp komutlarını kendi şablonlarınızla çalıştırın</string>
     <string name="custom_command_template">Komut şablonu</string>
     <string name="edit">Düzenle</string>
-    <string name="start_execute">Komutu çalıştırmaya başla</string>
     <string name="advanced_settings">Gelişmiş</string>
     <string name="print_details">Ayrıntılı çıktı</string>
     <string name="print_details_desc">İndirme sırasında arka planda dönen tüm detayları gösterir</string>
-    <string name="display">Görünüm</string>
     <string name="display_settings">Karanlık tema, dinamik renkler, dil seçenekleri</string>
     <string name="dark_theme">Karanlık tema</string>
     <string name="follow_system">Sistem</string>
@@ -65,7 +57,6 @@
     <string name="cancel">İptal</string>
     <string name="settings_before_download">İndirmeden önce sor</string>
     <string name="settings_before_download_desc">Her indirme işleminden önce tercihleri ayarlamanızı sağlar</string>
-    <string name="settings_before_download_text">İndirme ayarlarını yapın</string>
     <string name="error_copied">Hata raporu panoya kopyalandı</string>
     <string name="thumbnail">Küçük resim</string>
     <string name="paste">Yapıştır</string>
@@ -81,33 +72,19 @@
     <string name="video_quality_desc">Farklı seçenekler olduğunda video kalitesini sınırlandırın</string>
     <string name="not_specified">Belirtilmemiş (Varsayılan)</string>
     <string name="video_format_preference">Tercih edilen video formatı</string>
-    <string name="preferred_format_desc">Birden fazla format sunulduğunda hangisinin öncelikli olacağını seçin</string>
-    <string name="video_format">Video formatı</string>
-    <string name="convert_audio">Dönüştür</string>
     <string name="start_download">İndir</string>
     <string name="close">Kapat</string>
-    <string name="close_never_show_again">Bir daha gösterme</string>
-    <string name="user_guide">Kullanım Rehberi</string>
     <string name="open_settings">Ayarları aç</string>
-    <string name="paste_desc">Panodaki bağlantıyı almak için \"Yapıştır\"a dokunun.</string>
-    <string name="download_desc">Ayarlarınızı yaptıktan sonra \"İndir\"e dokunup işlemi başlatın.</string>
-    <string name="download_history_desc">Uygulama üzerinden indirdiğiniz tüm video ve ses dosyalarını buradan yönetin.</string>
-    <string name="check_download_settings_desc">İndirme ayarlarına göz atın ve kullanmaya başlamadan önce en güncel yt-dlp sürümüne sahip olduğunuzdan emin olun.</string>
     <string name="download_playlist">Oynatma listesini indir</string>
-    <string name="download_playlist_desc">Oynatma listesindeki videoları topluca indirin</string>
-    <string name="defaults">Varsayılan</string>
     <string name="channel_name">İndirme</string>
     <string name="channel_description">İndirilen dosyalar ve ilerleme durumu hakkında bildirim gönderir</string>
     <string name="video_url">Video bağlantısı</string>
-    <string name="download_finish_notification">İndirme tamamlandı. Açmak için dokunun.</string>
     <string name="download_time">İndirme Süresi</string>
     <string name="average_speed">Ortalama Hız</string>
-    <string name="execute_command_notification">Özel komutlar çalıştırılıyor…</string>
     <string name="battery_settings_desc">Arka planda kesintisiz indirme yapabilmek için lütfen sistem ayarlarından uygulamanın pil kullanımını \"Kısıtlanmamış\" olarak ayarlayın.</string>
     <string name="concurrent_download">Parçalı indirme (Çoklu işlem)</string>
     <string name="concurrent_download_desc">M3U8/MPD videolarını eşzamanlı olarak daha fazla parçaya bölerek indirin</string>
     <string name="concurrent_download_num">DASH/HLS videolarını eşzamanlı indirmek için %d iş parçacığı kullanılacak.</string>
-    <string name="options">Seçenekler</string>
     <string name="additional_settings">Ek ayarlar</string>
     <string name="share_fail_msg">Paylaşılan içerikte geçerli bir bağlantı bulunamadı</string>
     <string name="share_success_msg">Paylaşılan içerikteki bağlantı okunuyor…</string>
@@ -120,7 +97,6 @@
     <string name="from">Başlangıç</string>
     <string name="to">Bitiş</string>
     <string name="invalid_index_range">Geçersiz aralık</string>
-    <string name="playlist_indicator_text">Oynatma listesi indiriliyor (%1$d/%2$d)…</string>
     <string name="audio_directory">Ses klasörü</string>
     <string name="download_directory">İndirme dizini</string>
     <string name="download_directory_desc">İndirilen dosyaların nereye kaydedileceğini seçin</string>
@@ -131,49 +107,32 @@
     <string name="battery_configuration">Pil ayarları</string>
     <string name="battery_configuration_desc">Arka planda sorunsuz indirme için pil optimizasyonunu devre dışı bırakın</string>
     <string name="service_title">Seal Plus indiriyor…</string>
-    <string name="unknown_error">Bilinmeyen bir hata oluştu</string>
     <string name="translate">Çeviriye katkıda bulun</string>
     <string name="translate_desc">Weblate üzerinden uygulamanın çevirisine yardımcı olun</string>
-    <string name="prefix">Ön ek</string>
     <string name="embed_subtitles">Altyazıları göm</string>
     <string name="embed_subtitles_desc">Varsa altyazıları videonun içine (soft-sub) yerleştirir</string>
     <string name="new_template">Yeni şablon</string>
     <string name="template_label">Etiket</string>
     <string name="remove_template">Şablon silinsin mi?</string>
-    <string name="remove_template_desc">\"%1$s\" komut şablonlarından kalıcı olarak silinsin mi?</string>
     <string name="template_selection">Şablon seçimi</string>
-    <string name="custom_command_template_desc">Komut şablonlarınızı düzenleyin ve yönetin</string>
-    <string name="downloading_indicator_text">İndirme devam ediyor…</string>
-    <string name="task_canceled">İndirme işlemi iptal edildi</string>
-    <string name="github_issue">GitHub\'da sorun bildir</string>
-    <string name="github_issue_desc">Hata bildirimleri veya yeni özellik istekleri için bize ulaşın</string>
-    <string name="info_copied">Bilgiler panoya kopyalandı</string>
 
-    <string name="status_enqueued">Sırada</string>
     <string name="status_completed">Tamamlandı</string>
     <string name="completed">Bitti</string>
     <string name="status_downloading">İndiriliyor</string>
     <string name="status_canceled">İptal edildi</string>
     <string name="status_paused">Duraklatıldı</string>
     <string name="status_merging">Birleştiriliyor...</string>
-    <string name="status_fetching_video_info">Bilgiler alınıyor</string>
     <string name="download_error">İndirme hatası</string>
     <string name="open_file">Dosyayı aç</string>
-    <string name="restart">Yeniden başlat</string>
     <string name="pause">Duraklat</string>
     <string name="details">Detaylar</string>
-    <string name="status_error">Hata</string>
     <string name="copy_link">Bağlantıyı kopyala</string>
     <string name="copy_error_report">Hata raporunu kopyala</string>
     <string name="video_resolution">Video çözünürlüğü</string>
-    <string name="video_file_size">Video boyutu</string>
     <string name="export_to_clipboard">Panoya aktar</string>
     <string name="import_from_clipboard">Panodan içe aktar</string>
     <string name="template_exported">%1$d şablon dışa aktarıldı</string>
     <string name="template_imported">%1$d şablon içe aktarıldı</string>
-    <string name="download_task_count">%1$d İndirme işlemi</string>
-    <string name="recently_added">Son Eklenenler</string>
-    <string name="multiselect_item_count">%1$d video, %2$d ses dosyası</string>
     <string name="delete_multiple_items_msg">%1$d öğe indirme geçmişinden kalıcı olarak silinsin mi?</string>
     <string name="sponsorblock" translatable="false">SponsorBlock</string>
     <string name="sponsorblock_desc">SponsorBlock API\'sini kullanarak videolardaki sponsorlu kısımları atlayın veya işaretleyin</string>
@@ -188,7 +147,6 @@
     <string name="aria2_desc">İndirmeler için harici motor olarak aria2c kullan</string>
     <string name="cookies">Çerezler</string>
     <string name="cookies_desc">İndirmelerde Netscape formatlı çerezleri kullanın</string>
-    <string name="cookies_file_name" translatable="false">cookies.txt</string>
     <string name="clear_temp_files">Geçici dosyaları temizle</string>
     <string name="clear_temp_files_desc">Sistemdeki tüm yarım kalmış veya geçici dosyaları siler</string>
     <string name="clear_temp_files_count">%1$d geçici dosya silindi</string>
@@ -196,11 +154,6 @@
     <string name="multiselect_mode">Çoklu seçim modu</string>
     <string name="private_mode">Gizli Mod</string>
     <string name="private_mode_desc">İndirme geçmişini kapalı tutar</string>
-    <string name="dynamic_color">Dinamik renkler</string>
-    <string name="dynamic_color_desc">Uygulama temasını duvar kâğıdınızın renkleriyle uyumlu hale getirir</string>
-    <string name="download_with_cellular">Mobil veriyle indir</string>
-    <string name="download_with_cellular_desc">Hücresel ağlara bağlıyken de indirme yapılmasına izin ver</string>
-    <string name="download_disabled_with_cellular">Ayarlarınız gereği mobil veri ile indirme yapılmasına izin verilmiyor</string>
     <string name="file_unavailable">Bu dosya artık mevcut değil</string>
     <string name="network">Ağ</string>
     <string name="rate_limit">Hız sınırı</string>
@@ -209,7 +162,6 @@
     <string name="high_contrast">Yüksek kontrastlı karanlık tema</string>
     <string name="invalid_input">Geçersiz giriş</string>
     <string name="lowest_quality">En düşük kalite</string>
-    <string name="download_queue">İndirme kuyruğu</string>
     <string name="unavailable">Kullanılamıyor</string>
     <string name="format_settings_desc">Dosya formatı, video kalitesi, altyazılar</string>
     <string name="general_settings_desc">yt-dlp sürümü, bildirimler, oynatma listeleri</string>
@@ -222,23 +174,19 @@
     <string name="private_directory_desc">İndirilenleri cihazın galerisinde görünmeyen gizli bir klasöre kaydeder</string>
     <string name="crop_artwork">Kapak resmini kırp</string>
     <string name="crop_artwork_desc">Müzik dosyasına gömülen kapak resmini kare formunda kırpar</string>
-    <string name="download_selection_desc">\"%1$s\" listesinden indirmek istediğiniz videoları seçin</string>
     <string name="select_all">Tümünü seç</string>
     <string name="selected_item_count">%1$d öğe seçildi</string>
     <string name="video_only">Sadece video (Sessiz)</string>
     <string name="suggested">Önerilen</string>
     <string name="format_selection">Format seçimi</string>
-    <string name="format_selection_desc">İşlemi başlatmadan önce indirilecek formatı seçin</string>
     <string name="generate_new_cookies">Yeni çerez oluştur</string>
     <string name="use_cookies">Çerezleri Kullan</string>
     <string name="remove_cookie_profile_desc">\"%1$s\" için olan bu giriş silinsin mi? Not: Bu site için kaydedilen çerezler cihazdan temizlenmez.</string>
-    <string name="custom_command_enabled_hint">Özel komut kullanılırken bazı arayüz seçenekleri devre dışı kalır</string>
     <string name="how_does_it_work">Nasıl çalışır?</string>
     <string name="cookies_usage_msg">Bazı sitelerden video indirmek için o siteye giriş yapmış olmanız gerekir. \"Yeni çerez oluştur\"a dokunup sitenin adresini girin, ardından açılan tarayıcıda kendi hesabınıza giriş yapın. Uygulama gerekli çerezleri sizin için otomatik olarak halledecektir.</string>
     <string name="custom_command_usage_msg">yt-dlp, videoları indirmek için kullanılan oldukça güçlü bir komut satırı aracıdır. Seal Plus, yt-dlp\'yi kullanıcı dostu bir arayüz ve hazır ayarlar ile herkesin kullanabileceği bir hale getirir.\n\nEğer işin tekniğine inmek isterseniz, tıpkı bir terminal kullanıyormuş gibi özel komut şablonları oluşturabilir, kaydedebilir ve çalıştırabilirsiniz.\n\nAncak unutmayın, özel komutları kullandığınızda arayüzdeki pek çok özellik devre dışı bırakılır.</string>
     <string name="telegram_channel">Telegram kanalı</string>
     <string name="youtube_channel">YouTube kanalı</string>
-    <string name="matrix_space">Matrix alanı</string>
     <string name="sdcard_directory">SD kart klasörü</string>
     <string name="auto_subtitle">Otomatik altyazılar</string>
     <string name="auto_subtitle_desc">Otomatik oluşturulan altyazıları indir</string>
@@ -256,7 +204,6 @@
     <string name="add">Ekle</string>
     <string name="shortcuts">Kısayollar</string>
     <string name="edit_shortcuts_desc">Komut şablonları oluştururken elinizin altında olmasını istediğiniz kısayolları düzenleyin.</string>
-    <string name="running_tasks">Devam eden işlemler</string>
     <string name="show_logs">Kayıtları göster</string>
     <string name="logs">Kayıtlar</string>
     <string name="subtitle_sponsorblock">SponsorBlock ile kısımlar atlandığında altyazıların senkronu bozulabilir.</string>
@@ -271,15 +218,11 @@
     <string name="auto_update">Otomatik güncelleme</string>
     <string name="enable_auto_update">Otomatik güncellemeyi aç</string>
     <string name="discard">Vazgeç</string>
-    <string name="apply">Uygula</string>
     <string name="clip_video">Videoyu kırp</string>
     <string name="clip_start">Başlangıç</string>
     <string name="clip_end">Bitiş</string>
-    <string name="audio_format_preference">Tercih edilen ses formatı</string>
-    <string name="unlimited">Sınırsız</string>
     <string name="lowest_bitrate">En düşük bit hızı</string>
     <string name="audio_quality">Ses kalitesi</string>
-    <string name="audio_quality_desc">Farklı kalite seçenekleri varsa sesin bit hızını sınırlandırın</string>
     <string name="format_sorting">Format sıralaması</string>
     <string name="format_sorting_desc">yt-dlp\'nin -S parametresini kullanarak formatları sıralayın</string>
     <string name="import_from_preferences">İçe Aktar</string>
@@ -289,31 +232,23 @@
     <string name="minute">dakika</string>
     <string name="clear_all_cookies">Tüm çerezleri temizle</string>
     <string name="video_audio_merge_hint">Video ve ses seçildi — indirilirken otomatik olarak birleştirilecek.</string>
-    <string name="download_and_merge">İndir ve birleştir</string>
     <string name="clear_all_cookies_desc">Uygulamaya kaydedilmiş tüm çerezleri kalıcı olarak silmek istediğinize emin misiniz?</string>
-    <string name="temporary_directory_desc">Geçici dosyaları cihazın dahili depolamasında tutar</string>
     <string name="sponsor">Destek Ol</string>
     <string name="sponsor_desc">GitHub üzerinden sponsor olarak uygulamaya destek olun</string>
     <string name="sponsor_msg">Seal Plus her zaman herkes için ücretsiz ve açık kaynaklı kalacak. Eğer uygulamayı beğendiyseniz ve gelişimine katkıda bulunmak isterseniz, GitHub üzerinden bana destek olabilirsiniz!</string>
-    <string name="feedback">Geri Bildirim</string>
     <string name="sponsors">Sponsorlar</string>
     <string name="audio_format">Ses formatı</string>
     <string name="no_downloaded_media">Henüz hiçbir şey indirilmedi</string>
-    <string name="beta_features">Beta</string>
     <string name="enable_experimental_feature">Deneysel özellik açılsın mı?</string>
     <string name="clip_video_dialog_msg">Videoların belirli kısımlarını keserek indirme işlemi FFmpeg tarafından yapılır. Bu özellik henüz deneysel olduğu için kesim noktaları tam tutturulamayabilir, her format desteklenmeyebilir ve indirme hızı biraz yavaşlayabilir.</string>
     <string name="clip_video_desc">Format seçimi ekranında videoları kırparak klipler oluşturun</string>
-    <string name="embed_thumbnail" translatable="false">Embed thumbnail</string>
-    <string name="embed_thumbnail_desc" translatable="false">Embed thumbnails into videos</string>
     <string name="auto_update_disabled_msg">Otomatik güncelleme %1$s sürümleri için çalışmaz. Eğer cihazınızda %1$s yoksa veya yepyeni özellikleri herkesten önce denemek isterseniz, %2$s seçeneğini düşünebilirsiniz.</string>
     <string name="switch_to_github_builds">GitHub sürümlerine geçiş yapma</string>
     <string name="okay">Tamam</string>
     <string name="got_it">Anladım</string>
     <string name="feature_unavailable">Bu özellik kullanılamıyor</string>
-    <string name="no_custom_command_tasks">Özel komut işlemi bulunmuyor</string>
     <string name="msg_from_developer">Geliştiriciden bir mesaj</string>
     <string name="sponsor_msg2">Desteğiniz için çok teşekkürler!</string>
-    <string name="download_video_desc">Bağlantıdaki videoları indirir</string>
     <string name="convert_subtitle">Altyazıları dönüştür</string>
     <string name="convert_subtitle_desc">Altyazıları farklı bir formata çevirin</string>
     <string name="split_video">Videoyu böl</string>
@@ -338,9 +273,7 @@
     <string name="prefer_quality_desc">Destekleyen oynatıcılarda en iyi görüntüyü almak için AV1, VP9 veya H.265 formatlarına öncelik ver</string>
     <string name="download_type">İndirme türü</string>
     <string name="custom">Özel</string>
-    <string name="auto">Otomatik</string>
     <string name="commands">Komutlar</string>
-    <string name="format_preference">Format tercihi</string>
     <string name="learn_more">Daha fazla bilgi</string>
     <string name="unknown">Bilinmiyor</string>
     <string name="refresh_cookies_desc">Yeni çerez oluşturmak için dokunup web sayfasını açın:</string>
@@ -352,12 +285,8 @@
     <string name="output_template_desc">İndirilen dosyaların nasıl adlandırılacağını belirleyin</string>
     <string name="download_archive">İndirme arşivi</string>
     <string name="download_archive_desc">Aynı videoyu yanlışlıkla tekrar indirmemek için indirilen dosyaların kimliğini hafızada tutar</string>
-    <string name="clear_download_archive">İndirme arşivi temizlensin mi?</string>
-    <string name="clear_download_archive_desc">Arşivdeki %1$s kayıt kalıcı olarak silinsin mi?</string>
     <string name="embed_metadata">Üst verileri göm</string>
     <string name="embed_metadata_desc">Şarkı adı, sanatçı gibi bilgileri ve kapak resmini ses dosyasının içine yerleştirir</string>
-    <string name="required">Zorunlu</string>
-    <string name="show_all_items">%1$d öğenin tamamını göster</string>
     <string name="edit_file">Dosyayı düzenle</string>
     <string name="save">Kaydet</string>
     <string name="use_format_sorting">Format sıralamasını kullan</string>
@@ -372,10 +301,6 @@
     <string name="no_check_certificate">SSL sertifikalarını yoksay</string>
     <string name="no_check_certificate_desc">Güvenli bağlantı sertifika doğrulamasını atlar (Netfree vb. filtreli ağlar için gerekebilir)</string>
     <string name="keep_subtitle_files">Altyazı dosyalarını tut</string>
-    <string name="allow_once">Yalnızca bir kez izin ver</string>
-    <string name="allow_always">Her zaman izin ver</string>
-    <string name="dont_allow">İzin verme</string>
-    <string name="download_with_cellular_request">Mobil veri kullanılarak indirilsin mi?</string>
     <string name="merge_audiostream">Çoklu ses kanallarını birleştir</string>
     <string name="merge_audiostream_desc">Birden fazla ses kanalını tek bir dosya içinde birleştirmeye izin verir</string>
     <string name="search_in_downloads">İndirilenlerde ara</string>
@@ -383,9 +308,7 @@
     <string name="auto_translated_subtitles">Otomatik çevrilen altyazılar</string>
     <string name="auto_translated_subtitles_msg">İndirilen dosyalarda makine çevirisiyle tüm dillere çevrilmiş altyazılar bulunur. Ancak bu çeviriler bazen hatalı veya anlamsız olabilir.</string>
     <string name="subtitle_language_desc">Otomatik seçimde indirilecek altyazıların dillerini virgülle ayırarak girin. Ör: tr, en</string>
-    <string name="remember_for_next_download">Sonraki indirmeler için hatırla</string>
     <string name="look_and_feel"><![CDATA[Görünüm ve His]]></string>
-    <string name="interface_and_interaction"><![CDATA[Arayüz ve Etkileşim]]></string>
 
 
     <string name="use_previous_selection">Önceki seçimi kullan</string>
@@ -408,7 +331,6 @@
     <string name="import_download_history">İndirme geçmişi içe aktarılsın mı?</string>
     <string name="import_download_history_msg">Dikkat: Daha önce indirdiğiniz dosyalar geri gelmez. Onları manuel olarak yeniden indirmeniz gerekir.</string>
     <string name="export_download_history_msg">Geçmişteki %1$s kayıt dışa aktarılıyor. Medya dosyalarının kendisi veya ayarlarınız yedeklenmez.</string>
-    <string name="download_history">İndirme geçmişi</string>
     <string name="download_history_imported">%1$s kayıt geçmişinize başarıyla eklendi</string>
     <string name="redownload">Yeniden indir</string>
     <string name="download_archive_error">Bu video zaten indirilmiş görünüyor. Eğer yeniden indirmek istiyorsanız, İndirme Arşivi ayarlarınızı kontrol edin.</string>
@@ -428,16 +350,10 @@
     <string name="edit_preset">Hazır ayarı düzenle</string>
     <string name="best_quality_desc">Mümkün olan en yüksek görüntü ve ses kalitesinde indirir</string>
     <string name="task_added">Kuyruğa eklendi</string>
-    <string name="you_ll_find_your_downloads_here">İndirdiğiniz her şey burada birikecek</string>
-    <string name="download_hint">Başlamak için indir butonuna dokunun veya başka bir uygulamadan buraya bir bağlantı paylaşın</string>
-    <string name="status_downloaded">İndirildi</string>
     <string name="all">Tümü</string>
     <string name="select_multiple_link">%1$d bağlantı arasından seç</string>
-    <string name="show_navigation_drawer">Yan menüyü aç</string>
     <string name="resume">Devam et</string>
     <string name="delete">Sil</string>
-    <string name="media_info">Medya bilgisi</string>
-    <string name="download_details">İndirme Detayları</string>
     <string name="file_name">Dosya adı</string>
     <string name="file_size">Dosya boyutu</string>
     <string name="source_url">Kaynak bağlantı</string>
@@ -446,11 +362,7 @@
     <string name="resolution">Çözünürlük</string>
     <string name="download_date">İndirilme tarihi</string>
     <string name="duration">Süre</string>
-    <string name="video_creator_label">İçerik üreticisi</string>
-    <string name="platform">Platform</string>
-    <string name="trouble_shooting">Sorun Giderme</string>
     <string name="issue_tracker">Sorun kayıtları (Issue tracker)</string>
-    <string name="trouble_shooting_desc">Sık rastlanan sorunlara göz atın ve çözüm yollarını bulun</string>
     <string name="issue_tracker_hint">Bir hatayla mı karşılaştınız? Bize bildirmeden önce hata kayıtlarımıza göz atmanız harika olur. Çoğu genel problemin çözümü halihazırda orada mevcut.</string>
     
     <!-- Sealplus Extras -->
@@ -464,12 +376,8 @@
     <string name="wifi_only_restriction_message">Şu an yalnızca Wi-Fi ile indirebilirsiniz. Lütfen kablosuz ağa bağlanın.</string>
     <string name="mobile_only_restriction_message">Şu an yalnızca mobil veri ile indirebilirsiniz. Lütfen Wi-Fi\'ı kapatın.</string>
     <string name="network_unavailable">Bağlantı yok. Lütfen internetinizi kontrol edin.</string>
-    <string name="cellular_data_warning">Bir ağ hatası meydana geldi. Lütfen bağlantı ayarlarınızı gözden geçirin.</string>
-    <string name="network_settings">Ağ Ayarları</string>
     
     <!-- Smart Notifications -->
-    <string name="smart_notifications">Akıllı Bildirimler</string>
-    <string name="smart_notifications_desc">Farklı indirme durumlarında bildirimlerin nasıl davranacağını kendinize göre ayarlayın</string>
     <string name="notification_sound_settings">Bildirim Sesi</string>
     <string name="notification_sound_desc">Herhangi bir bildirim geldiğinde ses çal</string>
     <string name="notification_vibrate_settings">Titreşim</string>
@@ -483,7 +391,6 @@
     <string name="notification_settings">Bildirim Ayarları</string>
     
     <string name="saved_urls">Kayıtlı bağlantılar</string>
-    <string name="add_new_url">Yeni bağlantı ekle</string>
     <string name="add_to">%1$s içine ekle</string>
     <plurals name="item_count">
         <item quantity="one">%d öğe</item>
@@ -493,14 +400,9 @@
         <item quantity="one">%d video</item>
         <item quantity="other">%d video</item>
     </plurals>
-    <plurals name="audio_count">
-        <item quantity="one">%d ses</item>
-        <item quantity="other">%d ses</item>
-    </plurals>
 
     <!-- Additional strings for better code quality -->
     <string name="directory_not_supported">Bu klasör desteklenmiyor</string>
-    <string name="not_implemented_yet">Bu özellik henüz eklenmedi!</string>
     <string name="retry">Tekrar dene</string>
     
     <!-- Security and Authentication strings -->
@@ -583,18 +485,13 @@
     <string name="home">Ana Sayfa</string>
     <string name="recent_downloads">Son İndirilenler</string>
     <string name="enter_url_to_download">İndirmek için bağlantıyı buraya yapıştırın</string>
-    <string name="view_all_downloads">Tüm indirmeleri gör</string>
     <string name="queue_status">Kuyruk</string>
     
     <!-- Download Control strings -->
     <string name="download_control">İndirme Denetimi</string>
     <string name="max_concurrent_downloads">Eşzamanlı İndirme</string>
     <string name="concurrent_downloads_desc">Aynı anda en fazla %d dosya indirilecek</string>
-    <string name="unlimited_concurrent">Aynı anda sınırsız sayıda dosya indirilebilir</string>
-    <string name="aria2c_connections">Aria2c Bağlantı Sayısı</string>
-    <string name="aria2c_connections_desc">Her dosya için %d farklı kanaldan (bağlantıdan) indirilecek</string>
     
-    <string name="testing">Test ediliyor…</string>
     
     <!-- Sponsor Support Dialog -->
     <string name="support_us">Bize Destek Olun ✨</string>

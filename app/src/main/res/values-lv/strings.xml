@@ -5,5 +5,4 @@
     <string name="settings">Iestatījumi</string>
     <string name="video_directory">Video mape</string>
     <string name="video_audio_merge_hint">Video un audio ir atlasīti — lejupielādējot tiks automātiski apvienoti.</string>
-    <string name="download_and_merge">Lejupielādēt un apvienot</string>
 </resources>

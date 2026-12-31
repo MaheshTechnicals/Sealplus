@@ -5,5 +5,4 @@
     <string name="settings">Nastavite</string>
     <string name="extract_audio">Shrani kot avdio</string>
     <string name="video_audio_merge_hint">Video in zvok sta izbrana — ob prenosu bosta samodejno združena.</string>
-    <string name="download_and_merge">Prenesi in združi</string>
 </resources>

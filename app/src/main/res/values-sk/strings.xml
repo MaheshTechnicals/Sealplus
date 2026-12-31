@@ -2,18 +2,14 @@
 <resources>
     <string name="settings">Nastavenia</string>
     <string name="create_thumbnail">Uložiť miniaturu</string>
-    <string name="download_settings_desc">Všeobecné, formát, vlastný príkaz</string>
     <string name="download">Sťahovanie</string>
     <string name="extract_audio_summary">Stiahnuť a uložiť zvuk namiesto videa</string>
     <string name="create_thumbnail_summary">Uložiť miniatúru videa ako súbor</string>
     <string name="yt_dlp_up_to_date">Používate najnovšiu verziu yt-dlp</string>
     <string name="fetching_info">Získavanie informácií o videu…</string>
-    <string name="download_start_msg">Sťahovanie „%1$s“</string>
     <string name="general_settings">Obecné</string>
     <string name="language">Jazyk</string>
-    <string name="language_settings">Nastaviť jazyk</string>
     <string name="paste_msg">Vložená adresa zo schránky</string>
-    <string name="ytdlp_version">Yt-dlp verzia</string>
     <string name="ytdlp_update_action">Aktualizovať yt-dlp</string>
     <string name="delete_info_msg">Navždy odstrániť „%1$s“ z histórie sťahovania?</string>
     <string name="confirm">Potvrdiť</string>
@@ -26,7 +22,6 @@
     <string name="video_directory">Zložka videí</string>
     <string name="extract_audio">Uložiť ako zvuk</string>
     <string name="url_empty">Odkaz nemôže byť prázdny</string>
-    <string name="download_success_msg">Sťahovanie je dokončené</string>
     <string name="yt_dlp_update_fail">Inštalácia najnovšej verzie yt-dlp zlyhala. Skontrolujte prosím pripojenie k internetu.</string>
     <string name="download_error_msg">Sťahovanie súboru zlyhalo</string>
     <string name="permission_denied">Oprávnenie zamietnuté</string>
@@ -44,12 +39,9 @@
     <string name="release">Najnovšie vydanie</string>
     <string name="readme_desc">Najnovšie vydanie</string>
     <string name="video">Video</string>
-    <string name="checked">Skontrolované</string>
     <string name="credits">Poďakovanie</string>
     <string name="custom_command">Vlastné príkazy</string>
     <string name="edit">Upraviť</string>
-    <string name="start_execute">­</string>
     <string name="advanced_settings">Pokročilé</string>
     <string name="video_audio_merge_hint">Video a zvuk sú vybrané — pri sťahovaní sa automaticky zlúčia.</string>
-    <string name="download_and_merge">Stiahnuť a zlúčiť</string>
 </resources>

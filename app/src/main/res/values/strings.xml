@@ -4,7 +4,6 @@
     <string name="extract_audio">Save as audio</string>
     <string name="create_thumbnail">Save thumbnail</string>
     <string name="settings">Settings</string>
-    <string name="download_settings_desc">General, format, custom command</string>
     <string name="download">Download</string>
     <string name="url_empty">The link cannot be empty</string>
     <string name="extract_audio_summary">Download and save audio, instead of video</string>
@@ -13,17 +12,13 @@
     <string name="yt_dlp_update_fail">Could not install the latest yt-dlp version. Please make sure you are connected to the Internet.</string>
     <string name="fetching_info">Fetching video info…</string>
     <string name="permission_denied">Permission denied</string>
-    <string name="download_success_msg">Download finished</string>
     <string name="download_error_msg">Could not download file</string>
-    <string name="download_start_msg">Download \"%1$s\"</string>
     <string name="fetch_info_error_msg">Could not fetch video info</string>
     <string name="general_settings">General</string>
     <string name="language">Display language</string>
-    <string name="language_settings">Set display language</string>
     <string name="task_running">An existing download task is already running</string>
     <string name="paste_msg">Paste URL</string>
     <string name="paste_fail_msg">Could not match the URL in the clipboard</string>
-    <string name="ytdlp_version">Yt-dlp version</string>
     <string name="ytdlp_update">Click to install the latest yt-dlp version</string>
     <string name="ytdlp_update_action">Update yt-dlp</string>
     <string name="delete_info">Remove?</string>
@@ -48,7 +43,6 @@
     <string name="readme_desc">Check the GitHub repository and the README</string>
     <string name="readme" translatable="false">README</string>
     <string name="video">Video</string>
-    <string name="checked">Checked</string>
     <string name="credits">Credits</string>
     <string name="credits_desc">Credits and libre software</string>
     <string name="credit_app_icon">App icon by Icons8</string>
@@ -58,11 +52,9 @@
     <string name="custom_command_desc">Run yt-dlp command with custom template</string>
     <string name="custom_command_template">Command template</string>
     <string name="edit">Edit</string>
-    <string name="start_execute">Start executing command</string>
     <string name="advanced_settings">Advanced</string>
     <string name="print_details">Detailed output</string>
     <string name="print_details_desc">Print detailed messages when downloading</string>
-    <string name="display">Display</string>
     <string name="display_settings">Dark theme, dynamic color, languages</string>
     <string name="dark_theme">Dark theme</string>
     <string name="follow_system">System</string>
@@ -71,9 +63,6 @@
     <string name="cancel">Cancel</string>
     <string name="settings_before_download">Configure before download</string>
     <string name="settings_before_download_desc">Configure preferences before downloading</string>
-    <string name="hide_battery_popup">Hide battery reminder</string>
-    <string name="hide_battery_popup_desc">Stop the battery optimization popup from appearing on the home screen. Background downloads may be less reliable.</string>
-    <string name="settings_before_download_text">Adjust this download</string>
     <string name="error_copied">Error report copied to clipboard</string>
     <string name="thumbnail">Thumbnail</string>
     <string name="paste">Paste</string>
@@ -89,31 +78,15 @@
     <string name="video_quality_desc">Limit the video quality when multiple are present</string>
     <string name="not_specified">Not specified (default)</string>
     <string name="video_format_preference">Preferred video format</string>
-    <string name="preferred_format_desc">Preferred format when multiple are provided</string>
-    <string name="video_format">Video format</string>
-    <string name="convert_audio">Convert</string>
     <string name="start_download">Download</string>
     <string name="close">Close</string>
-    <string name="close_never_show_again">Don\'t show up again</string>
-    <string name="user_guide">User guide</string>
     <string name="open_settings">Open settings</string>
-    <string name="paste_desc">Click \"Paste\" to get video link from your clipboard.</string>
-    <string name="download_desc">Then click \"Download\" after adjusting its settings.
-    </string>
-    <string name="download_history_desc">Check and manage in-app downloads, including videos and audio files.</string>
-    <string name="check_download_settings_desc">Take a look at the download settings and make sure
-        you have the latest version of yt-dlp before using it.
-    </string>
     <string name="download_playlist">Download playlist</string>
-    <string name="download_playlist_desc">Download multiple videos from a playlist</string>
-    <string name="defaults">Default</string>
     <string name="channel_name">Download</string>
     <string name="channel_description">Notify of downloaded files and progress</string>
     <string name="video_url">Video link</string>
-    <string name="download_finish_notification">Download finished. Tap to open.</string>
     <string name="download_time">Download Time</string>
     <string name="average_speed">Average Speed</string>
-    <string name="execute_command_notification">Running custom commands…</string>
     <string name="battery_settings_desc">"Please set battery usage of this app to \"Unrestricted\" in the system settings to download in the background."
     </string>
     <string name="battery_settings_desc_oppo">"On your device, also go to App Info > Battery usage > Allow background activity, and enable \"Auto start\" for this app."
@@ -129,7 +102,6 @@
     <string name="concurrent_download">Multi-threaded download</string>
     <string name="concurrent_download_desc">Download several parts of a video at once, which is much faster</string>
     <string name="concurrent_download_num">Starts with %d part(s) of a video at the same time, and uses more while the server is slow. Has no effect while a speed limit is set.</string>
-    <string name="options">Options</string>
     <string name="additional_settings">Additional settings</string>
     <string name="share_fail_msg">Unable to match URL from shared content</string>
     <string name="share_success_msg">Reading video link from shared content…</string>
@@ -142,7 +114,6 @@
     <string name="from">Start</string>
     <string name="to">End</string>
     <string name="invalid_index_range">Invalid index range</string>
-    <string name="playlist_indicator_text">Downloading playlist (%1$d/%2$d)…</string>
     <string name="audio_directory">Audio folder</string>
     <string name="download_directory">Download directory</string>
     <string name="download_directory_desc">Select where to store videos and audio files</string>
@@ -153,25 +124,15 @@
     <string name="battery_configuration">Battery configuration</string>
     <string name="battery_configuration_desc">Ignore battery optimization for this app to download in the background</string>
     <string name="service_title">Seal Plus is downloading…</string>
-    <string name="unknown_error">Unknown error</string>
     <string name="translate">Translate</string>
     <string name="translate_desc">Help translate this app on Hosted Weblate</string>
-    <string name="prefix">Prefix</string>
     <string name="embed_subtitles">Embed subtitles</string>
     <string name="embed_subtitles_desc">Embed soft-subs into videos if available</string>
     <string name="new_template">New template</string>
     <string name="template_label">Label</string>
     <string name="remove_template">Remove?</string>
-    <string name="remove_template_desc">Remove \"%1$s\" from command templates for good?</string>
     <string name="template_selection">Template selection</string>
-    <string name="custom_command_template_desc">Edit and manage command templates</string>
-    <string name="downloading_indicator_text">Download in progress…</string>
-    <string name="task_canceled">Download task canceled</string>
-    <string name="github_issue">GitHub issue</string>
-    <string name="github_issue_desc">Submit an issue for bug report or feature request</string>
-    <string name="info_copied">Info copied to clipboard</string>
 
-    <string name="status_enqueued">Enqueued</string>
     <string name="status_completed">Finished</string>
     <string name="completed">Completed</string>
     <string name="status_downloading">Downloading</string>
@@ -214,24 +175,17 @@
     <string name="amount_of_total">%1$s of %2$s</string>
     <string name="downloads_running_waiting">%1$d downloading · %2$d waiting</string>
     <string name="downloads_running">%1$d downloading</string>
-    <string name="status_fetching_video_info">Fetching info</string>
     <string name="download_error">Download error</string>
     <string name="open_file">Open file</string>
-    <string name="restart">Restart</string>
     <string name="pause">Pause</string>
     <string name="details">Details</string>
-    <string name="status_error">Error</string>
     <string name="copy_link">Copy link</string>
     <string name="copy_error_report">Copy report</string>
     <string name="video_resolution">Video resolution</string>
-    <string name="video_file_size">Video file size</string>
     <string name="export_to_clipboard">Export to clipboard</string>
     <string name="import_from_clipboard">Import from clipboard</string>
     <string name="template_exported">Exported %1$d template(s)</string>
     <string name="template_imported">Imported %1$d template(s)</string>
-    <string name="download_task_count">%1$d Download tasks</string>
-    <string name="recently_added">Recently Added</string>
-    <string name="multiselect_item_count">%1$d video(s), %2$d audio file(s)</string>
     <string name="delete_multiple_items_msg">Remove %1$d item(s) from your download history for good?</string>
     <string name="sponsorblock" translatable="false">SponsorBlock</string>
     <string name="sponsorblock_desc">Remove segments from videos with the SponsorBlock API</string>
@@ -246,7 +200,6 @@
     <string name="aria2_desc">For files that the app cannot download in parts by itself. Its own way is faster on most sites</string>
     <string name="cookies">Cookies</string>
     <string name="cookies_desc">Use Netscape formatted cookies for downloads</string>
-    <string name="cookies_file_name" translatable="false">cookies.txt</string>
     <string name="clear_temp_files">Clear temporary files</string>
     <string name="clear_temp_files_desc">Delete all temporary files from the temporary directory</string>
     <string name="clear_temp_files_count">Deleted %1$d temporary file(s)</string>
@@ -254,8 +207,6 @@
     <string name="multiselect_mode">Multiselect mode</string>
     <string name="private_mode">Incognito</string>
     <string name="private_mode_desc">Disable download history</string>
-    <string name="dynamic_color">Dynamic color</string>
-    <string name="dynamic_color_desc">Apply colors from wallpapers to the app theme</string>
     <string name="colors">Colors</string>
     <string name="colors_seal">Seal Plus (default)</string>
     <string name="colors_wallpaper">From the wallpaper</string>
@@ -266,9 +217,6 @@
     <string name="palette_spritz">Pale</string>
     <string name="palette_fruit_salad">Mixed</string>
     <string name="palette_vibrant">Vivid</string>
-    <string name="download_with_cellular">Download using cellular</string>
-    <string name="download_with_cellular_desc">Allow downloading media when connected to metered networks</string>
-    <string name="download_disabled_with_cellular">Downloading with cellular network is disabled according to your settings</string>
     <string name="file_unavailable">This file is no longer available</string>
     <string name="file_not_changeable">Android does not let the app change this file, because another app or an earlier installation has saved it</string>
     <string name="network">Network</string>
@@ -278,7 +226,6 @@
     <string name="high_contrast">High contrast dark theme</string>
     <string name="invalid_input">Invalid input</string>
     <string name="lowest_quality">Lowest quality</string>
-    <string name="download_queue">Download queue</string>
     <string name="unavailable">Unavailable</string>
     <string name="format_settings_desc">File format, video quality, subtitles</string>
     <string name="general_settings_desc">Yt-dlp version, notification, playlist</string>
@@ -291,18 +238,13 @@
     <string name="private_directory_desc">Store downloads in a hidden directory</string>
     <string name="crop_artwork">Crop artwork</string>
     <string name="crop_artwork_desc">Crop embedded image into square</string>
-    <string name="download_selection_desc">Select videos to download from the playlist \"%1$s\"</string>
     <string name="select_all">Select all</string>
     <string name="selected_item_count">%1$d selected</string>
     <string name="video_only">Video (no audio)</string>
     <string name="suggested">Suggested</string>
     <string name="format_selection">Format selection</string>
     <string name="mp4_only">MP4 only</string>
-    <string name="download_docs">Docs</string>
-    <string name="download_docs_desc">Save video title, description and tags as a text file</string>
-    <string name="download_docs_only">Download Docs</string>
     <string name="docs_saved">Video info saved as text file</string>
-    <string name="format_selection_desc">Select the format to download before starting the download</string>
     <string name="generate_new_cookies">Generate new cookies</string>
     <string name="paste_cookies_manually">Paste Cookies Manually</string>
     <string name="manual_cookies_active">Manual cookies set</string>
@@ -314,20 +256,17 @@
     <string name="cookie_account_ban_warning">Warning: Using cookies from your personal Facebook or Instagram account may get that account banned. It is strongly recommended to use a throwaway/secondary account.</string>
     <string name="use_cookies">Use Cookies</string>
     <string name="remove_cookie_profile_desc">Remove this entry for \"%1$s\"? Please note that the cookies stored for this site will not be cleared.</string>
-    <string name="custom_command_enabled_hint">Some options are unavailable when using custom command</string>
     <string name="how_does_it_work">How does it work?</string>
     <string name="cookies_usage_msg">Downloading from some sites requires account authentication information. Click \"Generate new cookies\", enter the URL of the website and then log in with your account in the browser page, the app will generate it for you.</string>
     <string name="custom_command_usage_msg">yt-dlp is a powerful command-line tool for downloading videos. Seal Plus makes it easier to use yt-dlp by providing an intuitive GUI, presets for common commands, and other additional features.\n\nFor advanced usage of yt-dlp, Seal Plus allows you to create, save and execute custom command templates directly, just like in a terminal.\n\nWhen using custom commands, most of the GUI options and features would be disabled.</string>
     <string name="telegram_channel">Telegram channel</string>
     <string name="youtube_channel">YouTube channel</string>
-    <string name="matrix_space">Matrix space</string>
     <string name="sdcard_directory">SD card folder</string>
     <string name="auto_subtitle">Automatic captions</string>
     <string name="auto_subtitle_desc">Download auto-generated captions</string>
     <string name="title_activity_share">Quick download</string>
     <string name="abs_hint">Most video streaming platforms deliver audio and video separately, you can select and merge an audio-only format with a video-only format to a single video.</string>
     <string name="video_audio_merge_hint">Video and audio selected — will be automatically merged on download.</string>
-    <string name="download_and_merge">Download &amp; Merge</string>
     <string name="video_title_sample_text">Video title sample text</string>
     <string name="video_creator_sample_text">Video creator sample text</string>
     <string name="subtitle">Subtitles</string>
@@ -341,7 +280,6 @@
     <string name="add">Add</string>
     <string name="shortcuts">Shortcuts</string>
     <string name="edit_shortcuts_desc">Edit the custom shortcuts that can be used to compose command templates.</string>
-    <string name="running_tasks">Running tasks</string>
     <string name="show_logs">Show log</string>
     <string name="logs">Log</string>
     <string name="subtitle_sponsorblock">Subtitles may be mistimed when removing SponsorBlock segments.</string>
@@ -360,15 +298,11 @@
     <string name="auto_update">Auto update</string>
     <string name="enable_auto_update">Enable auto update</string>
     <string name="discard">Discard</string>
-    <string name="apply">Apply</string>
     <string name="clip_video">Clip video</string>
     <string name="clip_start">Start</string>
     <string name="clip_end">End</string>
-    <string name="audio_format_preference">Preferred audio format</string>
-    <string name="unlimited">Unlimited</string>
     <string name="lowest_bitrate">Lowest bitrate</string>
     <string name="audio_quality">Audio quality</string>
-    <string name="audio_quality_desc">Limit audio bitrate when multiple qualities are present</string>
     <string name="format_sorting">Format sorting</string>
     <string name="format_sorting_desc">Sorting formats with the -S option of yt-dlp</string>
     <string name="import_from_preferences">Import</string>
@@ -378,30 +312,23 @@
     <string name="minute">minute</string>
     <string name="clear_all_cookies">Clear all cookies</string>
     <string name="clear_all_cookies_desc">Delete all the cookies stored in the app for good?</string>
-    <string name="temporary_directory_desc">Store temporary files in the internal directory</string>
     <string name="sponsor">Sponsor</string>
     <string name="sponsor_desc">Support this app by sponsoring on GitHub</string>
     <string name="sponsor_msg">Seal Plus will be always free and open source for everyone. If you like it, please consider sponsoring me on GitHub!</string>
-    <string name="feedback">Feedback</string>
     <string name="sponsors">Sponsors</string>
     <string name="audio_format">Audio format</string>
     <string name="original">Original</string>
     <string name="no_downloaded_media">No downloaded media</string>
-    <string name="beta_features">Beta</string>
     <string name="enable_experimental_feature">Enable experimental feature?</string>
     <string name="clip_video_dialog_msg">Downloads using this feature will be delegated to FFmpeg to download selected sections of the video, this feature is still experimental and the cutting will not be completely accurate, not all formats support this feature and you may experience slower download speeds.</string>
     <string name="clip_video_desc">Make video clips in the format selection page</string>
-    <string name="embed_thumbnail" translatable="false">Embed thumbnail</string>
-    <string name="embed_thumbnail_desc" translatable="false">Embed thumbnails into videos</string>
     <string name="auto_update_disabled_msg">Auto-update is not available for %1$s builds. If you don\'t have %1$s installed on your device, or would like to preview upcoming new features in Seal Plus, please consider %2$s.</string>
     <string name="switch_to_github_builds">switching to GitHub builds</string>
     <string name="okay">Okay</string>
     <string name="got_it">Got it</string>
     <string name="feature_unavailable">Feature not available</string>
-    <string name="no_custom_command_tasks">No custom command tasks</string>
     <string name="msg_from_developer">Message from developer</string>
     <string name="sponsor_msg2">Thank you very much!</string>
-    <string name="download_video_desc">Download videos from the URL</string>
     <string name="convert_subtitle">Convert subtitles</string>
     <string name="convert_subtitle_desc">Convert the subtitles to another format</string>
     <string name="split_video">Split video</string>
@@ -429,9 +356,7 @@
     <string name="prefer_quality_desc">Prefer AV1, VP9 or H.265 formats for watching in compatible apps</string>
     <string name="download_type">Download type</string>
     <string name="custom">Custom</string>
-    <string name="auto">Auto</string>
     <string name="commands">Commands</string>
-    <string name="format_preference">Format preference</string>
     <string name="learn_more">Learn more</string>
     <string name="unknown">Unknown</string>
     <string name="refresh_cookies_desc">Tap to open webpage for generating new cookies:</string>
@@ -445,12 +370,8 @@
     <string name="output_template_error" formatted="false">Must contain %(title)s or %(title).200B</string>
     <string name="download_archive">Download archive</string>
     <string name="download_archive_desc">Record downloaded video IDs in an archive to avoid duplicate downloads</string>
-    <string name="clear_download_archive">Clear download archive?</string>
-    <string name="clear_download_archive_desc">Remove %1$s in the archive file for good?</string>
     <string name="embed_metadata">Embed metadata</string>
     <string name="embed_metadata_desc">Embed metadata and video thumbnail into the audio file</string>
-    <string name="required">Required</string>
-    <string name="show_all_items">Show all %1$d items</string>
     <string name="edit_file">Edit file</string>
     <string name="save">Save</string>
     <string name="use_format_sorting">Use format sorting</string>
@@ -508,10 +429,6 @@
     <string name="no_check_certificate">Ignore SSL certificates</string>
     <string name="no_check_certificate_desc">Skip SSL certificate verification (required for filtered networks like Netfree)</string>
     <string name="keep_subtitle_files">Keep subtitle files</string>
-    <string name="allow_once">Allow once</string>
-    <string name="allow_always">Allow always</string>
-    <string name="dont_allow">Don\'t allow</string>
-    <string name="download_with_cellular_request">Allow downloading with cellular?</string>
     <string name="merge_audiostream">Merge multiple audio stream</string>
     <string name="merge_audiostream_desc">Allow multiple audio streams to be merged into a single file</string>
     <string name="search_in_downloads">Search in downloads</string>
@@ -519,11 +436,8 @@
     <string name="auto_translated_subtitles">Auto-translated subtitles</string>
     <string name="auto_translated_subtitles_msg">Auto-translated subtitles for all languages will be available in downloads. These subtitles may be inaccurate and difficult to understand.</string>
     <string name="subtitle_language_desc">Language of the subtitles to download in Auto format selection, separated by commas.</string>
-    <string name="remember_for_next_download">Remember for next download</string>
     <string name="look_and_feel"><![CDATA[Look & feel]]></string>
-    <string name="interface_and_interaction"><![CDATA[Interface & interaction]]></string>
     <string name="settings_group_app">App</string>
-    <string name="settings_group_help">Help</string>
 
 
     <string name="use_previous_selection">Use previous selection</string>
@@ -546,7 +460,6 @@
     <string name="import_download_history">Import download history?</string>
     <string name="import_download_history_msg">Downloaded files won\'t be imported. You\'ll need to download them back manually</string>
     <string name="export_download_history_msg">Exporting %1$s from download history. Downloaded files and preferences won\'t be backed up.</string>
-    <string name="download_history">Download history</string>
     <string name="download_history_imported">Imported %1$s to download history</string>
     <string name="redownload">Redownload</string>
     <string name="download_archive_error">The video has been downloaded. If this is not the expected behavior, please check your download archive.</string>
@@ -577,16 +490,10 @@
     <string name="edit_preset">Edit preset</string>
     <string name="best_quality_desc">Download the best available format</string>
     <string name="task_added">Task added to queue</string>
-    <string name="you_ll_find_your_downloads_here">You\'ll find your downloads here</string>
-    <string name="download_hint">Tap on the download button or share a video link to this app to start a download</string>
-    <string name="status_downloaded">Downloaded</string>
     <string name="all">All</string>
     <string name="select_multiple_link">Select from %1$d links</string>
-    <string name="show_navigation_drawer">Show navigation drawer</string>
     <string name="resume">Resume</string>
     <string name="delete">Delete</string>
-    <string name="media_info">Media info</string>
-    <string name="download_details">Download Details</string>
     <string name="file_name">File name</string>
     <string name="file_size">File size</string>
     <string name="source_url">Source URL</string>
@@ -595,19 +502,13 @@
     <string name="resolution">Resolution</string>
     <string name="download_date">Download date</string>
     <string name="duration">Duration</string>
-    <string name="video_creator_label">Creator</string>
-    <string name="platform">Platform</string>
-    <string name="trouble_shooting">Troubleshooting</string>
     <string name="issue_tracker">Issue tracker</string>
-    <string name="trouble_shooting_desc">Fix common errors and check for known issues</string>
     <string name="issue_tracker_hint">Encountered an error? Before reporting a new issue, please search our issue tracker. Many common problems have already been addressed and documented there.</string>
     
     <!-- Sealplus Extras -->
     <string name="sealplus_extras">Sealplus Extras</string>
     <string name="sealplus_extras_desc">Parallel downloads, proxies, app lock, notifications</string>
     <string name="format_selection_layout">Format Selection Layout</string>
-    <string name="format_list_view_title">Enable list view</string>
-    <string name="format_list_view_desc">Switch from grid cards to a compact list layout in the format selection page</string>
     <string name="network_type_restriction">Network type restriction</string>
     <string name="network_type_restriction_desc">Control which network types are allowed for downloads. Choose between WiFi only, mobile data only, or any network type.</string>
     <string name="network_pause_delay_title">Network pause delay</string>
@@ -618,11 +519,8 @@
     <string name="wifi_only_restriction_message">Downloads are restricted to WiFi only. Please connect to WiFi to download.</string>
     <string name="mobile_only_restriction_message">Downloads are restricted to mobile data only. Please disconnect from WiFi to download.</string>
     <string name="network_unavailable">Network unavailable. Please check your connection.</string>
-    <string name="cellular_data_warning">Network error occurred. Please check your connection settings.</string>
     
     <!-- Smart Notifications -->
-    <string name="smart_notifications">Smart Notifications</string>
-    <string name="smart_notifications_desc">Customize notification behavior for different task statuses</string>
     <string name="notification_sound_settings">Notification Sound</string>
     <string name="notification_sound_desc">Play sound for all notifications</string>
     <string name="notification_vibrate_settings">Vibration</string>
@@ -636,7 +534,6 @@
     <string name="notification_settings">Notification Settings</string>
     
     <string name="saved_urls">Saved links</string>
-    <string name="add_new_url">Add new link</string>
     <string name="add_to">Add to %1$s</string>
     <plurals name="item_count">
         <item quantity="one">%d item</item>
@@ -654,14 +551,9 @@
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
     </plurals>
-    <plurals name="audio_count">
-        <item quantity="one">%d audio</item>
-        <item quantity="other">%d audios</item>
-    </plurals>
 
     <!-- Additional strings for better code quality -->
     <string name="directory_not_supported">This directory is not supported</string>
-    <string name="not_implemented_yet">Not implemented yet!</string>
     <string name="retry">Retry</string>
     <string name="retry_all">Retry All</string>
     
@@ -752,20 +644,14 @@
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
     <string name="tools">Tools</string>
-    <string name="tool_batch">Batch import</string>
     <string name="tool_video_info">Video info</string>
     <string name="tool_comments">Comments</string>
-    <string name="view_all_downloads">View all downloads</string>
     <string name="queue_status">Queue</string>
     
     <!-- Download Control strings -->
     <string name="download_control">Download Control</string>
     <string name="max_concurrent_downloads">Concurrent Downloads</string>
     <string name="concurrent_downloads_desc">At most %d at the same time</string>
-    <string name="unlimited_concurrent">Unlimited simultaneous downloads</string>
-    <string name="aria2c_connections">Aria2c Connections</string>
-    <string name="aria2c_connections_desc">Up to %d connections for a file that Aria2 downloads</string>
-    <string name="aria2c_connections_off">Has no effect while Aria2 is off. Turn it on in Settings &gt; Network</string>
     
     <!-- Sponsor Support Dialog -->
     <string name="support_us">Support Us ✨</string>
@@ -842,7 +728,6 @@
     <string name="hide">Hide</string>
     <string name="unhide">Unhide</string>
     <string name="hidden_content">Hidden Content</string>
-    <string name="hidden_content_desc">View and manage your hidden media files</string>
     <string name="no_hidden_content">No hidden content</string>
     <string name="hidden_content_requires_app_lock">Enable App Lock first to use Hidden Content. Go to Settings > SealPlus Extras > App Lock</string>
 
@@ -938,7 +823,6 @@
     <string name="no_comments_available">No comments to show</string>
     <string name="more_comments_export_hint">%1$d more comments. Open the saved entry below to read and export all of them.</string>
     <string name="browser_title">Browser</string>
-    <string name="browser_short_desc">Find and download videos while you browse</string>
     <string name="browser_address_hint">Search or enter URL</string>
     <string name="browser_detected_title">Detected files</string>
     <string name="browser_no_media_title">No file to download</string>
@@ -1063,9 +947,6 @@
     </plurals>
     <string name="batch_url_hint">Paste one or more links here…</string>
     <string name="urls_pasted">Links added</string>
-    <string name="video_settings">Video settings</string>
-    <string name="audio_settings">Audio settings</string>
-    <string name="quality_best">Best</string>
     <string name="no_format_selected">Nothing chosen yet</string>
     <string name="format_sorting_decides_quality">Format sorting decides the quality</string>
 </resources>

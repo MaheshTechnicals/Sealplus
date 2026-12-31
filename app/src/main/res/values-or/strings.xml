@@ -4,7 +4,6 @@
     <string name="credits">ଶ୍ରେୟ</string>
     <string name="follow_system">ସିଷ୍ଟମ୍</string>
     <string name="on">ଚାଲୁ</string>
-    <string name="defaults">ଡିଫଲ୍ଟ</string>
     <string name="settings">ସେଟିଂ</string>
     <string name="audio">ଅଡ଼ିଓ</string>
     <string name="about">ସମ୍ବନ୍ଧରେ</string>
@@ -12,11 +11,8 @@
     <string name="advanced_settings">ଵିକଶିତ</string>
     <string name="video">ଵିଡ଼ିଓ</string>
     <string name="edit">ସମ୍ପାଦନା</string>
-    <string name="display">ପ୍ରଦର୍ଶନ</string>
     <string name="off">ବନ୍ଦ</string>
-    <string name="options">ଵିକଳ୍ପ</string>
     <string name="translate">ଅନୁଵାଦ କରନ୍ତୁ</string>
-    <string name="status_error">ତ୍ରୁଟି</string>
     <string name="private_mode">ଅପରିଚିତ ମୋଡ୍</string>
     <string name="download_error_msg">ଫାଇଲ୍ ଡାଉନଲୋଡ୍ କରିହେଲା ନାହିଁ</string>
     <string name="extract_audio">ଅଡିଓ ଭାବରେ ସେଭ୍ କରନ୍ତୁ</string>
@@ -29,7 +25,5 @@
     <string name="fetch_info_error_msg">ଭିଡିଓ ସୂଚନା ଆହରଣ କରିପାରିଲା ନାହିଁ</string>
     <string name="language">ଭାଷା ଦେଖାନ୍ତୁ</string>
     <string name="permission_denied">ଅନୁମତି ଅସ୍ବୀକୃତ</string>
-    <string name="download_success_msg">ଡାଉନଲୋଡ୍ ସମ୍ପୂର୍ଣ୍ଣ ହେଲା</string>
     <string name="video_audio_merge_hint">ଭିଡ଼ିଓ ଏବଂ ଅଡ଼ିଓ ଚୟନ ହୋଇଛି — ଡାଉନଲୋଡ ସମୟରେ ସ୍ୱୟଂଚାଳିତ ଭାବରେ ମିଶ୍ରଣ ହେବ।</string>
-    <string name="download_and_merge">ଡାଉନଲୋଡ ଏବଂ ମିଶ୍ରଣ କରନ୍ତୁ</string>
 </resources>
