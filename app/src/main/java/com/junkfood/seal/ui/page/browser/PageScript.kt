@@ -24,7 +24,16 @@ internal sealed interface PageReport {
         val frameUrl: String,
         /** False for media inside a frame of the page. */
         val isMainFrame: Boolean,
+        /** What the page calls it, or "". */
+        val name: String = "",
+        /** The page names this file, but has not loaded it. */
+        val isOnlyNamed: Boolean = false,
+        /** The page has a link to it. */
+        val isLinked: Boolean = false,
     ) : PageReport
+
+    /** A player shows a video that a script has put together in memory. */
+    data class Playing(val width: Int, val height: Int, val seconds: Double?) : PageReport
 
     data class Page(val url: String, val title: String, val image: String) : PageReport
 
@@ -33,6 +42,12 @@ internal sealed interface PageReport {
 
     /** An answer to a script that may be a playlist. */
     data class Unclear(val url: String, val frameUrl: String) : PageReport
+
+    /** A video or a song that a script has loaded. It may be a piece of one. */
+    data class File(val url: String, val kind: SniffedKind, val frameUrl: String) : PageReport
+
+    /** An answer to a script in which links to videos may be. */
+    data class Answer(val url: String, val frameUrl: String) : PageReport
 }
 
 /** The script in the pages of one tab. */
@@ -92,6 +107,11 @@ internal class PageScript {
         WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD) &&
             chromeVersion(WebSettings.getDefaultUserAgent(webView.context)) >= 149
 
+    /** Lets the script look at the page again. */
+    fun lookAgain() {
+        page?.postMessage(LOOK_AGAIN)
+    }
+
     /** Writes what is behind a "blob:" address of the page to [file], a piece at a time. */
     fun readBlob(url: String, file: File, onResult: (isComplete: Boolean) -> Unit) {
         val page = page
@@ -123,6 +143,7 @@ internal class PageScript {
     companion object {
         private const val OBJECT_NAME = "sealMedia"
         private const val BLOB_FAILED = "blob-failed"
+        private const val LOOK_AGAIN = "scan"
 
         private var cachedSource: String? = null
 
@@ -144,31 +165,42 @@ internal class PageScript {
                     val frameUrl =
                         trustedFrameUrl(json.optString(if (json.optString("k") == "page") "u" else "f"), origin)
                             ?: return null
+                    fun mediaUrl() = json.getString("u").also { require(it.startsWith("http")) }
+                    fun number(name: String) = json.optInt(name).takeIf { it > 0 }
                     when (json.optString("k")) {
+                        "playing" ->
+                            PageReport.Playing(number("w")!!, number("h")!!, json.optDouble("d").takeIf { it > 0 })
+                        "file" ->
+                            PageReport.File(
+                                url = mediaUrl(),
+                                kind = if (json.optString("t") == "audio") SniffedKind.Audio else SniffedKind.Video,
+                                frameUrl = frameUrl,
+                            )
+                        "answer" -> PageReport.Answer(mediaUrl(), frameUrl)
                         "name" ->
                             PageReport.FileName(
                                 url = json.getString("u"),
                                 name = json.getString("n").substringAfterLast('/').take(200),
                             )
                         "unclear" ->
-                            PageReport.Unclear(
-                                url = json.getString("u").also { require(it.startsWith("http")) },
-                                frameUrl = frameUrl,
-                            )
+                            PageReport.Unclear(mediaUrl(), frameUrl)
                         "media" ->
                             PageReport.Media(
-                                url = json.getString("u").also { require(it.startsWith("http")) },
+                                url = mediaUrl(),
                                 kind =
                                     when (json.optString("t")) {
                                         "hls", "dash" -> SniffedKind.Stream
                                         "audio" -> SniffedKind.Audio
                                         else -> SniffedKind.Video
                                     },
-                                width = json.optInt("w").takeIf { it > 0 },
-                                height = json.optInt("h").takeIf { it > 0 },
+                                width = number("w"),
+                                height = number("h"),
                                 seconds = json.optDouble("d").takeIf { it > 0 },
                                 frameUrl = frameUrl,
                                 isMainFrame = isMainFrame,
+                                name = json.optString("n").trim().take(200),
+                                isOnlyNamed = json.optInt("g") > 0,
+                                isLinked = json.optInt("g") == 2,
                             )
                         "page" ->
                             if (!isMainFrame) null

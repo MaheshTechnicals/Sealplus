@@ -85,8 +85,9 @@ Get the APK from **[sealplus.in/download](https://sealplus.in/download.html)** o
 
 ### Browser with a built-in video downloader
 
-- Open any site in the app. Videos, songs and streams on the page are listed with quality and size
-- Finds MP4 files, HLS (M3U8) and DASH streams, also inside frames and behind a login
+- Open any site in the app. Its videos, songs and streams are listed with quality, size and length, the best one on top
+- Finds MP4 files, HLS (M3U8), DASH and live streams, also inside frames, behind a login, and in qualities that the player has not loaded
+- Keeps the video of the page apart from advertisements, previews and other videos that the page recommends
 - Tabs, bookmarks, history, find in page, desktop site and an ad blocker
 - Saves other files too, such as PDF and ZIP
 

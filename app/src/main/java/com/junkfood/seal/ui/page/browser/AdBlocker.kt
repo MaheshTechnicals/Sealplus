@@ -30,7 +30,7 @@ internal object AdBlocker {
         profitablegatecpm.com effectivegatecpm.com effectivecpmgate.com effectiveratecpm.com
         monetag.com adskeeper.com adskeeper.co.uk bidvertiser.com evadav.com galaksion.com
         richads.com rollerads.com zeropark.com adcash.com yllix.com mondiad.com a-ads.com
-        coinzilla.com cointraffic.io
+        coinzilla.com cointraffic.io twinrdengine.com twinrdengine.com.e9.setcache.com
         """
             .trim()
             .split(Regex("\\s+"))

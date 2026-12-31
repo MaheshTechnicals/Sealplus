@@ -236,7 +236,7 @@ fun BrowserPage(
         onDownloadPage(tab.pageUrl)
     }
 
-    /** The browser stays open, so several files of a page can be downloaded one after the other. */
+    /** Goes to Home, where the download is shown. The page stays open in its tab. */
     fun showStarted() {
         overlay = null
         scope.launch {
@@ -265,6 +265,7 @@ fun BrowserPage(
                 enabled = tab.canGoBack,
                 onClick = { tab.webView?.goBack() },
             ),
+    LaunchedEffect(tab.pageUrl) { MediaSniffer.shownPage = tab.pageUrl }
             BrowserNavAction(
                 icon = Icons.AutoMirrored.Outlined.ArrowForward,
                 label = stringResource(R.string.browser_nav_forward),
@@ -289,9 +290,12 @@ fun BrowserPage(
                 label = stringResource(R.string.browser_nav_downloads),
                 enabled = true,
                 // Small previews are not counted.
-                badge = onThisPage.count { isMainMedia(it) },
+                badge = remember(onThisPage) { onThisPage.inOrder().main.size },
                 leadsToDownload = true,
-                onClick = { overlay = Overlay.Downloads },
+                onClick = {
+                    tab.lookForMedia()
+                    overlay = Overlay.Downloads
+                },
             ),
         )
 

@@ -1,7 +1,6 @@
 package com.junkfood.seal.util
 
 import android.content.Context
-import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.junkfood.seal.App
@@ -39,17 +38,22 @@ fun Number?.toFileSizeText(): String {
     }
 }
 
-/** Short, for numbers that change all the time: "12 kB", "8.2 MB", "560 MB", "1.35 GB". */
+/** "12 KB", "8.2 MB", "560 MB" or "1.35 GB". 1 MB is 1024 KB, as in other download managers. */
 fun shortSizeText(context: Context, bytes: Long): String {
-    // Subtitles, for example. "0.0 MB" says nothing.
-    if (bytes in 1 until 1024 * 1024) return Formatter.formatShortFileSize(context, bytes)
+    val (textId, value, digits) = shortSize(bytes)
+    // The texts have a number of digits of their own.
+    return context.getString(textId).replace(Regex("%\\.\\df"), "%.${digits}f").format(value)
+}
+
+/** The text for the unit, the number in front of it, and how many digits that has after the point. */
+internal fun shortSize(bytes: Long): Triple<Int, Float, Int> {
     val megaBytes = bytes / MEGA_BYTES
-    fun text(id: Int, value: Float, digits: Int) =
-        context.getString(id).replace("%.2f", "%.${digits}f").format(value)
     return when {
-        megaBytes >= 1000 -> text(R.string.filesize_gb, megaBytes / 1024, 2)
-        megaBytes >= 100 -> text(R.string.filesize_mb, megaBytes, 0)
-        else -> text(R.string.filesize_mb, megaBytes, 1)
+        megaBytes >= 1000 -> Triple(R.string.filesize_gb, megaBytes / 1024, 2)
+        megaBytes >= 100 -> Triple(R.string.filesize_mb, megaBytes, 0)
+        // Subtitles, for example. "0.0 MB" says nothing.
+        megaBytes < 1 && bytes > 0 -> Triple(R.string.filesize_kb, maxOf(bytes / KILO_BYTES, 1f), 0)
+        else -> Triple(R.string.filesize_mb, megaBytes, 1)
     }
 }
 

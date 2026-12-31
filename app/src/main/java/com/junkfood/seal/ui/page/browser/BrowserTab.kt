@@ -123,7 +123,7 @@ internal object BrowserSession {
     }
 
     /** Frees the memory of all pages. Their address and their Back list are kept. */
-    fun unloadAll() {
+    fun leave() {
         undecidedPopup = null
         tabs.forEach { it.unload() }
     }
@@ -282,17 +282,12 @@ private fun handleReport(report: PageReport, tab: BrowserTab) {
     when (report) {
         is PageReport.FileName -> tab.namedFile = report
         is PageReport.Unclear ->
-            MediaSniffer.offerIfPlaylist(
-                SniffedMedia(
-                    url = report.url,
-                    pageUrl = tab.pageUrl,
-                    pageUserAgent = tab.userAgent,
-                    kind = SniffedKind.Stream,
-                    referer = PageScript.refererFor(report.frameUrl, report.url),
-                    pageTitle = tab.pageTitle,
-                    pageThumbnail = tab.pageThumbnail,
-                )
-            )
+            MediaSniffer.offerIfPlaylist(tab.mediaFor(report.url, report.frameUrl, SniffedKind.Stream))
+        is PageReport.File -> MediaSniffer.offerIfFile(tab.mediaFor(report.url, report.frameUrl, report.kind))
+        is PageReport.Answer ->
+            MediaSniffer.offerLinksIn(tab.mediaFor(report.url, report.frameUrl, SniffedKind.Video))
+        is PageReport.Playing ->
+            MediaSniffer.describePlaying(tab.pageUrl, report.width, report.height, report.seconds)
         is PageReport.Media -> {
             val name = Uri.parse(report.url).lastPathSegment.orEmpty()
             if (MediaSniffer.isPieceOfStream(report.url, name)) return
@@ -314,6 +309,9 @@ private fun handleReport(report: PageReport, tab: BrowserTab) {
                     width = report.width,
                     height = report.height,
                     durationSec = report.seconds,
+    /** For the list of files, which the user has just opened. */
+    fun lookForMedia() = pageScript.lookAgain()
+
                 )
             )
         }
@@ -369,6 +367,17 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
                     mimeType = mimeType.orEmpty(),
                     sizeBytes = length.takeIf { it > 0 },
                     // A link that opens in a new tab was tapped on the page before.
+private fun BrowserTab.mediaFor(url: String, frameUrl: String, kind: SniffedKind) =
+    SniffedMedia(
+        url = url,
+        pageUrl = pageUrl,
+        pageUserAgent = userAgent,
+        kind = kind,
+        referer = PageScript.refererFor(frameUrl, url),
+        pageTitle = pageTitle,
+        pageThumbnail = pageThumbnail,
+    )
+
                     referer =
                         PageScript.refererFor(tab.pageUrl.ifEmpty { tab.opener?.pageUrl.orEmpty() }, url),
                     userAgent = userAgent.orEmpty(),
@@ -405,6 +414,9 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
                     true
                 }
             view.requestFocusNodeHref(answer.obtainMessage())
+                    name = report.name,
+                    isOnlyNamed = report.isOnlyNamed,
+                    isLinked = report.isLinked,
             true
         }
     }

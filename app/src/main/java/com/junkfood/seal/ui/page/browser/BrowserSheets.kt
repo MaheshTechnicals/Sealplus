@@ -5,7 +5,6 @@ package com.junkfood.seal.ui.page.browser
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.text.format.Formatter
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import androidx.compose.foundation.background
@@ -93,6 +92,7 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.shortSizeText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -551,7 +551,7 @@ internal fun FileDownloadDialog(
                     text =
                         listOfNotNull(
                                 Uri.parse(file.url).host,
-                                file.sizeBytes?.let { Formatter.formatShortFileSize(context, it) }
+                                file.sizeBytes?.let { shortSizeText(context, it) }
                                     ?: stringResource(R.string.browser_size_unknown),
                             )
                             .joinToString(" · "),

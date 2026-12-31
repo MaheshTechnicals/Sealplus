@@ -3,6 +3,7 @@ package com.junkfood.seal.ui.page.browser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlin.random.Random
 import org.junit.Test
 
 class MediaSnifferParseTest {
@@ -227,7 +228,10 @@ class MediaSnifferParseTest {
     @Test
     fun playlistDetailsTellLiveAndProtectedStreamsApart() {
         val live = "#EXTM3U\n#EXTINF:6.0,\na.ts\n#EXTINF:4.5,\nb.ts\n"
-        assertEquals(MediaParser.HlsDetails(2, 10.5, isLive = true, isProtected = false), MediaParser.parseHlsDetails(live))
+        assertEquals(
+            MediaParser.HlsDetails(2, 10.5, isLive = true, isProtected = false, pieces = listOf("a.ts", "b.ts")),
+            MediaParser.parseHlsDetails(live),
+        )
         assertTrue(!MediaParser.parseHlsDetails("$live#EXT-X-ENDLIST\n").isLive)
         val aes = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"
         val fairPlay = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://1\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n"
@@ -252,11 +256,297 @@ class MediaSnifferParseTest {
         val offered = media("https://cdn.example.com/v/manifest.mpd")
         val items = with(MediaSniffer) { listOf(offered).withDash(offered, MediaParser.parseDash(dashManifest)) }
         assertEquals(listOf(720, 360), items.map { it.pickHeight })
-        assertEquals(3_000_000L, items.first().bitrate)
+        // The sound belongs to it.
+        assertEquals(3_128_000L, items.first().bitrate)
         assertEquals("1:02:03", items.first().durationLabel)
         assertTrue(items.first().sizeIsEstimate)
         assertTrue(!items.first().isProtected)
         assertTrue(MediaParser.parseDash("$dashManifest<ContentProtection/>").isProtected)
+    }
+
+    @Test
+    fun whatAllDashQualitiesHaveInCommonIsReadFromTheirSet() {
+        val body =
+            """
+            <MPD mediaPresentationDuration="PT10S"><AdaptationSet mimeType="video/mp4" width="1920" height="1080" frameRate="60000/1001">
+            <Representation id="1" bandwidth="5000000"/></AdaptationSet>
+            <AdaptationSet mimeType="audio/mp4"><Representation bandwidth="64000"/><Representation bandwidth="192000"/></AdaptationSet></MPD>
+            """
+        assertEquals(
+            listOf(MediaParser.DashQuality(1920, 1080, 5_192_000, framesPerSecond = 60)),
+            MediaParser.parseDash(body).qualities,
+        )
+    }
+
+    private fun video(name: String, mb: Double? = null, seconds: Double? = null, width: Int? = null, height: Int? = null) =
+        SniffedMedia(
+            "https://cdn.example.com/$name.mp4", "https://example.com/watch", "UA", SniffedKind.Video,
+            sizeBytes = mb?.let { (it * 1_000_000).toLong() }, durationSec = seconds, width = width, height = height,
+        )
+
+    private val List<SniffedMedia>.names
+        get() = map { it.url.substringAfterLast('/').substringBefore('.') }
+
+    private fun List<SniffedMedia>.order() = shuffled(Random(5)).inOrder().let { it.main + it.other }.names
+
+    @Test
+    fun theFilmComesBeforeAnAdvertisementInHigherQuality() {
+        val list =
+            listOf(
+                video("film-480", 700.0, 7200.4, 854, 480),
+                video("film-1080", 2100.0, 7200.0, 1920, 1080),
+                video("film-720", 1200.0, 7201.0, 1280, 720),
+                video("ad-1080", 14.0, 20.0, 1920, 1080),
+                video("trailer-4k", 160.0, 120.0, 3840, 2160),
+            )
+        assertEquals(listOf("film-1080", "film-720", "film-480", "trailer-4k", "ad-1080"), list.order())
+    }
+
+    @Test
+    fun anAdvertisementNextToALongVideoIsPutAside() {
+        val film = listOf(video("1080", 1400.0, 2847.0, 1920, 1080), video("144", 62.0, 2847.0, 256, 144))
+        val ad = video("ad", 7.5, 30.0, 1280, 720)
+        val files = (film + ad).inOrder()
+        assertEquals(listOf("1080", "144"), files.main.names)
+        assertEquals(listOf("ad"), files.other.names)
+        // A clip that the page links to is one that people can choose, and among short videos it is one of them.
+        assertEquals(3, (film + ad.copy(isLinked = true)).inOrder().main.size)
+        assertEquals(2, listOf(ad, video("clip", 9.0, 90.0, 1280, 720)).inOrder().main.size)
+    }
+
+    @Test
+    fun aLargeFileWithoutAResolutionIsNotAtTheEnd() {
+        val list = listOf(video("small-240", 5.0, 60.0, 426, 240), video("unknown", 2000.0), video("clip-720", 40.0, 90.0, 1280, 720))
+        assertEquals(listOf("unknown", "clip-720", "small-240"), list.order())
+    }
+
+    @Test
+    fun ofTheSameQualityTheLargerFileComesFirst() {
+        val list =
+            listOf(
+                video("b", 900.0, 3600.0, 1920, 1080).copy(framesPerSecond = 24),
+                video("a", 1500.0, 3600.0, 1920, 1080),
+                video("silent-4k", 3000.0, 3600.0, 3840, 2160).copy(isSilent = true),
+                video("sound", 50.0, 3600.0).copy(kind = SniffedKind.Audio),
+                video("unknown-high", 1300.0, 3600.0),
+                video("low", 200.0, 3600.0, 640, 360),
+            )
+        assertEquals(listOf("a", "b", "unknown-high", "low", "silent-4k", "sound"), list.order())
+    }
+
+    @Test
+    fun smallPreviewsAndProtectedFilesAreLast() {
+        val list =
+            listOf(
+                video("preview", 0.8, 6.0, 1280, 720),
+                video("drm", 2000.0, 3600.0, 1920, 1080).copy(isProtected = true),
+                video("free", 300.0, 3600.0, 854, 480),
+                video("other", 30.0, 200.0, 1280, 720),
+            )
+        assertEquals(listOf("free", "drm", "other", "preview"), list.order())
+    }
+
+    @Test
+    fun aGalleryShowsTheVideoOfThePageAndNotItsRecommendations() {
+        fun clip(id: Int, quality: Int, isLoaded: Boolean = false) =
+            video("$id-hd_${quality * 16 / 9}_${quality}_30fps", quality * id / 1000.0, 10.0, quality * 16 / 9, quality)
+                .copy(isOnlyNamed = !isLoaded)
+        val own = listOf(clip(35513, 720, isLoaded = true), clip(35513, 2160), clip(35513, 1080))
+        val others = (90001..90006).flatMap { listOf(clip(it, 2160), clip(it, 1080)) }
+        val files = (own + others).shuffled(Random(3)).inOrder()
+        assertEquals(listOf("35513-hd_3840_2160_30fps", "35513-hd_1920_1080_30fps", "35513-hd_1280_720_30fps"), files.main.names)
+        assertEquals(12, files.other.size)
+        // Nobody knows yet what this is.
+        val unknown = video("unknown").copy(isOnlyNamed = true)
+        assertEquals(listOf("unknown"), listOf(own.first(), unknown).inOrder().other.names)
+        assertEquals(listOf("unknown"), listOf(unknown.copy(isLinked = true)).inOrder().main.names)
+        // The one film that a player has not loaded yet, because of an advertisement, is no gallery.
+        val film = video("film", 900.0, 5400.0).copy(isOnlyNamed = true)
+        assertEquals(listOf("film", "ad"), listOf(video("ad", 9.0, 15.0, 1920, 1080), film).order())
+    }
+
+    /** The files of a page of pexels.com, with their real names and sizes. The player loads the second one. */
+    @Test
+    fun aPageWithManyVideosShowsItsOwnFirst() {
+        fun file(name: String, mb: Double, seconds: Double): SniffedMedia {
+            val (width, height) = name.substringAfterLast('/').split('_').let { it[1].toInt() to it[2].toInt() }
+            return video("video-files/$name", mb, seconds, width, height).copy(isOnlyNamed = !name.contains("15045810"))
+        }
+        val own =
+            listOf(
+                file("35513841/15045811_3840_2160_24fps", 291.6, 46.3),
+                file("35513841/15045810_2560_1440_24fps", 167.6, 46.3),
+                file("35513841/15045809_1920_1080_24fps", 113.6, 46.3),
+                file("35513841/15045808_1280_720_24fps", 64.5, 46.3),
+                file("35513841/15045807_960_540_24fps", 42.1, 46.3),
+                file("35513841/15045806_640_360_24fps", 21.1, 46.3),
+            )
+        val others =
+            listOf(
+                file("34767801/14740253_3840_2160_30fps", 628.7, 100.0),
+                file("34767801/14740252_2560_1440_30fps", 352.8, 100.0),
+                file("34383101/14566028_3840_2160_34fps", 245.5, 46.3),
+                file("29054201/12559107_3840_2160_60fps", 134.8, 20.0),
+                file("34767701/14740177_3840_2160_30fps", 121.6, 25.0),
+                file("40843701/17450032_1920_1080_25fps", 43.1, 30.0),
+            )
+        val files = (own + others).shuffled(Random(7)).inOrder()
+        assertEquals(own, files.main)
+        assertEquals("14740253_3840_2160_30fps", files.other.names.first())
+        assertEquals(6, files.other.size)
+    }
+
+    @Test
+    fun thePartsOfAStreamAreNotListedNextToIt() {
+        fun stream(name: String, height: Int?, manifest: String?) =
+            media("https://cdn.example.com/$name.m3u8").copy(height = height, durationSec = 183.0, manifestUrl = manifest, sizeBytes = 60_000_000)
+        val files =
+            listOf(
+                    stream("sound", null, null).copy(kind = SniffedKind.Audio),
+                    stream("silent", 540, null).copy(isSilent = true),
+                    stream("720", 720, masterUrl),
+                    stream("1080", 1080, masterUrl),
+                    video("file-480", 40.0, 183.0, 854, 480),
+                )
+                .inOrder()
+        assertEquals(listOf("1080", "720", "file-480"), files.main.names)
+        assertEquals(setOf("sound", "silent"), files.other.names.toSet())
+        // Without the playlist of all, it is the video.
+        assertEquals(listOf("one"), listOf(stream("one", null, null)).inOrder().main.names)
+    }
+
+    @Test
+    fun aFileWithoutSoundDoesNotHideTheStreamThatItBelongsTo() {
+        val picture = video("picture", 505.0, null, 1920, 1080).copy(isSilent = true)
+        val stream = video("stream", 500.0, 3600.0, 1920, 1080)
+        assertEquals(listOf("stream", "picture"), listOf(picture, stream).order())
+    }
+
+    @Test
+    fun theLengthOfAFileInFragmentsIsRead() {
+        fun number(value: Int) = ByteArray(4).also { writeBe32(it, 0, value) }
+        val head = ByteArray(4) + number(1) + number(1000) + ByteArray(8) + byteArrayOf(0, 0, 0, 2)
+        val list = head + number(600) + number(4000) + ByteArray(4) + number(400) + number(2500) + ByteArray(4)
+        val file = box("ftyp", 16, ByteArray(8)) + box("sidx", 8 + list.size, list)
+        assertEquals(6.5, MediaParser.parseSidxSeconds(file, 1100)!!, 0.0)
+        // Only the list of the first fragment.
+        assertNull(MediaParser.parseSidxSeconds(file, 90_000))
+    }
+
+    @Test
+    fun aLiveStreamIsALongVideo() {
+        val live = video("live", null, 30.0, 1280, 720).copy(kind = SniffedKind.Stream, isLive = true)
+        assertEquals(listOf("live", "clip"), listOf(video("clip", 400.0, 600.0, 1920, 1080), live).order())
+    }
+
+    @Test
+    fun theQualityHasTheNameThatPeopleKnow() {
+        fun name(width: Int?, height: Int?, fps: Int? = null) = video("v", width = width, height = height).copy(framesPerSecond = fps).qualityLabel
+        assertEquals("1080p", name(1920, 1080))
+        assertEquals("1080p", name(1920, 804)) // a film with a wide picture
+        assertEquals("1080p", name(1080, 1920)) // held upright
+        assertEquals("1080p", name(1920, 1088))
+        assertEquals("480p", name(640, 480))
+        assertEquals("480p", name(854, 480))
+        assertEquals("720p60", name(1280, 720, 60))
+        assertEquals("720p", name(null, 720, 30))
+        assertEquals("4K", name(3840, 2160))
+        assertEquals("4K", name(4000, 2250))
+        assertEquals("4K", name(4096, 2160)) // cinema
+        assertEquals("720p", name(1280, 536))
+        assertEquals("396p", name(704, 396))
+        assertEquals("4K 60", name(3840, 2160, 60))
+        assertNull(name(null, null))
+    }
+
+    @Test
+    fun aReloadedPageLeavesNoOldLinks() {
+        fun stream(token: String, seconds: Double) =
+            media("https://cdn.example.com/v/a.m3u8?t=$token").copy(durationSec = seconds, height = 720)
+        val old = stream("1", 60.0)
+        val new = stream("2", 60.0)
+        val other = stream("3", 900.0)
+        val file = media("https://cdn.example.com/v/a.mp4?t=1").copy(kind = SniffedKind.Video, durationSec = 60.0)
+        val left = with(MediaSniffer) { listOf(old, new, other, file).withoutOlderLinks(new.url) }
+        assertEquals(listOf(new, other, file), left)
+    }
+
+    @Test
+    fun theSecondServerOfAStreamIsNotListed() {
+        val body =
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\nhttps://a.example.com/360.m3u8\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360\nhttps://b.example.com/360.m3u8\n" +
+                "#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=640x360\nhttps://a.example.com/360-better.m3u8\n"
+        val master = MediaParser.parseHlsMaster(masterUrl, body)!!
+        assertEquals(listOf("https://a.example.com/360.m3u8", "https://a.example.com/360-better.m3u8"), master.playable.map { it.uri })
+        assertTrue("https://b.example.com/360.m3u8" in master.partialUrls)
+    }
+
+    @Test
+    fun aPlaylistOfPartsOfOneFileSaysItsSize() {
+        val body =
+            "#EXTM3U\n#EXT-X-MAP:URI=\"all.mp4\",BYTERANGE=\"900@0\"\n#EXTINF:4,\n#EXT-X-BYTERANGE:1000@900\nall.mp4\n" +
+                "#EXTINF:4,\n#EXT-X-BYTERANGE:500@1900\nall.mp4\n"
+        val details = MediaParser.parseHlsDetails("$body#EXT-X-ENDLIST")
+        assertEquals(1500L, details.totalBytes)
+        assertEquals("all.mp4", details.initPiece)
+        assertNull(MediaParser.parseHlsDetails("$body#EXTINF:4,\nother.mp4\n").totalBytes)
+    }
+
+    @Test
+    fun theKeyOfAnEncryptedPlaylistIsRead() {
+        val withIv = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\",IV=0x000102030405060708090A0B0C0D0E0F\n#EXTINF:4,\na.ts\n"
+        assertEquals(List(16) { it.toByte() }, MediaParser.parseHlsDetails(withIv).key!!.iv.toList())
+        val withoutIv = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:258\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\na.ts\n"
+        assertEquals(List<Byte>(14) { 0 } + listOf<Byte>(1, 2), MediaParser.parseHlsDetails(withoutIv).key!!.iv.toList())
+        assertNull(MediaParser.parseHlsDetails("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4,\na.ts\n").key)
+    }
+
+    @Test
+    fun theUsualBitrateCountsNotTheHighest() {
+        val body = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9000000,AVERAGE-BANDWIDTH=5000000,RESOLUTION=1920x1080,FRAME-RATE=59.940\nhd.m3u8\n"
+        val variant = MediaParser.parseHlsVariants(body).single()
+        assertEquals(5_000_000L, variant.bitrate)
+        assertEquals(60, variant.framesPerSecond)
+    }
+
+    @Test
+    fun linksInAnAnswerAreFound() {
+        val json =
+            """{"files":[{"q":"1080p","url":"https:\/\/cdn.a.com\/v\/1080.mp4?a=1\u0026b=2"},{"url":"https://cdn.a.com/v/720.mp4"},
+            {"poster":"https://cdn.a.com/v/720.mp4.jpg"}],"hls":"https://cdn.a.com/m.m3u8","again":"https://cdn.a.com/v/720.mp4"}"""
+        assertEquals(
+            listOf("https://cdn.a.com/v/1080.mp4?a=1&b=2", "https://cdn.a.com/v/720.mp4", "https://cdn.a.com/m.m3u8"),
+            MediaParser.linksIn(json),
+        )
+        assertTrue(MediaParser.linksIn("""{"ok":true}""").isEmpty())
+    }
+
+    @Test
+    fun piecesOfStreamsAreRecognisedByTheirContent() {
+        val ts = ByteArray(1000).also { for (i in it.indices step 188) it[i] = 0x47 }
+        assertTrue(MediaParser.looksLikeMedia(ts))
+        assertTrue(MediaParser.isPieceOfStream(ts, 1_500_000))
+        assertTrue(!MediaParser.isPieceOfStream(ts, 900_000_000)) // a whole recording
+        assertEquals(24, MediaParser.transportStreamStart(ByteArray(24) + ts))
+        fun file(type: String) = ByteArray(4) + type.toByteArray() + ByteArray(40)
+        assertTrue(MediaParser.isPieceOfStream(file("moof"), 5_000_000))
+        assertTrue(!MediaParser.isPieceOfStream(file("ftyp"), 5_000_000))
+    }
+
+    @Test
+    fun aVideoWithoutSoundIsRecognised() {
+        fun full(type: String, payload: ByteArray) = box(type, 8 + payload.size, payload)
+        fun track(type: String) = full("trak", full("hdlr", ByteArray(8) + type.toByteArray() + ByteArray(12)))
+        val header = full("mvhd", ByteArray(12) + byteArrayOf(0, 0, 0, 10, 0, 0, 0, 50) + ByteArray(80))
+        fun details(vararg tracks: ByteArray) =
+            MediaParser.parseFileDetails(full("ftyp", ByteArray(8)) + full("moov", tracks.fold(header) { all, it -> all + it }))!!
+        assertEquals(false, details(track("vide")).hasSound)
+        assertEquals(true, details(track("vide"), track("soun")).hasSound)
+        assertEquals(false, details(track("soun")).hasPicture)
+        // The rest of the box is missing, and the sound may be in it.
+        val start = full("ftyp", ByteArray(8)) + full("moov", header + track("vide") + track("soun")).dropLast(20).toByteArray()
+        assertNull(MediaParser.parseFileDetails(start)!!.hasSound)
     }
 
     @Test

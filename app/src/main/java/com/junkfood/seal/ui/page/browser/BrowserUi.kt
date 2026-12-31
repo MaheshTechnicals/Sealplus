@@ -1,6 +1,5 @@
 package com.junkfood.seal.ui.page.browser
 
-import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -89,6 +89,7 @@ import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealMenuItem
 import com.junkfood.seal.ui.theme.sealColors
 
+import com.junkfood.seal.util.shortSizeText
 /** One action in the bottom bar (phones) or the side rail (tablets and landscape). */
 internal data class BrowserNavAction(
     val icon: ImageVector,
@@ -324,8 +325,11 @@ internal fun DetectedFilesContent(
     onClearAll: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val (main, small) = onThisPage.partition { isMainMedia(it) }
-    val earlier = onOtherPages.filter { isMainMedia(it) }
+    val files = remember(onThisPage) { onThisPage.inOrder() }
+    val main = files.main
+    val small = files.other
+    val earlier =
+        remember(onOtherPages) { onOtherPages.groupBy { it.pageUrl }.values.flatMap { it.inOrder().main } }
     var showSmall by remember { mutableStateOf(false) }
     // About half of the screen at most, so that the page stays visible behind the sheet.
     val listMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.55f).coerceAtMost(480.dp)
@@ -452,11 +456,11 @@ private fun DetectedRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val quality =
+    val details =
         listOfNotNull(
-                media.resolutionLabel ?: media.bitrateLabel ?: media.kind.label(),
                 stringResource(R.string.browser_live).takeIf { media.isLive },
-                media.sizeText(),
+                // Nobody knows how long a live stream goes on.
+                if (media.isLive) null else media.sizeText(),
                 media.durationLabel,
             )
             .joinToString(" · ")
@@ -468,27 +472,24 @@ private fun DetectedRow(
                 .fillMaxWidth()
                 .clickable(enabled = !media.isProtected, onClick = onOpen)
                 .heightIn(min = 60.dp)
+                media.format ?: media.kind.label(),
+                stringResource(R.string.browser_silent).takeIf { media.isSilent },
                 .padding(start = PageMargin, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = kindIcon(media.kind),
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        QualityTile(media)
         Column(
-            modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp),
+            modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = quality,
+                text = details,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = media.fileName,
+                text = media.name.ifBlank { media.fileName },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -534,13 +535,45 @@ private fun DetectedRow(
 @Composable
 private fun SniffedMedia.sizeText(): String {
     val context = LocalContext.current
-    return sizeBytes?.let { (if (sizeIsEstimate) "~" else "") + Formatter.formatShortFileSize(context, it) }
+    return sizeBytes?.let { (if (sizeIsEstimate) "~" else "") + shortSizeText(context, it) }
         ?: stringResource(R.string.browser_size_unknown)
 }
 
 /** Name and details of one detected file. Confirm starts the download. */
 @Composable
 internal fun SniffedDownloadDialog(
+/**
+ * "1080p" in front of a row, or the picture for its kind when the quality is not known. It has the
+ * color of a download, except for what cannot be downloaded.
+ */
+@Composable
+private fun QualityTile(media: SniffedMedia) {
+    val color =
+        if (media.isProtected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.sealColors.action
+    val contentColor =
+        if (media.isProtected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.sealColors.onAction
+    Box(
+        modifier =
+            Modifier.widthIn(min = 56.dp)
+                .height(36.dp)
+                .background(color, MaterialTheme.shapes.small)
+                .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val quality = media.qualityLabel ?: media.bitrateLabel
+        if (quality != null) {
+            Text(text = quality, color = contentColor, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        } else {
+            Icon(
+                imageVector = kindIcon(media.kind),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = contentColor,
+            )
+        }
+    }
+}
+
     media: SniffedMedia,
     onConfirm: (name: String, audioOnly: Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -570,7 +603,7 @@ internal fun SniffedDownloadDialog(
                 Text(
                     text =
                         listOfNotNull(
-                                media.resolutionLabel ?: media.bitrateLabel,
+                                media.resolutionLabel ?: media.qualityLabel ?: media.bitrateLabel,
                                 stringResource(R.string.browser_live).takeIf { media.isLive },
                                 media.durationLabel,
                                 media.sizeText(),

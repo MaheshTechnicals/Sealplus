@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🎬 Files That the Browser Finds
+
+* **The Best One on Top** — The largest video of a page comes first, with all its qualities below it, from 4K down. An advertisement in 1080p or a short preview is no longer above a film in 720p, and a large file whose resolution is not known is no longer at the end
+* **Quality at a Glance** — Each file starts with its quality, such as "1080p", "4K" or "720p60". Films with a wide picture and videos held upright get the name that people know
+* **Only the Video of the Page** — Pages of large sites name the files of twenty or more other videos as well. These are now under "Show other files", together with short previews and with the advertisement in front of a long video
+* **Qualities That the Player Has Not Loaded** — Files are also found in the answers of a site to its own player, in the settings of players that start later, in hidden links, and in players that a page adds after it has loaded
+* **Streams Without Any Details** — When a playlist says neither its quality nor its size, the app reads them from the stream itself, also from encrypted ones
+* **"No Sound"** — Files with only the picture say so, before you download them
+* **More Formats** — MPEG, WMV, TS recordings, M2TS, 3GP, WMA and others. The length and the quality of MKV, WebM, AVI, FLV and OGV files are shown as well
+* **Names** — A file gets the name of its link when the page has several of them
+* **Sizes That Are Right** — 1 MB is 1024 KB in the browser as well, as in the rest of the app. The size of a stream is measured on a few of its parts. Many playlists only name the fullest moment, which made some streams look twice as large as they are
+* **No Doubles** — The same file under two addresses, the second server of a stream, and a stream after the page was loaded again, are listed once. Links to files that do not exist any more go away
+* **The Page That You Look At First** — A page with a hundred videos no longer holds up the details of the files on the next one
+* **Lighter Pages** — Looking for files takes much less time on large pages. Pictures are never taken for videos, and the checks of sites for robots are left alone
+
 ### 🌍 One Switch for the Proxy
 
 * **On Home, for the Whole App** — The key at the top of Home opens the new page "Proxy": one switch, and the list of your proxies below it. While it is on, all downloads, the in-app browser and the pictures come through the chosen proxy, and its flag waves at the top of Home. While it is off, nothing does
