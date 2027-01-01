@@ -28,11 +28,13 @@ import com.junkfood.seal.download.Task.PauseReason
 import com.junkfood.seal.download.Task.RestartableAction.Download
 import com.junkfood.seal.download.Task.RestartableAction.FetchInfo
 import com.junkfood.seal.download.Task.TypeInfo
+import com.junkfood.seal.ui.page.browser.findFileBehind
 import com.junkfood.seal.util.COOKIES
 import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.FileKind
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
 import com.junkfood.seal.util.NotificationUtil
@@ -43,6 +45,7 @@ import com.junkfood.seal.util.SUBTITLE_ERROR
 import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.YtDlpProcess
+import com.junkfood.seal.util.fileNameIn
 import com.junkfood.seal.util.subtitlesToDownload
 import com.yausername.youtubedl_android.YoutubeDL
 import java.util.concurrent.ConcurrentHashMap
@@ -131,6 +134,12 @@ interface DownloaderV2 {
         enqueue(task, state)
     }
 
+    /**
+     * Goes on with [task], a file whose link may not work any more, with a new link. What is loaded so
+     * far stays.
+     */
+    fun continueWith(task: Task, url: String, preferences: DownloadUtil.DownloadPreferences)
+
     /** Stops [task] if it is active, removes it and deletes its partial files. */
     fun remove(task: Task): Boolean
 
@@ -158,6 +167,16 @@ internal fun queuedState(
     action: Task.RestartableAction,
 ): DownloadState =
     if (action == Download && hasInfo && type !is TypeInfo.CustomCommand) ReadyWithInfo else Idle
+
+/** yt-dlp has found no media behind a link, but a document, a picture or something that it does not know. */
+internal val VideoInfo.isPlainFile: Boolean
+    get() =
+        ext == DownloadUtil.UNKNOWN_FILE ||
+            extractorKey == "Generic" && ext.isNotEmpty() && FileKind.of(".$ext").let { it != FileKind.Video && it != FileKind.Audio }
+
+/** Nothing is read before these start: the app knows all that it needs. */
+internal val TypeInfo.needsNoInfo: Boolean
+    get() = this is TypeInfo.CustomCommand || this is TypeInfo.File
 
 private val transientErrors =
     listOf(
@@ -554,6 +573,23 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         updateForegroundService()
     }
 
+    override fun continueWith(task: Task, url: String, preferences: DownloadUtil.DownloadPreferences) {
+        val state = task.stateOrNull ?: return
+        retryCountMap.remove(task.id)
+        when (val downloadState = state.downloadState) {
+            is DownloadState.Paused -> downloadState.progress
+            is DownloadState.Canceled -> downloadState.progress
+            else -> null
+        }?.let { resumedProgressMap[task.id] = it }
+        // The same id, because the folder with what is there has its name.
+        val newTask = task.copy(url = url, preferences = preferences)
+        synchronized(stateLock) {
+            taskStateMap.remove(task)
+            taskStateMap[newTask] = state.copy(downloadState = Idle)
+        }
+        updateForegroundService()
+    }
+
     override fun remove(task: Task): Boolean {
         val state = taskStateMap[task]?.downloadState ?: return false
         if (state is DownloadState.Cancelable) task.cancelImpl()
@@ -715,7 +751,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         if (isOneReady) return
         states
             .filter { (task, state) ->
-                state.downloadState == Idle && task.type !is TypeInfo.CustomCommand
+                state.downloadState == Idle && !task.type.needsNoInfo
             }
             .keys
             .minOrNull()
@@ -723,10 +759,10 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     private fun Task.prepare() {
-        if (type is TypeInfo.CustomCommand) {
-            execute()
-        } else {
-            fetchInfo()
+        when (type) {
+            is TypeInfo.CustomCommand -> execute()
+            is TypeInfo.File -> download()
+            else -> fetchInfo()
         }
     }
 
@@ -939,8 +975,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             return
         }
         // The user may have cancelled the task since doYourWork() picked it.
-        if (downloadState != ReadyWithInfo) return
-        if (info == null) {
+        if (downloadState != ReadyWithInfo && !(type is TypeInfo.File && downloadState == Idle)) return
+        if (info == null && type !is TypeInfo.File) {
             downloadState = Idle
             return
         }
@@ -950,18 +986,33 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 waitForLastRun()
                 val avoidRefusedClient = refusedTasks.remove(id)
                 var lateSubtitles = emptySet<String>()
-                DownloadUtil.downloadVideo(
-                        videoInfo = info,
-                        playlistUrl = if (type is TypeInfo.Playlist && !type.hasOwnLink) url else "",
-                        playlistItem = (type as? TypeInfo.Playlist)?.index ?: 0,
-                        taskId = id,
-                        downloadPreferences = currentPreferences,
-                        avoidRefusedClient = avoidRefusedClient,
-                        isWanted = { isActive },
-                        onLateSubtitles = { lateSubtitles = it },
-                        group = group,
-                        progressCallback = outputListener(isAudio = preferences.extractAudio),
-                    )
+                val found = findUnknownFile()
+                val file = type as? TypeInfo.File ?: found?.second
+                val result =
+                    if (file != null)
+                        DownloadUtil.downloadFile(
+                            url = url,
+                            firstLink = found?.first ?: url,
+                            file = file,
+                            taskId = id,
+                            preferences = currentPreferences,
+                            isWanted = { isActive },
+                            progressCallback = outputListener(isAudio = false, isFile = true),
+                        )
+                    else
+                        DownloadUtil.downloadVideo(
+                            videoInfo = info,
+                            playlistUrl = if (type is TypeInfo.Playlist && !type.hasOwnLink) url else "",
+                            playlistItem = (type as? TypeInfo.Playlist)?.index ?: 0,
+                            taskId = id,
+                            downloadPreferences = currentPreferences,
+                            avoidRefusedClient = avoidRefusedClient,
+                            isWanted = { isActive },
+                            onLateSubtitles = { lateSubtitles = it },
+                            group = group,
+                            progressCallback = outputListener(isAudio = preferences.extractAudio),
+                        )
+                result
                     .onSuccess { pathList ->
                         retryCountMap.remove(id)  // clear retry counter on success
                         // A completed task can leave the queue at any moment.
@@ -1080,13 +1131,28 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     /**
+     * For a link that leads to a file that is no video, such as an archive: where the file is, and what
+     * it is. Only the site knows its name.
+     */
+    private suspend fun Task.findUnknownFile(): Pair<String, TypeInfo.File>? {
+        val info = info
+        if (type != TypeInfo.URL || info?.isPlainFile != true) return null
+        // yt-dlp may have been sent on from a page.
+        val links = listOfNotNull(url, info.webpageUrl).distinct()
+        val found = links.firstNotNullOfOrNull { findFileBehind(it, pageUrl = "", userAgent = "") }
+        val name = found?.safeName ?: links.firstNotNullOfOrNull { fileNameIn(it, null) } ?: return null
+        updateState { it.copy(viewState = it.viewState.copy(title = name)) }
+        return (found?.url ?: links.last()) to TypeInfo.File(name, pageUrl = url, sizeBytes = found?.sizeBytes)
+    }
+
+    /**
      * Turns the output of yt-dlp into the state of the task and into its notification.
      *
      * yt-dlp prints up to hundreds of lines per second. Only a new stage is shown at once. Too many
      * updates made the whole app slow, and Android drops notifications that come too fast.
      */
-    private fun Task.outputListener(isAudio: Boolean): (Float, Long, String) -> Unit {
-        val tracker = StageTracker(isAudio)
+    private fun Task.outputListener(isAudio: Boolean, isFile: Boolean = false): (Float, Long, String) -> Unit {
+        val tracker = StageTracker(isAudio, isFile)
         var stage = tracker.stage
         var part = tracker.part
         var detail: DownloadProgress? = null

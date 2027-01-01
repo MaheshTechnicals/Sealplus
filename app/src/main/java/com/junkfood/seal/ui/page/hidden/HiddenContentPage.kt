@@ -29,6 +29,7 @@ import com.junkfood.seal.ui.component.SealMenuItem
 import com.junkfood.seal.ui.component.SealPage
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil
+import com.junkfood.seal.util.explainUnopened
 import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,9 +66,7 @@ fun HiddenContentPage(
                 videoFileSize = fileSizeMap[info.id],
                 modifier = Modifier.animateItem(),
                 onClick = {
-                    FileUtil.openFile(path = info.videoPath) {
-                        context.makeToast(R.string.file_unavailable)
-                    }
+                    FileUtil.openFile(path = info.videoPath) { context.explainUnopened(it) }
                 },
                 actions = {
                     MoreMenu { close ->

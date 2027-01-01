@@ -14,9 +14,12 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.DownloadGroup
+import com.junkfood.seal.download.Task
 import com.junkfood.seal.download.withGroup
 import com.junkfood.seal.ui.common.desktopUserAgent
+import com.junkfood.seal.ui.page.browser.findFileBehind
 import com.junkfood.seal.ui.page.settings.network.Cookie
+import com.junkfood.seal.ui.page.videolist.saveLocalThumbnail
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.FileUtil.getConfigFile
 import com.junkfood.seal.util.FileUtil.getCookiesFile
@@ -33,6 +36,7 @@ import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +44,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 object DownloadUtil {
@@ -1544,7 +1550,7 @@ object DownloadUtil {
                 // Site thumbnail when there is one, otherwise a frame taken from the saved file.
                 thumbnailUrl =
                     thumbnail.toHttpsUrl().takeIf { it.isNotBlank() }
-                        ?: com.junkfood.seal.ui.page.videolist.saveLocalThumbnail(videoPath)
+                        ?: pictureOf(videoPath)
                         ?: "",
                 videoPath = videoPath,
                 videoId = this.id,
@@ -1552,6 +1558,15 @@ object DownloadUtil {
                 downloadTimeMillis = downloadTimeMillis,
                 averageSpeedBytesPerSec = averageSpeedBytesPerSec,
             )
+        }
+
+    private fun pictureOf(path: String): String? =
+        when {
+            FileKind.of(path) == FileKind.Image ->
+                if (path.startsWith("content://")) path else Uri.fromFile(File(path)).toString()
+            // Only these can have one. A large archive would be searched for it.
+            FileKind.of(path).isPlainFile -> null
+            else -> saveLocalThumbnail(path)
         }
 
     /** Each file with its own name. */
@@ -2029,6 +2044,185 @@ object DownloadUtil {
                 sdcardUri = sdcardUri,
                 downloadTimeMillis = downloadTime(),
                 averageSpeedBytesPerSec = averageSpeedOf(savedFiles),
+            )
+        }
+    }
+
+    /**
+     * Downloads a file that is no video, as fast as a video and with the same "Pause". yt-dlp does
+     * not know such files, so the app tells it that there is one.
+     *
+     * @param url what the user has chosen
+     * @param firstLink where the file is, if [url] only leads there
+     */
+    @CheckResult
+    fun downloadFile(
+        url: String,
+        firstLink: String = url,
+        file: Task.TypeInfo.File,
+        taskId: String,
+        preferences: DownloadPreferences,
+        isWanted: () -> Boolean = { true },
+        progressCallback: ((Float, Long, String) -> Unit)?,
+    ): Result<List<String>> {
+        val tempDir = FileUtil.getTaskTempDir(taskId)
+        val infoFile = File.createTempFile("file-", ".json", context.cacheDir)
+        val oldBytes = tempDir.sizeOfAllFiles()
+        val startTime = System.currentTimeMillis()
+        var link = firstLink
+        var hasNewLink = false
+        try {
+            while (true) {
+                infoFile.writeText(infoOfFile(link, file.name))
+                val request = YoutubeDLRequest(emptyList<String>())
+                try {
+                    request.addOptionsForFile(infoFile, url, link, file.name, tempDir, preferences)
+                    FastYtDlp.prepare(context)
+                    execute(request = request, processId = taskId, callback = progressCallback)
+                    break
+                } catch (error: Exception) {
+                    val message = error.message.orEmpty()
+                    if (error is YoutubeDL.CanceledException || !isWanted()) return Result.failure(error)
+                    if (CountryAccess.tryOtherWay(url, message)) continue
+                    // Many links only work for some hours. The page where it was may give a new one.
+                    val newLink =
+                        if (hasNewLink || !isLinkRefused(message)) null
+                        else runBlocking { findFileBehind(file.pageUrl.ifEmpty { url }, "", "") }
+                    if (newLink == null || newLink.url == link || newLink.sizeBytes != file.sizeBytes)
+                        return Result.failure(error)
+                    hasNewLink = true
+                    link = newLink.url
+                }
+            }
+        } finally {
+            infoFile.delete()
+        }
+        val millis = System.currentTimeMillis() - startTime
+        val size = tempDir.sizeOfAllFiles()
+        return saveFile(tempDir, file, url, preferences, millis.takeIf { oldBytes == 0L } ?: -1L) {
+            averageSpeed(newBytes = size, oldBytes = oldBytes, millis = millis)
+        }
+    }
+
+    /** Whether the server has answered, but does not give the file to this link. */
+    internal fun isLinkRefused(message: String?): Boolean =
+        message != null && linkRefusedRegex.containsMatchIn(message)
+
+    // aria2c only says "not found" and "not the answer that was expected".
+    private val linkRefusedRegex =
+        Regex("HTTP Error (401|403|404|410)|sent a page instead|aria2c exited with code (3|22)\\b")
+
+    /** What yt-dlp writes with --write-info-json, as far as it is needed. */
+    internal fun infoOfFile(url: String, name: String): String =
+        buildJsonObject {
+                put("id", "file")
+                put("title", name)
+                put("url", url)
+                // yt-dlp refuses all endings that are not for media. The name does not come from here.
+                put("ext", UNKNOWN_FILE)
+                put("extractor", "generic")
+                put("extractor_key", "Generic")
+            }
+            .toString()
+
+    /** The ending that yt-dlp gives to a file when it does not know what it is. */
+    internal const val UNKNOWN_FILE = "unknown_video"
+
+    /** [name] with nothing that means something in a template. "$$" is a "$" there. */
+    internal fun templateOf(name: String): String = name.replace("%", "%%").replace("$", "$$")
+
+    private fun YoutubeDLRequest.addOptionsForFile(
+        infoFile: File,
+        url: String,
+        link: String,
+        name: String,
+        tempDir: File,
+        preferences: DownloadPreferences,
+    ) {
+        with(preferences) {
+            addOption("--load-info-json", infoFile.absolutePath)
+            addOption("--no-mtime")
+            addOption("--continue")
+            addOption("--progress-delta", "0.1")
+            addOption("--fixup", "never")
+            enableRetryOptions()
+            addBrowserHeaders(this, link)
+            addSiteAccess(url)
+            if (cookies) enableCookies(userAgentString, link)
+            if (forceIpv4) addOption("-4")
+            if (noCheckCertificate) addOption("--no-check-certificate")
+            if (debug) addOption("-v")
+            if (rateLimit && maxDownloadRate.isNumberInRange(1, 1000000)) addOption("-r", "${maxDownloadRate}K")
+            if (aria2c) enableAria2c()
+            // Parts keep to the limit together. With them, a page that comes instead of the file is an
+            // error. Here it may be the file.
+            val isPage = endingOf(name).let { it == "html" || it == "htm" }
+            if (!isPage) addOption("--concurrent-fragments", concurrentFragments.coerceAtLeast(2))
+            addCountryAccess(url)
+            addOption("-P", tempDir.absolutePath)
+            addOption("-o", templateOf(name))
+        }
+        for (s in SiteAccess.withoutSecrets(buildCommand())) Log.d(TAG, s)
+    }
+
+    /** Moves the file in [tempDir] to its folder or to the SD card, and adds it to the history. */
+    private fun saveFile(
+        tempDir: File,
+        file: Task.TypeInfo.File,
+        url: String,
+        preferences: DownloadPreferences,
+        downloadTimeMillis: Long,
+        averageSpeed: () -> Long,
+    ): Result<List<String>> {
+        val folder = folderFor(file.name, preferences.privateDirectory)
+        val paths =
+            if (preferences.sdcard) {
+                FileUtil.moveFilesToSdcard(tempDir, preferences.sdcardUri, isAnyFileWanted = true)
+            } else {
+                runCatching {
+                    val loaded =
+                        tempDir.listFiles()?.singleOrNull { it.isFile }
+                            ?: throw IOException("The downloaded file is gone: ${file.name}")
+                    folder.mkdirs()
+                    val saved = nextFreeFile(folder, loaded.nameWithoutExtension, loaded.extension)
+                    if (!loaded.renameTo(saved)) loaded.copyTo(saved)
+                    tempDir.deleteRecursively()
+                    FileUtil.scanSavedFiles(listOf(saved))
+                }
+            }
+        return paths.onSuccess { saved ->
+            if (!preferences.privateMode)
+                addFilesToHistory(saved, file.pageUrl.ifEmpty { url }, downloadTimeMillis, averageSpeed())
+        }
+    }
+
+    /** Where a file goes that is no video from a site. */
+    internal fun folderFor(name: String, isPrivate: Boolean): File =
+        when (FileKind.of(name)) {
+            FileKind.Video -> File(if (isPrivate) App.privateDownloadDir else videoDownloadDir)
+            FileKind.Audio -> File(if (isPrivate) App.privateDownloadDir else audioDownloadDir)
+            else ->
+                (if (isPrivate) File(App.privateDownloadDir) else FileUtil.getExternalDownloadDirectory())
+                    .resolve("Files")
+        }
+
+    internal fun addFilesToHistory(
+        paths: List<String>,
+        pageUrl: String,
+        downloadTimeMillis: Long = -1L,
+        averageSpeedBytesPerSec: Long = -1L,
+    ) {
+        paths.forEach { path ->
+            insertInfoIntoDownloadHistory(
+                VideoInfo(
+                    title = (if (path.startsWith("content://")) Uri.decode(path) else path).substringAfterLast('/'),
+                    webpageUrl = pageUrl,
+                    extractorKey = "Generic",
+                ),
+                listOf(path),
+                group = null,
+                downloadTimeMillis = downloadTimeMillis,
+                averageSpeedBytesPerSec = averageSpeedBytesPerSec,
             )
         }
     }

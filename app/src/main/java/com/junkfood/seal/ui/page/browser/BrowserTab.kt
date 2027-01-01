@@ -463,6 +463,8 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
 
         setDownloadListener { url, userAgent, disposition, mimeType, length ->
             tab.nextUrl = null
+            // A link that opens in a new tab was tapped on the page before.
+            val pageUrl = tab.pageUrl.ifEmpty { tab.opener?.pageUrl.orEmpty() }
             host.offerFile(
                 FileToDownload(
                     url = url,
@@ -471,10 +473,9 @@ private fun createWebView(context: Context, tab: BrowserTab, host: BrowserHost):
                             ?: fileNameOf(url, disposition, mimeType),
                     mimeType = mimeType.orEmpty(),
                     sizeBytes = length.takeIf { it > 0 },
-                    // A link that opens in a new tab was tapped on the page before.
-                    referer =
-                        PageScript.refererFor(tab.pageUrl.ifEmpty { tab.opener?.pageUrl.orEmpty() }, url),
+                    referer = PageScript.refererFor(pageUrl, url),
                     userAgent = userAgent.orEmpty(),
+                    pageUrl = pageUrl,
                 )
             )
             // A tab that was only opened for this file stays empty.

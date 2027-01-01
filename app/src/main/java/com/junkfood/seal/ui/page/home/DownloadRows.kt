@@ -48,6 +48,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloadGroup
 import com.junkfood.seal.download.Stage
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.download.isPlainFile
 import com.junkfood.seal.download.stageText
 import com.junkfood.seal.ui.component.DownloadProgressBar
 import com.junkfood.seal.ui.component.GroupArrow
@@ -69,6 +70,7 @@ import com.junkfood.seal.ui.component.mediaIcon
 import com.junkfood.seal.ui.page.downloadv2.UiAction
 import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.CountryAccess
+import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.HistoryEntry
 import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
 import com.junkfood.seal.util.NETWORK_WIFI_ONLY
@@ -266,6 +268,11 @@ fun QueuedDownloadRow(
             if (isWorking) CountryAccess.proxyFor(task.url)?.flag else null
         }
     val need = remember(errorMessage) { SiteAccess.needOf(errorMessage, task.url) }
+    // Many links of files only work for some hours.
+    val pageWithNewLink =
+        (task.type as? Task.TypeInfo.File)?.pageUrl?.takeIf {
+            need == null && it.isNotEmpty() && DownloadUtil.isLinkRefused(errorMessage)
+        }
     val errorText =
         when (need) {
             SiteAccess.Need.VideoPassword -> R.string.needs_video_password to R.string.needs_input_hint
@@ -280,6 +287,7 @@ fun QueuedDownloadRow(
             SiteAccess.Need.OtherProxy -> R.string.needs_other_proxy to R.string.needs_other_proxy_desc
             null -> null
         }?.let { (what, hint) -> stringResource(what) + ". " + stringResource(hint) }
+            ?: pageWithNewLink?.let { stringResource(R.string.file_link_expired) }
             ?: remember(errorMessage) { errorSummary(errorMessage) }
     // A live stream cannot be paused, only ended.
     val isRecording = (downloadState as? Task.DownloadState.Running)?.stage == Stage.Live
@@ -291,7 +299,12 @@ fun QueuedDownloadRow(
         thumbnail =
             (state.viewState.thumbnailUrl?.takeIf { it.isNotBlank() } ?: state.videoInfo?.thumbnail)
                 ?.takeIf { showThumbnail },
-        icon = mediaIcon((downloadState as? Task.DownloadState.Completed)?.filePath),
+        icon =
+            mediaIcon(
+                (downloadState as? Task.DownloadState.Completed)?.filePath
+                    ?: (task.type as? Task.TypeInfo.File)?.name
+                    ?: state.viewState.title.takeIf { state.videoInfo?.isPlainFile == true }
+            ),
         title = state.viewState.title,
         modifier = modifier,
         part = part,
@@ -303,6 +316,10 @@ fun QueuedDownloadRow(
             } else if (need?.isAboutSignIn == true) {
                 RowAction(Icons.Outlined.Person, R.string.browser_sign_in) {
                     onAction(UiAction.SignIn)
+                }
+            } else if (pageWithNewLink != null) {
+                RowAction(Icons.Outlined.Public, R.string.file_open_page) {
+                    onAction(UiAction.OpenPage(pageWithNewLink))
                 }
             } else if (canRetry) {
                 RowAction(Icons.Outlined.Refresh, R.string.retry) { onAction(UiAction.Retry) }

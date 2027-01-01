@@ -107,6 +107,7 @@ import com.junkfood.seal.ui.component.SectionHeader
 import com.junkfood.seal.ui.component.rememberOpenGroups
 import com.junkfood.seal.ui.component.slideAway
 import com.junkfood.seal.ui.component.toRows
+import com.junkfood.seal.ui.page.browser.BrowserSession
 import com.junkfood.seal.ui.page.downloadv2.UiAction
 import com.junkfood.seal.ui.page.downloadv2.configure.Config
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
@@ -143,6 +144,7 @@ import com.junkfood.seal.util.SPONSOR_FREQ_OFF
 import com.junkfood.seal.util.SPONSOR_FREQ_WEEKLY
 import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.getErrorReport
+import com.junkfood.seal.util.explainUnopened
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.matchUrlFromClipboard
 import com.junkfood.seal.util.toHistoryEntries
@@ -753,6 +755,7 @@ fun HomePage(
                                 showThumbnail = showThumbnails,
                                 downloader = downloader,
                                 onSignIn = onNavigateToCookieGeneratorPage,
+                                onOpenBrowser = onNavigateToBrowser,
                                 modifier = openGroups.rowAnimation(this),
                             )
                         entry is QueueEntry.Group && index < 0 ->
@@ -781,6 +784,7 @@ fun HomePage(
                                         showThumbnail = showThumbnails,
                                         downloader = downloader,
                                         onSignIn = onNavigateToCookieGeneratorPage,
+                                        onOpenBrowser = onNavigateToBrowser,
                                         modifier = modifier,
                                         part = place,
                                     )
@@ -1109,6 +1113,7 @@ private fun QueuedDownload(
     showThumbnail: Boolean,
     downloader: DownloaderV2,
     onSignIn: (String) -> Unit,
+    onOpenBrowser: () -> Unit,
     modifier: Modifier = Modifier,
     part: GroupPart? = null,
 ) {
@@ -1137,6 +1142,10 @@ private fun QueuedDownload(
                 UiAction.Retry -> downloader.restart(task)
                 UiAction.ChooseProxy -> isChoosingProxy = true
                 UiAction.SignIn -> SiteAccess.signInPageOf(task.url)?.let(onSignIn)
+                is UiAction.OpenPage -> {
+                    BrowserSession.openLink(action.url)
+                    onOpenBrowser()
+                }
                 is UiAction.CopyErrorReport -> {
                     clipboardManager.setText(
                         AnnotatedString(getErrorReport(action.throwable, task.url))
@@ -1151,7 +1160,7 @@ private fun QueuedDownload(
                 UiAction.ShowLog -> isLogShown = true
                 is UiAction.OpenFile ->
                     action.filePath?.let {
-                        FileUtil.openFile(path = it) { context.makeToast(R.string.file_unavailable) }
+                        FileUtil.openFile(path = it) { error -> context.explainUnopened(error) }
                     }
                 is UiAction.OpenThumbnailURL -> uriHandler.openUri(action.url)
                 is UiAction.OpenVideoURL -> uriHandler.openUri(action.url)

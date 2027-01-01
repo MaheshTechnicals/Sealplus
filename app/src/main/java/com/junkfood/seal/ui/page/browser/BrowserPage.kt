@@ -496,9 +496,21 @@ fun BrowserPage(
             FileDownloadDialog(
                 file = shown.file,
                 onConfirm = { name ->
-                    overlay = null
-                    if (shown.file.url.startsWith("blob:")) tab.saveBlob(context, shown.file, name)
-                    else downloadFile(context, shown.file, name)
+                    val address = shown.file.url
+                    when {
+                        address.startsWith("blob:") -> {
+                            overlay = null
+                            tab.saveBlob(context, shown.file, name)
+                        }
+                        address.startsWith("data:") -> {
+                            overlay = null
+                            saveDataUrl(context, shown.file, name)
+                        }
+                        checkNetworkForDownload(context) -> {
+                            enqueueFile(downloader, shown.file, name)
+                            showStarted()
+                        }
+                    }
                 },
                 onDismiss = { overlay = null },
             )

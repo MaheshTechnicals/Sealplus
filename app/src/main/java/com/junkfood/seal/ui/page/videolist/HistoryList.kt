@@ -59,6 +59,7 @@ import com.junkfood.seal.ui.page.home.entryTitle
 import com.junkfood.seal.ui.page.home.groupNote
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.HistoryEntry
+import com.junkfood.seal.util.explainUnopened
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.shortSizeText
 import kotlinx.coroutines.Dispatchers
@@ -200,7 +201,7 @@ internal fun HistoryFile(
     val view = LocalView.current
     val context = LocalContext.current
     val onClick = {
-        FileUtil.openFile(path = file.videoPath) { context.makeToast(R.string.file_unavailable) }
+        FileUtil.openFile(path = file.videoPath) { context.explainUnopened(it) }
         Unit
     }
     val onSelect = { state.toggle(listOf(file)) }

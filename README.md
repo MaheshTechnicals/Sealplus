@@ -89,7 +89,7 @@ Get the APK from **[sealplus.in/download](https://sealplus.in/download.html)** o
 - Finds MP4 files, HLS (M3U8), DASH and live streams, also inside frames, behind a login, and in qualities that the player has not loaded
 - Keeps the video of the page apart from advertisements, previews and other videos that the page recommends
 - Tabs, bookmarks, history, find in page, desktop site and an ad blocker
-- Saves other files too, such as PDF and ZIP
+- Downloads every other kind of file too, such as ZIP, APK, PDF and ISO, as fast as a video and with pause and resume
 
 ### Playlists, channels and many links at once
 

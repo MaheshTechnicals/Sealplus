@@ -9,6 +9,8 @@ import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.toHttpsUrl
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlin.math.roundToInt
@@ -18,6 +20,7 @@ private val TypeInfo.id: String
         when (this) {
             is TypeInfo.CustomCommand -> "${template.id}_${template.name}"
             is TypeInfo.Playlist -> "$index"
+            is TypeInfo.File -> name
             TypeInfo.URL -> ""
         }
 
@@ -30,12 +33,14 @@ private val lastTime = AtomicLong()
 private fun nextTime(): Long =
     lastTime.updateAndGet { last -> maxOf(last + 1, System.currentTimeMillis()) }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Task(
     val url: String,
     val type: TypeInfo = TypeInfo.URL,
     val preferences: DownloadUtil.DownloadPreferences,
-    val id: String = makeId(url, type, preferences),
+    // Always saved. In the first millisecond it is the same as its default, and would be left out.
+    @EncodeDefault val id: String = makeId(url, type, preferences),
     val group: DownloadGroup? = null,
 ) : Comparable<Task> {
 
@@ -71,6 +76,17 @@ data class Task(
         ) : TypeInfo
 
         @Serializable data class CustomCommand(val template: CommandTemplate) : TypeInfo
+
+        /**
+         * Any other file, such as a document, an archive or an app. Nothing has to be read before.
+         *
+         * @property name with its ending
+         * @property pageUrl where the user has found it
+         * @property sizeBytes null when the site does not say it
+         */
+        @Serializable
+        data class File(val name: String, val pageUrl: String = "", val sizeBytes: Long? = null) :
+            TypeInfo
 
         @Serializable data object URL : TypeInfo
     }

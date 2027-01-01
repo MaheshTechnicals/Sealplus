@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VideoFile
@@ -25,16 +30,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.junkfood.seal.util.AUDIO_REGEX
-import com.junkfood.seal.util.SUBTITLE_REGEX
+import com.junkfood.seal.util.FileKind
 
-/** What a file is. */
-fun mediaIcon(path: String?): ImageVector =
-    when {
-        path == null -> Icons.Outlined.VideoFile
-        path.contains(Regex(AUDIO_REGEX)) -> Icons.Outlined.MusicNote
-        path.contains(Regex(SUBTITLE_REGEX)) -> Icons.Outlined.Subtitles
-        else -> Icons.Outlined.VideoFile
+/** What a file is. Without a [name], it will be a video most of the time. */
+fun mediaIcon(name: String?): ImageVector =
+    when (name?.let(FileKind::of)) {
+        null, FileKind.Video -> Icons.Outlined.VideoFile
+        FileKind.Audio -> Icons.Outlined.MusicNote
+        FileKind.Subtitles -> Icons.Outlined.Subtitles
+        FileKind.Image -> Icons.Outlined.Image
+        FileKind.Archive -> Icons.Outlined.FolderZip
+        FileKind.App -> Icons.Outlined.InstallMobile
+        FileKind.Document -> Icons.Outlined.Description
+        FileKind.Other -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
 
 /**

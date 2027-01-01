@@ -1,26 +1,25 @@
 package com.junkfood.seal.ui.page.browser
 
-import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import com.junkfood.seal.App
+import com.junkfood.seal.BuildConfig
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.ToastKind
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
-import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
-import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.PreferenceUtil
-import com.junkfood.seal.util.PreferenceUtil.getInt
-import com.junkfood.seal.util.ProxySwitch
+import com.junkfood.seal.util.endingOf
+import com.junkfood.seal.util.fileNameIn
 import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.nextFreeFile
+import com.junkfood.seal.util.safeFileNameWith
 import java.io.File
 import java.net.URLDecoder
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +35,13 @@ internal data class FileToDownload(
     val sizeBytes: Long? = null,
     val referer: String = "",
     val userAgent: String = "",
+    /** The page that was shown. [referer] is often only its site. */
+    val pageUrl: String = "",
 ) {
+    /** As the file can be called on a phone. */
+    val safeName: String
+        get() = safeFileNameWith(name, endingOf(name))
+
     /** Videos and music go through yt-dlp, like everything else in this app. */
     fun asMedia(): SniffedMedia? {
         if (!url.startsWith("http")) return null
@@ -64,7 +69,7 @@ internal fun fileNameOf(url: String, disposition: String?, mimeType: String?): S
         ?: if (url.startsWith("data:")) {
             val type = url.removePrefix("data:").substringBefore(',').substringBefore(';')
             "file." + (MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "txt")
-        } else URLUtil.guessFileName(url, disposition, mimeType)
+        } else fileNameIn(url, mimeType) ?: URLUtil.guessFileName(url, disposition, mimeType)
 
 /** URLUtil only knows filename="…" and not filename*=UTF-8''…, the form for other scripts. */
 internal fun nameFromDisposition(disposition: String): String? {
@@ -97,46 +102,57 @@ internal fun checkNetworkForDownload(context: Context): Boolean {
 }
 
 /**
- * Saves a file that is no video or music to Download/SealPlus/Files. Android's download manager
- * does it, with its own notification, also when the app is closed.
+ * Any file that is no video or music goes to Download/SealPlus/Files. The app downloads it itself,
+ * like a video: Home shows how far it is, and it can be paused.
  */
-internal fun downloadFile(context: Context, file: FileToDownload, name: String) {
-    val extension =
-        file.name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
-    val base = FileUtil.safeFileName(name.removeSuffix(".$extension"))
-    val fileName = if (extension == null) base else "$base.$extension"
-    val result = runCatching {
-        if (file.url.startsWith("data:")) {
-            saveContent(context, file, name) { it.writeBytes(decodeDataUrl(file.url)) }
-            return
+internal fun enqueueFile(downloader: DownloaderV2, file: FileToDownload, name: String) {
+    val type =
+        Task.TypeInfo.File(
+            name = safeFileNameWith(name, endingOf(file.name)),
+            pageUrl = file.pageUrl,
+            sizeBytes = file.sizeBytes,
+        )
+    val preferences =
+        DownloadUtil.DownloadPreferences.createFromPreferences()
+            .copy(
+                cookies = false,
+                browserCookies = true,
+                referer = file.referer,
+                pageUserAgent = file.userAgent,
+                // As for videos from the browser.
+                privateMode = false,
+            )
+    val unfinished =
+        downloader.getTaskStateMap().entries.firstOrNull { (task, state) ->
+            type.sizeBytes != null &&
+                task.type is Task.TypeInfo.File &&
+                task.type.name == type.name &&
+                task.type.sizeBytes == type.sizeBytes &&
+                state.downloadState is Task.DownloadState.Restartable
         }
-        if (!checkNetworkForDownload(context)) return
-        if (ProxySwitch.active != null) {
-            // Android's download manager cannot use a proxy.
-            saveContent(context, file, name) { target -> downloadTo(target, file) }
-            context.makeToast(R.string.browser_download_started)
-            return
-        }
-        val request =
-            DownloadManager.Request(Uri.parse(file.url))
-                .setTitle(fileName)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    // Android reads this as part of an address, where "#" would end the name.
-                    "SealPlus/Files/${Uri.encode(fileName)}",
-                )
-                .addRequestHeader("User-Agent", file.userAgent)
-                .addRequestHeader("Referer", file.referer)
-        CookieManager.getInstance().getCookie(file.url)?.let { request.addRequestHeader("Cookie", it) }
-        if (file.mimeType.isNotEmpty()) request.setMimeType(file.mimeType)
-        if (NETWORK_TYPE_RESTRICTION.getInt() == NETWORK_WIFI_ONLY) request.setAllowedOverMetered(false)
-        context.getSystemService(DownloadManager::class.java).enqueue(request)
+    if (unfinished != null) {
+        downloader.continueWith(unfinished.key, file.url, preferences)
+        return
     }
-    context.makeToast(
-        if (result.isSuccess) R.string.browser_download_started else R.string.browser_download_failed
+    downloader.enqueue(
+        Task(url = file.url, type = type, preferences = preferences),
+        Task.State(
+            downloadState = Task.DownloadState.Idle,
+            videoInfo = null,
+            viewState =
+                Task.ViewState(
+                    url = file.pageUrl.ifEmpty { file.url },
+                    title = type.name,
+                    uploader = Uri.parse(file.pageUrl.ifEmpty { file.url }).host.orEmpty(),
+                    fileSizeApprox = file.sizeBytes?.toDouble() ?: .0,
+                ),
+        ),
     )
 }
+
+/** Saves a file that the page holds in the address itself: "data:text/plain,hello". */
+internal fun saveDataUrl(context: Context, file: FileToDownload, name: String) =
+    saveContent(context, file, name) { it.writeBytes(decodeDataUrl(file.url)) }
 
 /** Saves a file that needs no download to Download/SealPlus/Files. [write] fills it. */
 internal fun saveContent(
@@ -145,29 +161,19 @@ internal fun saveContent(
     name: String,
     write: (File) -> Unit,
 ) {
-    val extension =
-        file.name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "txt"
-    val base = FileUtil.safeFileName(name.removeSuffix(".$extension"))
+    val fileName = safeFileNameWith(name, endingOf(file.name).ifEmpty { "txt" })
     App.applicationScope.launch(Dispatchers.IO) {
         val result = runCatching {
             val folder = File(FileUtil.getExternalDownloadDirectory(), "Files").apply { mkdirs() }
-            val saved = File(folder, uniqueBaseName(listOf(folder), base) + ".$extension")
+            val saved = nextFreeFile(folder, fileName.substringBeforeLast('.'), fileName.substringAfterLast('.'))
             runCatching { write(saved) }.onFailure { saved.delete() }.getOrThrow()
-            FileUtil.scanSavedFiles(listOf(saved))
+            DownloadUtil.addFilesToHistory(FileUtil.scanSavedFiles(listOf(saved)), file.pageUrl)
         }
         withContext(Dispatchers.Main) {
             context.makeToast(
                 if (result.isSuccess) R.string.browser_file_saved else R.string.browser_download_failed
             )
         }
-    }
-}
-
-private fun downloadTo(target: File, file: FileToDownload) {
-    val request = Request.Builder().url(file.url).asPage(file.referer, origin = "", file.userAgent).build()
-    BrowserHttp.client.newCall(request).execute().use { response ->
-        check(response.isSuccessful) { "HTTP ${response.code}" }
-        response.body!!.byteStream().use { input -> target.outputStream().use(input::copyTo) }
     }
 }
 
@@ -212,7 +218,14 @@ internal fun downloadImage(context: Context, url: String, pageUrl: String, userA
     }
 }
 
-/** Asks the server what is behind a link. Returns null for a web page, which yt-dlp looks into. */
+/** Some sites show a page to browsers, and give the file at once to everything else. */
+private const val APP_USER_AGENT = "SealPlus/${BuildConfig.VERSION_NAME}"
+
+/**
+ * Asks the server what is behind a link. Returns null for a web page, which yt-dlp looks into.
+ *
+ * @param userAgent of the browser when the link comes from there
+ */
 internal suspend fun findFileBehind(link: String, pageUrl: String, userAgent: String): FileToDownload? =
     withContext(Dispatchers.IO) {
         runCatching {
@@ -220,7 +233,7 @@ internal suspend fun findFileBehind(link: String, pageUrl: String, userAgent: St
                 val request =
                     Request.Builder()
                         .url(link)
-                        .asPage(referer, origin = "", userAgent)
+                        .asPage(referer, origin = "", userAgent.ifEmpty { APP_USER_AGENT })
                         .header("Range", "bytes=0-0")
                         .build()
                 BrowserHttp.client.newCall(request).execute().use { response ->
@@ -238,6 +251,7 @@ internal suspend fun findFileBehind(link: String, pageUrl: String, userAgent: St
                                     ?.toLongOrNull(),
                             referer = referer,
                             userAgent = userAgent,
+                            pageUrl = pageUrl.ifEmpty { link },
                         )
                 }
             }
@@ -303,7 +317,7 @@ internal fun enqueueSniffed(
             pageUserAgent = media.pageUserAgent,
             formatIdString = media.pickHeight.takeUnless { audioOnly }?.let(::formatForHeight).orEmpty(),
             // Use a clean name: the signed URL's query string must not end up in the file name.
-            outputTemplate = "$baseName.%(ext)s",
+            outputTemplate = DownloadUtil.templateOf(baseName) + ".%(ext)s",
             // The same name is used to find the finished file for Downloads history.
             newTitle = baseName,
             // Browser downloads always go to Downloads history, so they show in the list and in

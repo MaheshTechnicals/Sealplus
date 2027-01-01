@@ -145,6 +145,7 @@ enum class Stage(val textId: Int) {
     Live(R.string.status_recording),
     Audio(R.string.status_downloading_audio),
     Subtitles(R.string.status_downloading_subtitles),
+    File(R.string.status_downloading),
     WaitingForSubtitles(R.string.status_waiting_for_subtitles),
     Merging(R.string.status_merging),
     Processing(R.string.status_processing),
@@ -156,7 +157,7 @@ enum class Stage(val textId: Int) {
  * Follows the output of yt-dlp. It needs every line: the name of a file, for example, is printed
  * only once.
  */
-class StageTracker(private val isAudioDownload: Boolean) {
+class StageTracker(private val isAudioDownload: Boolean, private val isFile: Boolean = false) {
     /** Videos in high quality come as two files, first the picture: "Title.f137.mp4". */
     private var pictureFormat: String? = null
     private var isSoundPart = false
@@ -189,6 +190,7 @@ class StageTracker(private val isAudioDownload: Boolean) {
                 processors.any { line.startsWith(it) } -> Stage.Processing
                 DownloadProgress.parse(line) != null ->
                     when {
+                        isFile -> Stage.File
                         isSubtitle -> Stage.Subtitles
                         isAudioDownload || isSoundPart -> Stage.Audio
                         else -> Stage.Video

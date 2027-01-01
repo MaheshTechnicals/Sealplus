@@ -407,9 +407,9 @@
   if ('contentType' in PerformanceResourceTiming.prototype && window.navigation) watchRequests();
   else watchFunctions();
 
-  // The address of a file in memory says nothing about its name. Only the link knows it.
+  // The address of a file that the page has made says nothing about its name. Only the link knows it.
   document.addEventListener('click', function (e) {
-    var link = e.target instanceof Element && e.target.closest('a[download][href^="blob:"]');
+    var link = e.target instanceof Element && e.target.closest('a[download][href^="blob:"], a[download][href^="data:"]');
     if (link && link.download) post({ k: 'name', u: link.href, n: link.download, f: location.href });
   }, true);
 

@@ -1,5 +1,6 @@
 package com.junkfood.seal.util
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -21,10 +22,13 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-const val AUDIO_REGEX = "(mp3|aac|opus|m4a|flac|wav|ogg|oga)$"
 const val THUMBNAIL_REGEX = "\\.(jpg|png)$"
 const val SUBTITLE_REGEX = "\\.(lrc|vtt|srt|ass|json3|srv.|ttml)$"
 private const val PRIVATE_DIRECTORY_SUFFIX = ".SealPlus"
+
+/** A phone without an app for archives still has the file. */
+fun Context.explainUnopened(error: Throwable) =
+    makeToast(if (error is ActivityNotFoundException) R.string.file_no_app else R.string.file_unavailable)
 
 object FileUtil {
     fun openFileFromResult(downloadResult: Result<List<String>>) {
@@ -170,13 +174,15 @@ object FileUtil {
      * If any file cannot be copied (card full or removed, permission lost), the result is a failure
      * and [tempPath] is kept, so the finished download is not lost and Retry can move it again.
      *
-     * Subtitles are only in the result when they are the download itself, see [isSubtitleWanted].
+     * Subtitles are only in the result when they are the download itself, see [isSubtitleWanted]. A
+     * picture is only when [isAnyFileWanted].
      */
     @CheckResult
     fun moveFilesToSdcard(
         tempPath: File,
         sdcardUri: String,
         isSubtitleWanted: Boolean = false,
+        isAnyFileWanted: Boolean = false,
     ): Result<List<String>> =
         runCatching {
                 Uri.parse(sdcardUri).run {
@@ -196,9 +202,10 @@ object FileUtil {
                     )
                     .getOrThrow()
                     // Subtitles and thumbnails belong to a video. They are no downloads themselves.
-                    .filterNot { (file, _) ->
-                        file.name.contains(Regex(THUMBNAIL_REGEX)) ||
-                            !isSubtitleWanted && file.name.contains(Regex(SUBTITLE_REGEX))
+                    .filter { (file, _) ->
+                        isAnyFileWanted ||
+                            !file.name.contains(Regex(THUMBNAIL_REGEX)) &&
+                                (isSubtitleWanted || !file.name.contains(Regex(SUBTITLE_REGEX)))
                     }
                     .map { (_, copy) -> copy.toString() }
             }

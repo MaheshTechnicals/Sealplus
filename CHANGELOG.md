@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Nothing Gets Past It** — The first page in the browser could load before the proxy was set, and pictures and the check of the formats never used it. A proxy that hangs up without an answer is noticed now as well
 * **From Earlier Versions** — "For all downloads and the browser" becomes "on", everything else becomes "off". The app does not use a proxy by itself any more while it is off: a video that is blocked in your country says so, and one tap turns the proxy on and tries again
 
+### 📁 Every Kind of File
+* **Downloaded by the App Itself** — A ZIP, APK, PDF, ISO, EXE or any other file that you tap on a site no longer goes to the download manager of the phone. It appears on Home with its progress, speed and time left, comes with many connections at once, and can be paused and continued, also after the app was closed
+* **Also from a Link** — Paste or share the link of such a file, and it is saved with its real name. Before, it became a file that no app could open
+* **Links That Run Out** — Many sites give a link that only works for some hours. The app asks the page for a new one, or offers to open the page. After you tap the download button there again, the download goes on where it stopped
+* **Files in Downloads** — A new "Files" filter shows them, and each kind has its own sign. Files that a page makes itself are listed too
+* The proxy, the speed limit, Aria2, the SD card and the private folder work for files as well. They are in Download/SealPlus/Files
+
 ### 🗂️ Browser Tabs
 
 * **They Stay Until You Close Them** — All tabs are there again when you come back to the browser, also after the app was closed. In incognito mode they are only kept while the app is open. "Close all" is in the list of tabs

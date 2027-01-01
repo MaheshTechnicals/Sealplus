@@ -88,28 +88,25 @@ import com.junkfood.seal.ui.component.VideoFilterChip
 import com.junkfood.seal.ui.component.rememberOpenGroups
 import com.junkfood.seal.ui.component.toRows
 import com.junkfood.seal.ui.page.security.LockScreen
-import com.junkfood.seal.util.AUDIO_REGEX
 import com.junkfood.seal.util.AuthenticationManager
-import com.junkfood.seal.util.SUBTITLE_REGEX
+import com.junkfood.seal.util.FileKind
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.toHistoryEntries
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-fun DownloadedVideoInfo.filterByType(
-    videoFilter: Boolean = false,
-    audioFilter: Boolean = true,
-): Boolean {
-    return if (!(videoFilter || audioFilter)) true
-    else if (audioFilter) this.videoPath.contains(Regex(AUDIO_REGEX))
-    else !this.videoPath.contains(Regex(AUDIO_REGEX)) && !this.videoPath.contains(Regex(SUBTITLE_REGEX))
+/** The kinds of files that Downloads can show alone. */
+enum class TypeFilter(val textId: Int, val matches: (path: String) -> Boolean) {
+    Audio(R.string.audio, { FileKind.of(it) == FileKind.Audio }),
+    Video(R.string.video, { FileKind.of(it) == FileKind.Video }),
+    Files(R.string.files, { FileKind.of(it).isPlainFile }),
 }
 
 fun DownloadedVideoInfo.filterSort(
     viewState: VideoListViewModel.VideoListViewState,
     filterSet: Set<String>,
 ): Boolean {
-    return filterByType(videoFilter = viewState.videoFilter, audioFilter = viewState.audioFilter) &&
+    return viewState.typeFilter?.matches(videoPath) != false &&
         // A site whose last item was removed has no chip any more, so it must not filter.
         filterByExtractor(viewState.activeExtractor?.takeIf { it in filterSet })
 }
@@ -273,9 +270,12 @@ fun VideoListPage(
             item(key = "filters") {
                 FilterChips(
                     viewState = viewState,
+                    // Most people only download videos and music.
+                    types =
+                        if (fullVideoList.any { TypeFilter.Files.matches(it.videoPath) }) TypeFilter.entries
+                        else TypeFilter.entries - TypeFilter.Files,
                     sites = filterSet,
-                    onAudioClick = viewModel::clickAudioFilter,
-                    onVideoClick = viewModel::clickVideoFilter,
+                    onTypeClick = viewModel::clickTypeFilter,
                     onSiteClick = viewModel::clickExtractorFilter,
                 )
             }
@@ -436,9 +436,9 @@ private fun DownloadsTopBar(
 @Composable
 private fun FilterChips(
     viewState: VideoListViewModel.VideoListViewState,
+    types: List<TypeFilter>,
     sites: Set<String>,
-    onAudioClick: () -> Unit,
-    onVideoClick: () -> Unit,
+    onTypeClick: (TypeFilter) -> Unit,
     onSiteClick: (String) -> Unit,
 ) {
     Row(
@@ -450,16 +450,13 @@ private fun FilterChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        VideoFilterChip(
-            selected = viewState.audioFilter,
-            onClick = onAudioClick,
-            label = stringResource(R.string.audio),
-        )
-        VideoFilterChip(
-            selected = viewState.videoFilter,
-            onClick = onVideoClick,
-            label = stringResource(R.string.video),
-        )
+        types.forEach { type ->
+            VideoFilterChip(
+                selected = viewState.typeFilter == type,
+                onClick = { onTypeClick(type) },
+                label = stringResource(type.textId),
+            )
+        }
         if (sites.size > 1) {
             VerticalDivider(
                 modifier = Modifier.height(20.dp),

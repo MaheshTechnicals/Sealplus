@@ -28,6 +28,19 @@ class TaskBackupTest {
     }
 
     @Test
+    fun aFileGoesOnAfterTheAppWasClosed() {
+        val type = Task.TypeInfo.File("ROM.zip", pageUrl = "https://a.org/rom", sizeBytes = 4_360_974_012)
+        val task = Task(url = "https://a.org/ROM.zip", type = type, preferences = DownloadPreferences.EMPTY)
+        val state =
+            Task.State(DownloadState.Paused(RestartableAction.Download, 0.3f), null, Task.ViewState(title = type.name))
+        val (restored, restoredState) = decodeTaskList(encodeTaskList(mapOf(task to state))).entries.single()
+        assertEquals(type, restored.type)
+        assertEquals(state, restoredState)
+        // The folder with what is loaded so far has the name of the id, also with a new link.
+        assertEquals(task.id, restored.copy(url = "https://b.org/ROM.zip").id)
+    }
+
+    @Test
     fun oneBrokenTaskDoesNotLoseTheOthers() {
         val text = encodeTaskList(queue).replace("\"progress\":0.4", "\"progress\":\"x\"")
         val restored = decodeTaskList(text)

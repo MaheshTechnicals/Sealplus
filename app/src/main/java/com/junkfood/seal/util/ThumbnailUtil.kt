@@ -20,10 +20,11 @@ private const val TAG = "ThumbnailUtil"
 
 /** The first file `<name>.<extension>`, `<name> (1).<extension>`, ... that does not exist in [dir]. */
 internal fun nextFreeFile(dir: File, name: String, extension: String): File {
-    var file = File(dir, "$name.$extension")
+    val ending = if (extension.isEmpty()) "" else ".$extension"
+    var file = File(dir, name + ending)
     var counter = 1
     while (file.exists()) {
-        file = File(dir, "$name ($counter).$extension")
+        file = File(dir, "$name ($counter)$ending")
         counter++
     }
     return file

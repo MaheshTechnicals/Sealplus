@@ -28,6 +28,9 @@ sealed interface UiAction {
     /** The site only shows this to people with an account. */
     data object SignIn : UiAction
 
+    /** Opens the page where the link of a file was, with the browser of the app. */
+    data class OpenPage(val url: String) : UiAction
+
     data class CopyErrorReport(val throwable: Throwable) : UiAction
 
     data object ShowDetails : UiAction

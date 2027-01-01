@@ -37,7 +37,7 @@ class VideoListViewModel : ViewModel() {
     private val _mediaInfoFlow = DatabaseUtil.getVisibleDownloadHistoryFlow()
 
     val videoListFlow: Flow<List<DownloadedVideoInfo>> =
-        _mediaInfoFlow.map { it.reversed().sortedBy { info -> info.filterByType() } }
+        _mediaInfoFlow.map { it.reversed().sortedBy { info -> TypeFilter.Audio.matches(info.videoPath) } }
 
     val searchedVideoListFlow =
         videoListFlow.combine(stateFlow) { list, state ->
@@ -70,16 +70,8 @@ class VideoListViewModel : ViewModel() {
             .map { list -> list.associate { it.id to it.videoPath.getFileSize() } }
             .flowOn(Dispatchers.IO)  // applies to both the upstream DB query and the map above
 
-    fun clickVideoFilter() {
-        if (mutableStateFlow.value.videoFilter)
-            mutableStateFlow.update { it.copy(videoFilter = false) }
-        else mutableStateFlow.update { it.copy(videoFilter = true, audioFilter = false) }
-    }
-
-    fun clickAudioFilter() {
-        if (mutableStateFlow.value.audioFilter)
-            mutableStateFlow.update { it.copy(audioFilter = false) }
-        else mutableStateFlow.update { it.copy(audioFilter = true, videoFilter = false) }
+    fun clickTypeFilter(type: TypeFilter) {
+        mutableStateFlow.update { it.copy(typeFilter = type.takeIf { _ -> it.typeFilter != type }) }
     }
 
     fun clickExtractorFilter(extractor: String) {
@@ -178,8 +170,7 @@ class VideoListViewModel : ViewModel() {
 
     data class VideoListViewState(
         val activeExtractor: String? = null,
-        val videoFilter: Boolean = false,
-        val audioFilter: Boolean = false,
+        val typeFilter: TypeFilter? = null,
         val isSearching: Boolean = false,
         val searchText: String = "",
     )

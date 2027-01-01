@@ -102,6 +102,14 @@ class StageTrackerTest {
     }
 
     @Test
+    fun aFileIsNoVideo() {
+        val lines = arrayOf("[info] file: Downloading 1 format(s): 0", "[download] Destination: $folder/Movie.en.srt", half)
+        val tracker = StageTracker(isAudioDownload = false, isFile = true).apply { lines.forEach(::onLine) }
+        assertEquals(Stage.File, tracker.stage)
+        assertEquals(Stage.Subtitles, stageAfter(*lines))
+    }
+
+    @Test
     fun readsTheInfoFirst() {
         assertEquals(Stage.Starting, stageAfter())
         assertEquals(Stage.ReadingInfo, stageAfter("[youtube] abc: Downloading webpage"))
