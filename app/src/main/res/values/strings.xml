@@ -224,6 +224,7 @@
     <string name="files">Files</string>
     <string name="file_not_changeable">Android does not let the app change this file, because another app or an earlier installation has saved it</string>
     <string name="network">Network</string>
+    <string name="no_space_left">There is not enough free space for this file</string>
     <string name="rate_limit">Rate limit</string>
     <string name="rate_limit_desc">Limit the maximum download speed</string>
     <string name="max_rate">Maximum rate</string>

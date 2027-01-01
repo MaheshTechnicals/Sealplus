@@ -85,7 +85,8 @@ private sealed interface Overlay {
 
     data class Popup(val popup: BrowserTab, val url: String) : Overlay
 
-    data class ConfirmMedia(val media: SniffedMedia) : Overlay
+    /** @property file when the page offers it as a file of its own */
+    data class ConfirmMedia(val media: SniffedMedia, val file: FileToDownload? = null) : Overlay
 
     data class ConfirmFile(val file: FileToDownload) : Overlay
 }
@@ -165,7 +166,7 @@ fun BrowserPage(
             override fun offerFile(file: FileToDownload) {
                 // A page must not change a question just before the user answers it.
                 if (overlay != null || prompts.question != null) return
-                overlay = file.asMedia()?.let(Overlay::ConfirmMedia) ?: Overlay.ConfirmFile(file)
+                overlay = file.asMedia()?.let { Overlay.ConfirmMedia(it, file) } ?: Overlay.ConfirmFile(file)
             }
         }
     }
@@ -486,7 +487,8 @@ fun BrowserPage(
                 media = shown.media,
                 onConfirm = { name, audioOnly ->
                     if (checkNetworkForDownload(context)) {
-                        enqueueSniffed(downloader, shown.media, name, audioOnly)
+                        if (shown.file?.isWholeMedia == true && !audioOnly) enqueueFile(downloader, shown.file, name)
+                        else enqueueSniffed(downloader, shown.media, name, audioOnly)
                         showStarted()
                     }
                 },

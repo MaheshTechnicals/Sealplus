@@ -289,6 +289,7 @@ fun QueuedDownloadRow(
         }?.let { (what, hint) -> stringResource(what) + ". " + stringResource(hint) }
             ?: pageWithNewLink?.let { stringResource(R.string.file_link_expired) }
             ?: remember(errorMessage) { errorSummary(errorMessage) }
+            ?: errorMessage?.takeIf { "No space left" in it }?.let { stringResource(R.string.no_space_left) }
     // A live stream cannot be paused, only ended.
     val isRecording = (downloadState as? Task.DownloadState.Running)?.stage == Stage.Live
     val canRetry =

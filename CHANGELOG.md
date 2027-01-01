@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Files in Downloads** — A new "Files" filter shows them, and each kind has its own sign. Files that a page makes itself are listed too
 * The proxy, the speed limit, Aria2, the SD card and the private folder work for files as well. They are in Download/SealPlus/Files
 
+### 🚀 Steady Full Speed
+* **No More Ups and Downs** — Each connection now has a long piece of the file to itself instead of asking for small parts again and again, and one thread writes for all of them. Android stopped every connection for up to seconds when all of them wrote to the Downloads folder
+* **The Right Number of Connections** — More connections are only used when each of them is slow, and only kept when they help. On a fast Wi-Fi, 32 of them were slower than 16
+* **Wi-Fi at Full Speed** — On Android 14 and newer, the app asked the Wi-Fi for a mode that is made for games and can cost speed. It does not any more
+* **YouTube without Waves** — YouTube is asked for 6 MB at a time instead of 2, and the connections no longer begin and end all together
+* **Starts Sooner** — A film or any other file that you tap on a site, such as Google Drive, starts without "Fetching video info", and is saved exactly as it is
+* **No Waiting at the End** — When the last connection hangs or is slow, another one takes over its work
+* **Room First** — The space for the whole file is taken at the beginning. If the phone is full, the app says so at once and not at 90%
+
 ### 🗂️ Browser Tabs
 
 * **They Stay Until You Close Them** — All tabs are there again when you come back to the browser, also after the app was closed. In incognito mode they are only kept while the app is open. "Close all" is in the list of tabs

@@ -108,6 +108,15 @@ class BrowserPageHelpersTest {
     }
 
     @Test
+    fun aFilmFromAStorageSiteStartsAtOnce() {
+        val film = FileToDownload("https://a.org/get?id=1", "Film.2026.1080p.mkv", sizeBytes = 2_000_000_000)
+        assertEquals(true, film.isWholeMedia)
+        // For these, something has to be found out first, or they are no media.
+        val others = listOf(film.copy(sizeBytes = null), film.copy(name = "Film.2026.1080p"), film.copy(name = "list.m3u8"), film.copy(name = "a.zip"))
+        assertEquals(List(4) { false }, others.map { it.isWholeMedia })
+    }
+
+    @Test
     fun userAgentIsThatOfChrome() {
         val chrome = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36"
         val reduced = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.0.0 Mobile Safari/537.36"

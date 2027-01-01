@@ -1596,8 +1596,20 @@ object DownloadUtil {
     internal fun averageSpeed(newBytes: Long, oldBytes: Long, millis: Long): Long =
         if (millis > 0 && newBytes > oldBytes) (newBytes - oldBytes) * 1000 / millis else -1L
 
-    private fun File.sizeOfAllFiles(): Long =
-        walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    /** A file that is not complete has its full size from the beginning. A list next to it says more. */
+    internal fun File.sizeOfAllFiles(): Long =
+        walkTopDown()
+            .filter { it.isFile && !it.name.endsWith(".part$PARTS_LIST") }
+            .sumOf { file ->
+                val list = File(file.path + PARTS_LIST)
+                if (!list.isFile) file.length()
+                // The size in 20 digits and a line break, then "1" for each part that is there.
+                else minOf(list.readText().drop(21).count { it == '1' } * PART_SIZE, file.length())
+            }
+
+    // See assets/fast_ytdlp.py
+    private const val PARTS_LIST = "-done"
+    private const val PART_SIZE = 2L * 1024 * 1024
 
     /**
      * Options for YouTube only. yt-dlp keeps just the last "--extractor-args" of a site, so all of
@@ -2073,7 +2085,7 @@ object DownloadUtil {
         var hasNewLink = false
         try {
             while (true) {
-                infoFile.writeText(infoOfFile(link, file.name))
+                infoFile.writeText(infoOfFile(link, file.name, file.sizeBytes))
                 val request = YoutubeDLRequest(emptyList<String>())
                 try {
                     request.addOptionsForFile(infoFile, url, link, file.name, tempDir, preferences)
@@ -2113,7 +2125,7 @@ object DownloadUtil {
         Regex("HTTP Error (401|403|404|410)|sent a page instead|aria2c exited with code (3|22)\\b")
 
     /** What yt-dlp writes with --write-info-json, as far as it is needed. */
-    internal fun infoOfFile(url: String, name: String): String =
+    internal fun infoOfFile(url: String, name: String, size: Long?): String =
         buildJsonObject {
                 put("id", "file")
                 put("title", name)
@@ -2128,6 +2140,8 @@ object DownloadUtil {
     /** The ending that yt-dlp gives to a file when it does not know what it is. */
     internal const val UNKNOWN_FILE = "unknown_video"
 
+                // For assets/fast_ytdlp.py, which does not have to ask for it then.
+                if (size != null) put("known_size", size)
     /** [name] with nothing that means something in a template. "$$" is a "$" there. */
     internal fun templateOf(name: String): String = name.replace("%", "%%").replace("$", "$$")
 

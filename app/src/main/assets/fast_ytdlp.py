@@ -4,9 +4,10 @@
    the compiled files of everything that every run needs.
 2. yt-dlp can keep YouTube's player, which takes most of the time of reading a video. This is off
    because yt-dlp does not delete old players. The app does that itself (FastYtDlp.kt).
-3. YouTube sends the first megabytes of each request fast and the rest slowly, and many other
-   sites limit each connection. The copy asks for small parts, several at once. A server that is
-   fast but takes long to answer, such as Google Drive, is asked for several parts in one go.
+3. Many sites limit each connection, so the copy uses several. Each has a long piece of the file,
+   because some servers, such as Google Drive, take a second before they answer. YouTube and many
+   others are only fast at the beginning of an answer. They are asked for small parts. Only one
+   thread writes: Android stops everyone for seconds when many write to the Downloads folder.
 4. Some servers are far away or busy. The copy then uses more connections, as long as that helps,
    and replaces a connection that hangs or is much slower than the others.
 5. A live stream is recorded by ffmpeg, which kept to itself how much it has. The copy prints it.
@@ -35,6 +36,7 @@ PARTS = 'yt_dlp/downloader/parts.py'
 HTTP = 'yt_dlp/downloader/http.py'
 EXTERNAL = 'yt_dlp/downloader/external.py'
 NETWORK = 'yt_dlp/networking/_requests.py'
+NETWORK_HELPER = 'yt_dlp/networking/_helper.py'
 FFMPEG = 'yt_dlp/postprocessor/ffmpeg.py'
 VIDEO = 'yt_dlp/extractor/youtube/_video.py'
 WEBVTT = 'yt_dlp/webvtt.py'
@@ -133,6 +135,18 @@ CHANGES = {
                     ctx.resume_len = byte_counter
                     raise NextFragment
 ''', 1),
+    ),
+    # When many threads begin together, each of them read all certificates. That took seconds.
+    NETWORK_HELPER: (
+        ('import contextlib\n', 'import contextlib\nimport threading\n', 1),
+        ('        self.__instances = []\n', '        self.__instances, self.__lock = [], threading.Lock()\n', 1),
+        ('''    def _get_instance(self, **kwargs):
+        for key''', '''    def _get_instance(self, **kwargs):
+        with self.__lock:
+            return self._find_instance(**kwargs)
+
+    def _find_instance(self, **kwargs):
+        for key''', 1),
     ),
     # Connections that do not fit in here are closed after each part.
     NETWORK: (
@@ -456,7 +470,9 @@ def _download_fast(ydl, name, info):
             return result
     except Exception as error:
         # What is there already is kept for the next try. aria2c would begin again.
-        if parts.get('in_parts') != 'other' or len(done) > PROVEN or isinstance(error, PageInstead):
+        # An OSError comes from the storage, for example when it is full. Without parts it is the same.
+        if (parts.get('in_parts') != 'other' or len(done) > PROVEN
+                or isinstance(error, (PageInstead, OSError))):
             raise
     ydl.to_screen('[download] Going on without parts')
     # Nothing has failed yet.
@@ -498,7 +514,8 @@ def _size_for_parts(ydl, info, has_begun):
     if PART_LINKS.match(url):
         size = info.get('filesize') or int_or_none(parse_qs(url).get('clen', [None])[0])
     else:
-        size = _size_if_parts_work(ydl, info, has_begun)
+        # The app has seen the file already. If it does not come in parts, the first answer says so.
+        size = info.get('known_size') or _size_if_parts_work(ydl, info, has_begun)
     return size if size and size >= 2 * PART_SIZE else None
 
 
@@ -522,6 +539,7 @@ def _size_if_parts_work(ydl, info, has_begun):
 '''
 NEW_FILE = '''import collections
 import contextlib
+import errno
 import os
 import re
 import threading
@@ -530,15 +548,17 @@ import time
 from .common import FileDownloader
 from ..networking import Request
 from ..networking.exceptions import HTTPError, IncompleteRead, TransportError
-from ..utils import DownloadError, parse_http_range, update_url_query
+from ..utils import parse_http_range, update_url_query
 from ..utils.progress import ProgressCalculator
 
 PART_SIZE = 2 << 20
-# Up to 32 MB with one request
-MOST_AT_ONCE = 16
+# What is written at once, and how much may wait for that
+BLOCK_SIZE = 1 << 20
+MOST_WAITING = 32 << 20
+SMALL_BLOCK, LARGE_BLOCK = 16 << 10, 128 << 10
 # So many parts show that a server can be asked for parts.
 PROVEN = 4
-NO_LIMIT = 1000
+NO_LIMIT = 1 << 30
 TO_DO, RUNNING, DONE = range(3)
 
 
@@ -561,29 +581,64 @@ def page_instead(answer):
     return PageInstead(f'The site sent a page instead of the file: {title[1].strip()}') if title else None
 
 
+class _Job:
+    \"\"\"One request: the parts of the file that it asks for, and how it goes\"\"\"
+
+    def __init__(self, parts, lock):
+        self.parts, self.lock, self.at = parts, lock, 0
+        self.seen_at = self.last_data = time.monotonic()
+        self.loaded, self.speed, self.is_slow, self.is_last = 0, 0, False, False
+        # What is not with the writer yet
+        self.blocks, self.length = [], 0
+        # How much it reads at once: about what comes in a tenth of a second
+        self.block_size = SMALL_BLOCK
+
+    def speed_at(self, now):
+        seconds = now - self.seen_at
+        return self.loaded / seconds if self.loaded and seconds > 1 else self.speed
+
+    def has(self, part):
+        return self.at < len(self.parts) and self.parts[self.at] == part
+
+    def part(self):
+        \"\"\"The one that comes now. None at the end, or when another connection has taken over the rest\"\"\"
+        with self.lock:
+            return self.parts[self.at] if self.at < len(self.parts) else None
+
+
+def _usual(values):
+    return sorted(values)[len(values) // 2] if values else 0
+
+
 class PartsFD(FileDownloader):
-    \"\"\"Gets one file with several connections, each of which writes to its own place in the file
+    \"\"\"Gets one file with several connections. Each of them has a long piece of the file to itself
 
-    A file for each part would be simpler. But in the Downloads folder of a phone, making, renaming
-    and deleting a file takes longer than filling it. "<file>.part-done" says which parts are there.
+    The connections only load. One thread writes for all of them: in the Downloads folder, Android
+    stops everyone who writes for up to seconds when many threads do. "<file>.part-done" says which
+    parts are there. A file for each part would be simpler, but making one takes longer than filling it.
     \"\"\"
-    FAST_ENOUGH = 5 << 19  # 2.5 MB/s for each connection
-
     def real_download(self, filename, info):
         self.info, self.size, self.is_youtube = info, info['filesize'], info['in_parts'] == 'youtube'
         self.threads = self.params.get('concurrent_fragment_downloads') or 1
         # Many sites give each connection only a little, whatever the phone can take.
         self.most = self.top = max(self.threads, 24 if self.is_youtube else 32)
+        # With more than this for each connection, in a second, it is not the site that is slow.
+        self.fast_enough = 4 << 20 if self.is_youtube else 5 << 19
         self.rate_limit = self.params.get('ratelimit')
-        self.at_once, self.most_at_once = 1, 1 if self.is_youtube or self.rate_limit else MOST_AT_ONCE
+        # How many parts one request may ask for. Less when a server turns out to become slower. YouTube
+        # does so after 7 MB. Smaller requests cost speed: each begins slowly.
+        self.most_at_once = 1 if self.rate_limit else 3 if self.is_youtube else NO_LIMIT
         self.lock = threading.Condition()
         self.is_over, self.error = False, None
-        self.running, self.idle, self.limit, self.refused_at = set(), 0, NO_LIMIT, 0
+        self.running, self.limit, self.refused_at = [], NO_LIMIT, 0
         self.refused, self.failures = set(), collections.Counter()
-        self.waits, self.speeds = collections.deque(maxlen=8), collections.deque(maxlen=12)
+        self.speeds, self.waits = collections.deque(maxlen=12), collections.deque(maxlen=5)
         self.reconnects, self.slow_at = collections.Counter(), collections.deque(maxlen=3)
-        self.try_more_at, self.patience, self.usual_wait = 0, 15, 0
+        self.trial, self.next_trial_at, self.can_reconnect = None, 0, 0
+        self.try_more_at, self.patience = 0, 15
         self.looked_at, self.bytes, self.best = 0, 0, 0
+        self.fewer, self.surplus, self.next_try_at, self.try_pause = 0, 0, 0, 20
+        self.asked, self.answered = 0, 0
         self.received, self.began, self.last_data = 0, time.monotonic(), time.monotonic()
         # The caller looks at this.
         self.finished = info.get('done', [])
@@ -591,19 +646,24 @@ class PartsFD(FileDownloader):
         name = self.temp_name(filename)
         self.report_destination(filename)
         self.file = os.open(name, os.O_RDWR | os.O_CREAT, 0o666)
+        # Before the next step. Without this file, a large one counts as complete.
         self.state = _open_state(name, self.size)
+        _reserve(self.file, self.size)
         marks = os.pread(self.state, -(-self.size // PART_SIZE), len(_head(self.size)))
         self.parts = [DONE if mark == 49 else TO_DO for mark in marks]
         self.have = [self._length(part) if state == DONE else 0 for part, state in enumerate(self.parts)]
         self.downloaded, self.next, self.to_do = sum(self.have), 0, self.parts.count(TO_DO)
+        self.left = self.to_do
         progress = ProgressCalculator(self.downloaded)
         progress.total = self.size
 
-        workers = []
-        self._start(workers, self.threads)
-        while any(worker.is_alive() for worker in workers) and not self.error:
+        self.blocks, self.waiting = collections.deque(), 0
+        writer = threading.Thread(target=self._write_all, daemon=True)
+        writer.start()
+        self._start(self.threads)
+        while self.left and not self.error:
             time.sleep(0.1)
-            self._look(workers)
+            self._look()
             progress.update(self.downloaded - progress._initial)
             self._hook_progress({
                 'status': 'downloading', 'filename': filename, 'tmpfilename': name,
@@ -611,11 +671,12 @@ class PartsFD(FileDownloader):
                 'speed': progress.speed.smooth or None, 'eta': progress.eta.smooth,
                 'elapsed': progress.elapsed,
             }, info)
-        for worker in workers:
-            # Nobody may write to the file when others go on with it.
-            worker.join(10)
-        if any(worker.is_alive() for worker in workers):
-            raise self.error or DownloadError('A connection does not end')
+        with self.lock:
+            # A connection that hangs does not matter any more. Only the writer touches the file.
+            self.is_over = True
+            self.blocks.append(None)
+            self.lock.notify_all()
+        writer.join()
         if not self.error:
             os.truncate(self.file, self.size)
         os.close(self.file)
@@ -633,119 +694,193 @@ class PartsFD(FileDownloader):
     def _length(self, part):
         return min(self.size - part * PART_SIZE, PART_SIZE)
 
-    def _start(self, workers, count):
+    def _start(self, count):
         for _ in range(count):
-            workers.append(threading.Thread(target=self._work, daemon=True))
-            workers[-1].start()
+            threading.Thread(target=self._work, daemon=True).start()
 
-    def _look(self, workers):
-        \"\"\"Adds connections while they are slow, until that does not help any more\"\"\"
+    def _look(self):
+        \"\"\"Tries more connections while each of them is slow, and keeps them only if that helps\"\"\"
         now = time.monotonic()
+        if not self.looked_at and self.received and (
+                self.answered * 4 >= self.threads * 3 or now - self.began > 4):
+            self.looked_at, self.bytes = now, self.downloaded
         seconds = now - self.looked_at
-        if seconds < 2 or self.threads >= self.top or self.limit < NO_LIMIT or self.rate_limit:
+        # New connections need some time until they load anything.
+        if not self.looked_at or seconds < (4 if self.fewer else 2.5) or self.limit < NO_LIMIT or self.rate_limit:
             return
-        is_first, speed = not self.looked_at, (self.downloaded - self.bytes) / seconds
+        speed = (self.downloaded - self.bytes) / seconds
         self.looked_at, self.bytes = now, self.downloaded
-        if is_first:
+        if self.fewer:
+            if speed < self.best * 1.15:
+                # They only take from each other. In a Wi-Fi, all of them together even get slower.
+                self._send_away(self.threads - self.fewer)
+                self.threads = self.most = self.fewer
+                self.try_pause *= 2
+                self.next_try_at = now + self.try_pause
+            self.best, self.fewer = max(speed, self.best), 0
             return
-        if speed < self.best * 0.6:
+        if speed < self.best * 0.6 and now > self.next_try_at:
             # The server was fast only at the beginning. More connections can help now.
             self.most, self.best = self.top, 0
-        if self.threads >= self.most:
-            return
-        if speed < self.best * 1.15:
-            self.most = self.threads
-            return
-        self.best = speed
-        if speed / self.threads < self.FAST_ENOUGH:
+        if speed / self.threads < self.fast_enough and self.threads < self.most:
+            self.best, self.fewer = speed, self.threads
             count = min(self.threads, self.most - self.threads)
             self.threads += count
-            self._start(workers, count)
+            self._start(count)
+        else:
+            self.best = max(speed, self.best)
+
+    def _send_away(self, count):
+        with self.lock:
+            newest = self.running[-count:]
+            for job in newest:
+                job.is_last = True
+            # The others have nothing to do at the moment.
+            self.surplus = count - len(newest)
+            self.lock.notify_all()
+
+    def _stop(self, error):
+        with self.lock:
+            self.error = self.error or error
+            self.is_over = True
+            self.lock.notify_all()
 
     def _work(self):
         try:
-            while parts := self._take():
-                self._get(parts)
+            while job := self._take():
+                self._get(job)
+                if job.is_last:
+                    return
         except BaseException as error:
-            with self.lock:
-                self.error = self.error or error
-                self.is_over = True
-                self.lock.notify_all()
+            self._stop(error)
 
     def _take(self):
-        \"\"\"The next parts to get with one request, or none when there is nothing left\"\"\"
+        \"\"\"The next parts to get with one request, or None when there is nothing left\"\"\"
         with self.lock:
             while not self.is_over:
                 while self.next < len(self.parts) and self.parts[self.next] == DONE:
                     self.next += 1
                 if self.next == len(self.parts):
                     return None
-                first = len(self.running) < self.limit and next(
-                    (part for part in range(self.next, len(self.parts)) if self.parts[part] == TO_DO), None)
-                if first is False or first is None:
-                    # Another connection may leave something to this one.
-                    self.idle += first is None
-                    self.lock.wait(1)
-                    self.idle -= first is None
-                    continue
-                # At the end, all connections should have something to do.
-                last = first + max(min(self.at_once, self.to_do // self.threads), 1)
-                taken = [first]
-                while taken[-1] + 1 < min(last, len(self.parts)) and self.parts[taken[-1] + 1] == TO_DO:
-                    taken.append(taken[-1] + 1)
-                for part in taken:
-                    self.parts[part] = RUNNING
-                self.to_do -= len(taken)
-                self.running.add(first)
-                return taken
+                if self.surplus:
+                    self.surplus -= 1
+                    return None
+                if self.limit < NO_LIMIT and time.monotonic() - self.refused_at > 10:
+                    # It may have been busy.
+                    self.limit, self.refused_at = self.limit + 1, time.monotonic()
+                if len(self.running) < self.limit:
+                    parts = self._free_parts() if self.to_do else self._from_other()
+                    if parts:
+                        for part in parts:
+                            self.parts[part] = RUNNING
+                        job = _Job(parts, self.lock)
+                        self.running.append(job)
+                        if self.trial == 'next':
+                            self.trial = job
+                        return job
+                self.lock.wait(0.5)
         return None
 
-    def _get(self, parts):
-        first, error = parts[0], None
-        start, end = first * PART_SIZE + self.have[first], parts[-1] * PART_SIZE + self._length(parts[-1])
+    def _free_parts(self):
+        # An equal piece for everyone who has nothing yet.
+        share = -(-self.to_do // max(self.threads - len(self.running), 1))
+        count = min(share, self.most_at_once)
+        if 1 < count <= 16 and self.asked < self.threads:
+            # Otherwise all of them would begin and end together, again and again.
+            count = 1 + self.asked % count
+        self.asked += 1
+        first, length = self._longest_gap() if count > 16 else (self.parts.index(TO_DO, self.next), count)
+        parts = [first]
+        while len(parts) < min(count, length) and first + len(parts) < len(self.parts) and (
+                self.parts[first + len(parts)] == TO_DO):
+            parts.append(first + len(parts))
+        self.to_do -= len(parts)
+        return parts
+
+    def _longest_gap(self):
+        best, length, begin = None, 0, None
+        for part in range(self.next, len(self.parts) + 1):
+            if part < len(self.parts) and self.parts[part] == TO_DO:
+                begin = part if begin is None else begin
+            elif begin is not None:
+                if part - begin > length:
+                    best, length = begin, part - begin
+                begin = None
+        return best, length
+
+    def _from_other(self):
+        \"\"\"Half of what the connection with the most work still has to do\"\"\"
+        if len(self.speeds) < 2:
+            return None
+        other = max(self.running, key=lambda job: len(job.parts) - job.at, default=None)
+        left = len(other.parts) - other.at - 1 if other else 0
+        wait, usual = _usual(self.waits) if self.waits else 1, _usual(self.speeds)
+        # This one has to wait for the server first.
+        if left < 1 or left * PART_SIZE / usual < 2 * wait:
+            return self._from_stuck(wait, usual)
+        keep = len(other.parts) - (left + 1) // 2
+        parts = other.parts[keep:]
+        del other.parts[keep:]
+        return parts
+
+    def _from_stuck(self, wait, usual):
+        \"\"\"At the end, everything would wait for the connection that hangs or is the slowest\"\"\"
+        now = time.monotonic()
+        speeds = {job: job.speed_at(now) for job in self.running}
+        # On a slow line, all of them are slow. Then it is no use to change places.
+        others = [speed for speed in speeds.values() if speed]
+        if len(others) > 2:
+            usual = min(usual, _usual(others))
+        for job, speed in speeds.items():
+            part = job.part()
+            if now - job.last_data > max(1.5, 3 * wait):
+                speed = 1
+            if part is None or not speed or self.reconnects[part] >= 3:
+                continue
+            size = self._length(part) - self.have[part]
+            if size / speed > 2 * (wait + size / usual):
+                self.reconnects[part] += 1
+                self._pass_on(job, part)
+                parts = job.parts[job.at:]
+                del job.parts[job.at:]
+                return parts
+        return None
+
+    def _get(self, job):
+        first, error = job.parts[0], None
+        start = first * PART_SIZE + self.have[first]
+        end = job.parts[-1] * PART_SIZE + self._length(job.parts[-1])
         asked_at = time.monotonic()
         try:
             with contextlib.closing(self._ask(start, end)) as answer:
-                waited = time.monotonic() - asked_at
-                count = 0
-                while count < len(parts):
-                    if not self._save(answer, parts[count]):
-                        self._on_slower(count)
+                with self.lock:
+                    self.waits.append(time.monotonic() - asked_at)
+                    self.answered += 1
+                job.seen_at = job.last_data = time.monotonic()
+                while (part := job.part()) is not None:
+                    if not self._load(answer, job, part):
+                        self._on_slower(job)
                         break
-                    count += 1
-                    self._share(parts, count)
+                    job.at += 1
+                    if job.is_last:
+                        break
                 else:
-                    self._learn(len(parts), waited, time.monotonic() - asked_at)
+                    self._on_complete()
         except (HTTPError, TransportError) as problem:
             error = problem
         finally:
             with self.lock:
                 together = len(self.running)
-                self.running.discard(first)
-                for part in parts:
+                self.running.remove(job)
+                for part in job.parts[job.at:]:
                     if self.parts[part] == RUNNING:
                         self.parts[part] = TO_DO
                         self.to_do += 1
+                if self.trial is job:
+                    self.trial = None
                 self.lock.notify_all()
         if error and not self.is_over:
             time.sleep(self._pause_after(error, first, together))
-
-    def _share(self, parts, count):
-        \"\"\"Leaves half of what is still to come to a connection that has nothing to do\"\"\"
-        with self.lock:
-            left = len(parts) - count
-            if not self.idle or self.to_do or left < 2 or len(self.speeds) < 4:
-                return
-            # The other one has to wait for the server first.
-            seconds = left * PART_SIZE / sorted(self.speeds)[len(self.speeds) // 2]
-            if seconds < 2 * self.usual_wait:
-                return
-            keep = count + (left + 1) // 2
-            for part in parts[keep:]:
-                self.parts[part] = TO_DO
-            self.to_do += len(parts) - keep
-            del parts[keep:]
-            self.lock.notify_all()
 
     def _ask(self, start, end):
         url, headers = self.info['url'], {**self.info['http_headers'], 'Accept-Encoding': 'identity'}
@@ -758,77 +893,151 @@ class PartsFD(FileDownloader):
         answer = self.ydl.urlopen(Request(url, headers=headers, extensions={'timeout': timeout}))
         size = answer.headers.get('Content-Length')
         if self.is_youtube and size == str(end - start) or not self.is_youtube and answer.status == 206 and (
-                parse_http_range(answer.headers.get('Content-Range'))[:2] == (start, end - 1)):
+                parse_http_range(answer.headers.get('Content-Range')) in (
+                    (start, end - 1, self.size), (start, end - 1, None))):
             return answer
         with contextlib.closing(answer):
-            raise page_instead(answer) or NotThePart(f'{size} bytes sent, {end - start} expected')
+            error = page_instead(answer) or NotThePart(f'{size} bytes sent, {end - start} expected')
+        if answer.status == 200 and not self.is_youtube and not self.speeds:
+            # It always sends the whole file.
+            self._stop(error)
+        raise error
 
-    def _save(self, answer, part):
-        \"\"\"Writes one part. Returns False if a new connection should go on with it\"\"\"
-        began, before = time.monotonic(), self.have[part]
-        while (left := self._length(part) - self.have[part]) > 0:
-            block = answer.read(min(left, 16384 if self.rate_limit else 131072))
-            if not block:
-                raise IncompleteRead(self.have[part], left)
-            if self.is_over:
-                return False
-            position = part * PART_SIZE + self.have[part]
-            while block:
-                written = os.pwrite(self.file, block, position)
-                block, position = block[written:], position + written
-            now = time.monotonic()
-            with self.lock:
-                count = position - part * PART_SIZE - self.have[part]
-                self.have[part] += count
-                self.downloaded += count
-                self.received += count
-                self.last_data = now
-                ahead = self.rate_limit and self.received / self.rate_limit - (now - self.began)
-            if ahead and ahead > 0:
-                time.sleep(min(ahead, 5))
-            elif left > count and self._is_too_slow(part, now - began, self.have[part] - before):
-                return False
-        os.pwrite(self.state, b'1', len(_head(self.size)) + part)
+    def _load(self, answer, job, part):
+        \"\"\"Loads one part. Returns False if a new connection should go on with it\"\"\"
+        began, before, held = time.monotonic(), self.have[part], 0
+        try:
+            while (left := self._length(part) - self.have[part] - job.length) > 0:
+                asked_at = time.monotonic()
+                block = answer.read(min(left, job.block_size))
+                if not block:
+                    raise IncompleteRead(self.have[part] + job.length, left)
+                now = time.monotonic()
+                if not self.rate_limit:
+                    fits = int(len(block) / max(now - asked_at, 0.001) / 10)
+                    job.block_size = min(max(fits, SMALL_BLOCK), LARGE_BLOCK)
+                with self.lock:
+                    if self.is_over or not job.has(part):
+                        # Another connection has taken over.
+                        return True
+                    job.blocks.append(block)
+                    job.length += len(block)
+                    job.loaded += len(block)
+                    self.downloaded += len(block)
+                    self.received += len(block)
+                    self.last_data = job.last_data = now
+                    ahead = self.rate_limit and self.received / self.rate_limit - (now - self.began)
+                if job.length >= BLOCK_SIZE:
+                    full = self._give(job, part)
+                    # That was not the server.
+                    held, job.seen_at = held + full, job.seen_at + full
+                if ahead and ahead > 0:
+                    time.sleep(min(ahead, 5))
+                elif left > len(block) and self._is_too_slow(job, part):
+                    return False
+        finally:
+            self._give(job, part)
         with self.lock:
-            self.parts[part] = DONE
-            self.speeds.append(max(self.have[part] - before, 1) / max(time.monotonic() - began, 0.001))
-            self.finished.append(part)
+            if not job.has(part):
+                return True
+            seconds = max(time.monotonic() - began - held, 0.001)
+            speed = max(self.have[part] - before, 1) / seconds
+            if self.trial is job:
+                self.trial = None
+                if speed > _usual(self.speeds) / 4:
+                    # A new connection is fast again. The others can have one too.
+                    self.can_reconnect = time.monotonic() + 15
+            self.speeds.append(speed)
         return True
 
-    def _is_too_slow(self, part, seconds, size):
-        \"\"\"Whether the other connections are much faster\"\"\"
-        if seconds < 2 or len(self.speeds) < 4 or self.reconnects[part] >= 3:
+    def _give(self, job, part):
+        \"\"\"Leaves what is loaded to the writer. Returns how long it took until there was room for it\"\"\"
+        began = time.monotonic()
+        with self.lock:
+            while self.waiting > MOST_WAITING and not self.is_over:
+                self.lock.wait(1)
+            self._pass_on(job, part)
+        return time.monotonic() - began
+
+    def _pass_on(self, job, part):
+        if job.blocks and job.has(part):
+            data = b''.join(job.blocks)
+            self.blocks.append((part, self.have[part], data))
+            self.have[part] += len(data)
+            self.waiting += len(data)
+            self.lock.notify_all()
+        job.blocks, job.length = [], 0
+
+    def _write_all(self):
+        try:
+            while True:
+                with self.lock:
+                    while not self.blocks:
+                        self.lock.wait()
+                    block = self.blocks.popleft()
+                if not block:
+                    return
+                part, offset, data = block
+                position, view = part * PART_SIZE + offset, memoryview(data)
+                while view:
+                    written = os.pwrite(self.file, view, position)
+                    view, position = view[written:], position + written
+                is_done = offset + len(data) == self._length(part)
+                if is_done:
+                    os.pwrite(self.state, b'1', len(_head(self.size)) + part)
+                with self.lock:
+                    self.waiting -= len(data)
+                    if is_done:
+                        self.parts[part] = DONE
+                        self.left -= 1
+                        self.finished.append(part)
+                    self.lock.notify_all()
+        except BaseException as error:
+            # No space left, for example
+            self._stop(error)
+
+    def _is_too_slow(self, job, part):
+        \"\"\"Whether a new connection would be much faster\"\"\"
+        now = time.monotonic()
+        seconds = now - job.seen_at
+        if seconds >= 1.5:
+            job.speed, job.loaded, job.seen_at = job.loaded / seconds, 0, now
+        elif not job.is_slow or now > self.can_reconnect:
             return False
-        if size / seconds > sorted(self.speeds)[len(self.speeds) // 2] / 4:
-            return False
-        self.reconnects[part] += 1
+        with self.lock:
+            if not self.speeds or self.reconnects[part] >= 3:
+                return False
+            usual = _usual(self.speeds)
+            job.is_slow = job.speed < usual / 4
+            if not job.is_slow:
+                return False
+            others = [other.speed for other in self.running if other is not job and other.speed]
+            if not others or _usual(others) < usual / 2:
+                # All are slow. That is the way to the phone, or a server that is only fast at the
+                # beginning of an answer. One new connection finds out which.
+                if now > self.can_reconnect:
+                    if self.trial or now < self.next_trial_at:
+                        return False
+                    self.trial, self.next_trial_at = 'next', now + 8
+            self.reconnects[part] += 1
         return True
 
-    def _learn(self, count, waited, seconds):
-        \"\"\"Asks for more at once while much of the time goes by before the server sends anything\"\"\"
+    def _on_complete(self):
+        \"\"\"Asks for more at once again, in case that it was the network\"\"\"
         with self.lock:
-            if self.most_at_once < MOST_AT_ONCE and 0 < self.try_more_at < time.monotonic():
-                # It may have been the network. If not, the next try comes later.
-                self.most_at_once *= 2
+            if self.most_at_once < NO_LIMIT and 0 < self.try_more_at < time.monotonic():
+                self.most_at_once = min(self.most_at_once * 2, 3 if self.is_youtube else NO_LIMIT)
                 self.patience *= 2
                 self.try_more_at = time.monotonic() + self.patience
-            self.usual_wait = waited
-            if count < self.at_once:
-                return
-            self.waits.append(waited / seconds)
-            usual = sorted(self.waits)[len(self.waits) // 2]
-            if len(self.waits) < 4 or usual < 0.08:
-                return
-            self.at_once = min(self.at_once * (4 if usual > 0.3 else 2), self.most_at_once)
-            self.waits.clear()
 
-    def _on_slower(self, count):
+    def _on_slower(self, job):
         \"\"\"Some servers send only the first megabytes of each answer fast: then it is always the same part\"\"\"
         with self.lock:
-            self.slow_at.append(count)
-            if count and len(self.slow_at) == 3 and max(self.slow_at) - min(self.slow_at) <= 1:
-                self.most_at_once = max(min(self.slow_at), 1)
-                self.at_once = min(self.at_once, self.most_at_once)
+            if self.is_over:
+                return
+            self.slow_at.append(job.at)
+            if job.at and len(self.slow_at) == 3 and max(self.slow_at) - min(self.slow_at) <= 1:
+                self.most_at_once = min(self.slow_at) or 1
                 self.try_more_at = time.monotonic() + self.patience
                 self.slow_at.clear()
 
@@ -849,14 +1058,13 @@ class PartsFD(FileDownloader):
                 # The server may not like so many connections.
                 is_second_time = part in self.refused
                 self.refused.add(part)
-                if is_second_time and not self.speeds and self.running <= self.refused:
+                if is_second_time and not self.speeds and all(job.parts[0] in self.refused for job in self.running):
                     # Not too many: the server does not answer anyone.
                     raise error
-                # All that were too many are refused at the same time.
-                if now - self.refused_at > 1:
-                    if self.limit == 1:
-                        raise error
-                    self.limit, self.refused_at = max(min(self.limit, together) // 2, 1), now
+                if self.limit == 1 and now - self.refused_at > 1:
+                    raise error
+                # As many as the server still answers
+                self.limit, self.refused_at = max(min(self.limit, together - 1), 1), now
                 return 0.5
             # The network is gone, or the server does not want to go on.
             if failures > 2 and (len(self.finished) <= PROVEN or failures > 5 and now - self.last_data > 60):
@@ -879,6 +1087,23 @@ def _open_state(name, size):
         os.truncate(state, 0)
         os.pwrite(state, _head(size) + b'0' * count, 0)
     return state
+
+
+def _reserve(file, size):
+    \"\"\"Takes the room for the whole file now. Writing is several times as fast then, and it does not
+    end after an hour because the phone is full\"\"\"
+    there, disk = os.fstat(file), os.fstatvfs(file)
+    # Android would first take all that is left, and keep it.
+    if size - there.st_blocks * 512 > disk.f_bavail * disk.f_frsize:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+    try:
+        os.posix_fallocate(file, 0, size)
+    except (AttributeError, OSError) as error:
+        # Some memory cards cannot do it.
+        if getattr(error, 'errno', None) == errno.ENOSPC:
+            os.truncate(file, there.st_size + 1)
+            os.truncate(file, there.st_size)
+            raise
 
 
 def prepare(name, size):

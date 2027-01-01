@@ -13,6 +13,7 @@ import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.ToastKind
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.FileKind
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.endingOf
@@ -42,7 +43,11 @@ internal data class FileToDownload(
     val safeName: String
         get() = safeFileNameWith(name, endingOf(name))
 
-    /** Videos and music go through yt-dlp, like everything else in this app. */
+    /** There is nothing to find out about it. So it starts at once, and stays as the site has made it. */
+    val isWholeMedia: Boolean
+        get() = FileKind.of(name).let { it == FileKind.Video || it == FileKind.Audio } && sizeBytes != null
+
+    /** Videos and music can also be saved as audio. */
     fun asMedia(): SniffedMedia? {
         if (!url.startsWith("http")) return null
         val kind =
@@ -102,8 +107,8 @@ internal fun checkNetworkForDownload(context: Context): Boolean {
 }
 
 /**
- * Any file that is no video or music goes to Download/SealPlus/Files. The app downloads it itself,
- * like a video: Home shows how far it is, and it can be paused.
+ * A file of a site, as it is. Videos and music go to their own folders, and everything else to
+ * Download/SealPlus/Files. Home shows how far it is, and it can be paused.
  */
 internal fun enqueueFile(downloader: DownloaderV2, file: FileToDownload, name: String) {
     val type =

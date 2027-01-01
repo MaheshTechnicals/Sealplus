@@ -281,10 +281,12 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     }
 
     /**
-     * With the screen off, Android slows down the Wi-Fi to save power. From Android 14 on, only apps
-     * on the screen can prevent that.
+     * With the screen off, Android slows down the Wi-Fi to save power. This prevents it up to Android
+     * 13. Later versions give this lock another meaning, and only to apps on the screen: quick answers
+     * for games, at the expense of the speed.
      */
-    private val wifiLock: WifiManager.WifiLock by lazy {
+    private val wifiLock: WifiManager.WifiLock? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return@lazy null
         val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         @Suppress("DEPRECATION")
         wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SealPlus::DownloadWifiLock")
@@ -304,14 +306,14 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
         // prevents an indefinitely-held wake lock from draining the battery. Each call starts the
         // time again.
         runCatching { wakeLock.acquire(2 * 60 * 60 * 1000L) }
-        runCatching { if (!wifiLock.isHeld) wifiLock.acquire() }
+        runCatching { wifiLock?.run { if (!isHeld) acquire() } }
     }
 
     private fun releaseDownloadWakeLock() {
         runCatching {
             if (wakeLock.isHeld) wakeLock.release()
         }
-        runCatching { if (wifiLock.isHeld) wifiLock.release() }
+        runCatching { wifiLock?.run { if (isHeld) release() } }
     }
 
     companion object {

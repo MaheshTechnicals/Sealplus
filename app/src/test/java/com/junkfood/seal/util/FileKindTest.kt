@@ -1,6 +1,9 @@
 package com.junkfood.seal.util
 
 import com.junkfood.seal.ui.page.videolist.TypeFilter
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.file.Files
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -73,11 +76,27 @@ class FileKindTest {
 
     @Test
     fun ytDlpGetsALinkAndNoUnknownEnding() {
-        val info = Json.parseToJsonElement(DownloadUtil.infoOfFile("https://a.org/a.zip?b=\"1\"", "ह \"a\".zip")).jsonObject
+        val info = Json.parseToJsonElement(DownloadUtil.infoOfFile("https://a.org/a.zip?b=\"1\"", "ह \"a\".zip", 5_000_000_000)).jsonObject
         assertEquals("https://a.org/a.zip?b=\"1\"", info["url"]!!.jsonPrimitive.content)
         assertEquals("unknown_video", info["ext"]!!.jsonPrimitive.content)
+        assertEquals("5000000000", info["known_size"]!!.jsonPrimitive.content)
+        assertFalse("known_size" in DownloadUtil.infoOfFile("https://a.org/a.zip", "a.zip", null))
         // With it, yt-dlp would look for a video on the page after an error.
         assertFalse("webpage_url" in info)
+    }
+
+    @Test
+    fun anUnfinishedFileIsNotCountedAsComplete() {
+        val folder = Files.createTempDirectory("parts").toFile()
+        val mb = 1024 * 1024L
+        RandomAccessFile(File(folder, "ROM.zip.part"), "rw").use { it.setLength(7 * mb) }
+        File(folder, "ROM.zip.part-done").writeText("%020d\n".format(7 * mb) + "1010")
+        File(folder, "info.txt").writeText("12345")
+        with(DownloadUtil) { assertEquals(4 * mb + 5, folder.sizeOfAllFiles()) }
+        // The last part is smaller than the others.
+        File(folder, "ROM.zip.part-done").writeText("%020d\n".format(7 * mb) + "1111")
+        with(DownloadUtil) { assertEquals(7 * mb + 5, folder.sizeOfAllFiles()) }
+        folder.deleteRecursively()
     }
 
     @Test
