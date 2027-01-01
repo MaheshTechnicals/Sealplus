@@ -9,7 +9,8 @@
    others are only fast at the beginning of an answer. They are asked for small parts. Only one
    thread writes: Android stops everyone for seconds when many write to the Downloads folder.
 4. Some servers are far away or busy. The copy then uses more connections, as long as that helps,
-   and replaces a connection that hangs or is much slower than the others.
+   and replaces a connection that hangs or is much slower than the others. It uses fewer when a
+   server refuses so many. Downloads at the same time share the connections.
 5. A live stream is recorded by ffmpeg, which kept to itself how much it has. The copy prints it.
 6. To join picture and sound, yt-dlp wrote the whole file up to six times: for the sound, the
    subtitles and the metadata, each time once more to move the index to the start. The copy does
@@ -117,6 +118,9 @@ CHANGES = {
             request = Request(url, request_data, headers, extensions=request_extensions)
 ''', 1),
         ('    HTTPError,\n    TransportError,\n', '    HTTPError,\n    IncompleteRead,\n    TransportError,\n', 1),
+        # It asked a busy server ten times without any pause.
+        ("elif err.status < 500 or err.status >= 600:",
+         "elif watch or err.status < 500 or err.status >= 600:", 1),
         # A large block would hide for a long time that the connection has become slow.
         ('''                    block_size = self.best_block_size(after - before, len(data_block))
 ''', '''                    block_size = self.best_block_size(after - before, len(data_block))
@@ -178,6 +182,12 @@ CHANGES = {
 ''', '''            with tpe or concurrent.futures.ThreadPoolExecutor(max_workers) as pool:
                 ctx['watch'].pool = pool
 ''', 1),
+        ('''                ctx_copy = ctx.copy()
+                download_fragment(fragment, ctx_copy)
+''', '''                ctx_copy = ctx.copy()
+                with ctx['watch'].turn(fragment['frag_index']):
+                    download_fragment(fragment, ctx_copy)
+''', 1),
         # yt-dlp leaves out what it cannot get. A file of a known size has to be complete.
         ("if not self.params.get('skip_unavailable_fragments', True):",
          "if not self.params.get('skip_unavailable_fragments', True) or info_dict.get('filesize'):", 1),
@@ -199,8 +209,7 @@ CHANGES = {
         # A link that YouTube refuses stays refused. The app then gets a new one.
         ('''                except (HTTPError, IncompleteRead) as err:
 ''', '''                except (HTTPError, IncompleteRead) as err:
-                    # The server may not like so many connections.
-                    ctx['watch'].top = ctx['watch'].threads
+                    ctx['watch'].on_failure(err, frag_index)
                     if getattr(err, 'status', None) == 403 and (
                             info_dict.get('filesize') or YOUTUBE in fragment['url']):
                         raise
@@ -317,23 +326,22 @@ CHANGES = {
 }
 WATCH = '''
 
+from .parts import NO_LIMIT, Balance
+
 YOUTUBE = '.googlevideo.com/'
 
 
 class _Watch:
     \"\"\"Looks after the connections of one download\"\"\"
-    SECONDS = 2
-    FAST_ENOUGH = 5 << 19  # 2.5 MB/s for each connection
-
     def __init__(self, info, threads):
         is_youtube = YOUTUBE in (info.get('url') or '')
         self.is_over = False
         self.first_timeout = 6 if is_youtube else 15
-        # Many sites give each connection only a little, whatever the phone can take.
-        self.threads = threads
-        self.most = self.top = max(threads, 24 if is_youtube else 16)
-        self.pool, self.lock = None, threading.Lock()
-        self.time, self.bytes, self.best = 0, 0, 0
+        self.balance = Balance(threads, 24 if is_youtube else 32, 5 << 19)
+        self.pool, self.lock = None, threading.Condition()
+        self.running, self.waiting = 0, []
+        self.limit, self.refused_at, self.failures = NO_LIMIT, 0, collections.Counter()
+        self.began, self.next_look, self.finished = time.monotonic(), 0, 0
         self.speeds = collections.deque(maxlen=12)
 
     @property
@@ -341,41 +349,75 @@ class _Watch:
         # The server has shown that it can answer faster.
         return 6 if len(self.speeds) >= 4 else self.first_timeout
 
+    @contextlib.contextmanager
+    def turn(self, part):
+        \"\"\"Waits until this part may be loaded. A pool cannot get smaller, so some of it has to wait\"\"\"
+        self._wait(part)
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.running -= 1
+                self.lock.notify_all()
+
+    def _wait(self, part):
+        with self.lock:
+            self.waiting.append(part)
+            while not self.is_over and (
+                    self.running >= min(self.balance.threads, self.limit) or part != min(self.waiting)):
+                self.lock.wait(1)
+            self.waiting.remove(part)
+            self.running += 1
+            self.lock.notify_all()
+
     def look(self, downloaded):
-        \"\"\"Adds connections while they are slow, until that does not help any more\"\"\"
-        if self.pool is None or time.monotonic() - self.time < self.SECONDS:
+        now = time.monotonic()
+        if now < self.next_look:
             return
         with self.lock:
-            now = time.monotonic()
-            seconds, speed = now - self.time, (downloaded - self.bytes) / (now - self.time)
-            if seconds < self.SECONDS or self.threads >= self.top:
-                return
-            is_first, self.time, self.bytes = not self.time, now, downloaded
-            if is_first:
-                return
-            if speed < self.best * 0.6:
-                # The server was fast only at the beginning. More connections can help now.
-                self.most, self.best = self.top, 0
-            if self.threads >= self.most:
-                return
-            if speed < self.best * 1.15:
-                self.most = self.threads
-                return
-            self.best = speed
-            if speed / self.threads < self.FAST_ENOUGH:
-                self._add(min(self.threads, self.most - self.threads))
+            self.next_look = now + 0.25
+            if self.limit < NO_LIMIT and now - self.refused_at > 10:
+                # It may have been busy.
+                self.limit, self.refused_at = self.limit + 1, now
+            is_ready = self.finished * 4 >= self.balance.threads * 3 or now - self.began > 4
+            self.balance.look(downloaded, is_ready and self.pool is not None and self.limit == NO_LIMIT)
+            self._add_workers()
+            self.lock.notify_all()
 
-    def _add(self, count):
+    def _add_workers(self):
+        if self.pool is None:
+            return
         try:
-            self.pool._max_workers += count
-            for _ in range(count):
+            while self.pool._max_workers < self.balance.threads:
+                self.pool._max_workers += 1
                 self.pool._adjust_thread_count()
-            self.threads += count
         except AttributeError:
             # Another version of Python
-            self.top = self.threads
+            self.balance.try_no_more()
+
+    def on_failure(self, error, part):
+        status = getattr(error, 'status', None) or 0
+        with self.lock:
+            if self.is_over:
+                return
+            # The server may not like so many connections.
+            self.balance.try_no_more()
+            if self.pool is None or status != 429 and status < 500:
+                return
+            self.failures[part] += 1
+            if self.failures[part] > (10 if self.finished else 4):
+                # yt-dlp would leave the part out, and call the video complete.
+                self.is_over = True
+                raise error
+            # As many as the server still answers
+            self.running -= 1
+            self.limit, self.refused_at = max(min(self.limit, self.running), 1), time.monotonic()
+            self.lock.notify_all()
+        time.sleep(min(2 ** self.failures[part] / 4, 8))
+        self._wait(part)
 
     def on_finished(self, size, seconds):
+        self.finished += 1
         if size and seconds:
             self.speeds.append(size / seconds)
 
@@ -542,6 +584,7 @@ import contextlib
 import errno
 import os
 import re
+import tempfile
 import threading
 import time
 
@@ -610,6 +653,125 @@ def _usual(values):
     return sorted(values)[len(values) // 2] if values else 0
 
 
+class Balance:
+    \"\"\"Says how many connections a download should have, and shares them with the other downloads
+
+    Many sites give each connection only a little, whatever the phone can take. So it tries more, as
+    long as each of them is slow. It keeps them only if all downloads together get faster: otherwise
+    they only take from each other, and in a Wi-Fi all of them together even get slower.
+    \"\"\"
+    ALL = 64
+
+    def __init__(self, threads, top, fast_enough):
+        self.usual, self.top = threads, max(threads, top)
+        # With more than this for each connection, in a second, it is not the site that is slow.
+        self.fast_enough = fast_enough
+        # Each run of yt-dlp says here what it has got so far.
+        self.folder, self.name, self.file = os.path.join(tempfile.gettempdir(), 'loading'), str(os.getpid()), None
+        with contextlib.suppress(OSError):
+            os.makedirs(self.folder, exist_ok=True)
+            self.file = os.open(os.path.join(self.folder, self.name), os.O_RDWR | os.O_CREAT, 0o600)
+        # At once, for others that begin at the same moment.
+        self._tell(0, time.monotonic())
+        self.others = self._read()
+        self.threads, self.most = self._share()
+        self.looked_at, self.bytes, self.before = 0, 0, {}
+        self.best, self.together, self.fewer = 0, 0, 0
+        self.next_try_at, self.try_pause = 0, 20
+
+    def look(self, downloaded, may_try):
+        \"\"\"Changes "threads". Has to be called often\"\"\"
+        now = time.monotonic()
+        if now - self.told_at > 0.5:
+            self._tell(downloaded, now)
+            others, were = self._read(), len(self.others)
+            if others.keys() != self.others.keys():
+                self.others = others
+                self._share_again(were)
+                if self.looked_at:
+                    self._begin(now, downloaded)
+                return
+            self.others = others
+        if not may_try:
+            return
+        if not self.looked_at:
+            self._begin(now, downloaded)
+            return
+        seconds = now - self.looked_at
+        # New connections need some time until they load anything.
+        if seconds < (4 if self.fewer else 2.5):
+            return
+        speed = (downloaded - self.bytes) / seconds
+        together = speed + sum(
+            (size - self.before[name][0]) / max(at - self.before[name][1], 0.1)
+            for name, (size, at) in self.others.items() if name in self.before)
+        self._begin(now, downloaded)
+        if self.fewer:
+            if together < self.together + self.best * 0.15:
+                self._take_back()
+                self.try_pause *= 2
+                self.next_try_at = now + self.try_pause
+            self.best, self.fewer = max(speed, self.best), 0
+            return
+        if speed < self.best * 0.6 and now > self.next_try_at:
+            # The server was fast only at the beginning. More connections can help now.
+            self.most, self.best = self._share()[1], 0
+        if speed / self.threads < self.fast_enough and self.threads < self.most:
+            self.best, self.together, self.fewer = speed, together, self.threads
+            self.threads = min(self.threads * 2, self.most)
+        else:
+            self.best = max(speed, self.best)
+
+    def try_no_more(self):
+        if self.fewer:
+            self._take_back()
+            self.fewer = 0
+        self.top = self.most = max(self.threads, self.usual)
+
+    def _take_back(self):
+        self.threads = self.most = self.fewer
+
+    def _begin(self, now, downloaded):
+        self.looked_at, self.bytes, self.before = now, downloaded, self.others
+
+    def _share(self):
+        \"\"\"How many connections this download begins with, and how many it may have\"\"\"
+        downloads = len(self.others) + 1
+        share = min(max(-(-self.usual // downloads), 4), self.usual)
+        return share, max(min(self.top, self.ALL // downloads), share)
+
+    def _share_again(self, were):
+        if self.fewer:
+            self.threads, self.fewer = self.fewer, 0
+        share, self.most = self._share()
+        self.threads = (min if len(self.others) > were else max)(self.threads, share)
+        self.best = 0
+
+    def _tell(self, downloaded, now):
+        self.told_at = now
+        if self.file is not None:
+            with contextlib.suppress(OSError):
+                os.pwrite(self.file, b'%020d %020d' % (downloaded, now * 1000), 0)
+
+    def _read(self):
+        \"\"\"What the others have got, and when they said so. One that says nothing any more is gone\"\"\"
+        others = {}
+        with contextlib.suppress(OSError):
+            for name in os.listdir(self.folder):
+                if name == self.name:
+                    continue
+                path = os.path.join(self.folder, name)
+                with contextlib.suppress(OSError, ValueError):
+                    with open(path) as file:
+                        size, at = map(int, file.read().split())
+                    age = time.monotonic() - at / 1000
+                    if not os.path.exists(f'/proc/{name}'):
+                        os.remove(path)
+                    elif 0 <= age < 5:
+                        others[name] = size, at / 1000
+        return others
+
+
 class PartsFD(FileDownloader):
     \"\"\"Gets one file with several connections. Each of them has a long piece of the file to itself
 
@@ -619,11 +781,10 @@ class PartsFD(FileDownloader):
     \"\"\"
     def real_download(self, filename, info):
         self.info, self.size, self.is_youtube = info, info['filesize'], info['in_parts'] == 'youtube'
-        self.threads = self.params.get('concurrent_fragment_downloads') or 1
-        # Many sites give each connection only a little, whatever the phone can take.
-        self.most = self.top = max(self.threads, 24 if self.is_youtube else 32)
-        # With more than this for each connection, in a second, it is not the site that is slow.
-        self.fast_enough = 4 << 20 if self.is_youtube else 5 << 19
+        self.balance = Balance(
+            self.params.get('concurrent_fragment_downloads') or 1,
+            24 if self.is_youtube else 32, 4 << 20 if self.is_youtube else 5 << 19)
+        self.threads = self.balance.threads
         self.rate_limit = self.params.get('ratelimit')
         # How many parts one request may ask for. Less when a server turns out to become slower. YouTube
         # does so after 7 MB. Smaller requests cost speed: each begins slowly.
@@ -636,9 +797,7 @@ class PartsFD(FileDownloader):
         self.reconnects, self.slow_at = collections.Counter(), collections.deque(maxlen=3)
         self.trial, self.next_trial_at, self.can_reconnect = None, 0, 0
         self.try_more_at, self.patience = 0, 15
-        self.looked_at, self.bytes, self.best = 0, 0, 0
-        self.fewer, self.surplus, self.next_try_at, self.try_pause = 0, 0, 0, 20
-        self.asked, self.answered = 0, 0
+        self.surplus, self.asked, self.answered = 0, 0, 0
         self.received, self.began, self.last_data = 0, time.monotonic(), time.monotonic()
         # The caller looks at this.
         self.finished = info.get('done', [])
@@ -699,36 +858,14 @@ class PartsFD(FileDownloader):
             threading.Thread(target=self._work, daemon=True).start()
 
     def _look(self):
-        \"\"\"Tries more connections while each of them is slow, and keeps them only if that helps\"\"\"
-        now = time.monotonic()
-        if not self.looked_at and self.received and (
-                self.answered * 4 >= self.threads * 3 or now - self.began > 4):
-            self.looked_at, self.bytes = now, self.downloaded
-        seconds = now - self.looked_at
-        # New connections need some time until they load anything.
-        if not self.looked_at or seconds < (4 if self.fewer else 2.5) or self.limit < NO_LIMIT or self.rate_limit:
-            return
-        speed = (self.downloaded - self.bytes) / seconds
-        self.looked_at, self.bytes = now, self.downloaded
-        if self.fewer:
-            if speed < self.best * 1.15:
-                # They only take from each other. In a Wi-Fi, all of them together even get slower.
-                self._send_away(self.threads - self.fewer)
-                self.threads = self.most = self.fewer
-                self.try_pause *= 2
-                self.next_try_at = now + self.try_pause
-            self.best, self.fewer = max(speed, self.best), 0
-            return
-        if speed < self.best * 0.6 and now > self.next_try_at:
-            # The server was fast only at the beginning. More connections can help now.
-            self.most, self.best = self.top, 0
-        if speed / self.threads < self.fast_enough and self.threads < self.most:
-            self.best, self.fewer = speed, self.threads
-            count = min(self.threads, self.most - self.threads)
-            self.threads += count
-            self._start(count)
-        else:
-            self.best = max(speed, self.best)
+        is_ready = self.received and (
+            self.answered * 4 >= self.threads * 3 or time.monotonic() - self.began > 4)
+        self.balance.look(self.downloaded, is_ready and self.limit == NO_LIMIT and not self.rate_limit)
+        more, self.threads = self.balance.threads - self.threads, self.balance.threads
+        if more > 0:
+            self._start(more)
+        elif more < 0:
+            self._send_away(-more)
 
     def _send_away(self, count):
         with self.lock:
