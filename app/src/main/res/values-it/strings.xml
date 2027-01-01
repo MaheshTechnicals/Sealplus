@@ -104,7 +104,6 @@
     <string name="translate">Traduci</string>
     <string name="permission_issue_desc">Le directory al di fuori di Download/ e Documenti/ non sono supportate</string>
     <string name="concurrent_download">Download multi-thread</string>
-    <string name="concurrent_download_num">I thread %d sarebbero utilizzati per scaricare video nativi DASH/HLS in parallelo.</string>
     <string name="embed_subtitles">Incorpora i sottotitoli</string>
     <string name="embed_subtitles_desc">Incorpora i sottotitoli nel video se disponibili</string>
     <string name="new_template">Nuovo modello</string>

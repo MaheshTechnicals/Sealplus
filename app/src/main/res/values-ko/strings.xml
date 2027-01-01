@@ -67,7 +67,6 @@
     <string name="start_download">다운로드</string>
     <string name="close">닫음</string>
     <string name="concurrent_download_desc">더 많은 M3U8/MPD 비디오 부분들을 동시에 다운로드</string>
-    <string name="concurrent_download_num">%d 스레드는 DASH/HLS 기본 비디오를 동시에 다운로드하는 데 사용됩니다.</string>
     <string name="embed_subtitles">자막 포함</string>
     <string name="new_template">새 템플릿</string>
     <string name="template_label">라벨</string>

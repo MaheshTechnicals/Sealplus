@@ -84,7 +84,6 @@
     <string name="open_settings">ڕێکخستنەکان بکەرەوە</string>
     <string name="battery_settings_desc">تکایە بەکارهێنانی بارگاییی ئەم بەرنامەیە لە ڕێکخستنەکانی سیستەمدا لەسەر \"Unrestricted\" دابنێ بۆ ئەوەی لە پشتەوە دابەزاندن بکات.</string>
     <string name="concurrent_download">دابەزاندنی فرەڕەگ</string>
-    <string name="concurrent_download_num">%d thread(s) بەکاردەهێنرێت بۆ دابەزاندنی ڤیدیۆی ڕەسەنی DASH/HLS لە یەک کاتدا.</string>
     <string name="concurrent_download_desc">بەشی زیاتری ڤیدیۆکانی M3U8/MPD بە شێوەیەکی هاوتا دابەزێنە</string>
     <string name="additional_settings">ڕێکخستنە زیادەکان</string>
     <string name="share_fail_msg">ناتوانرێت بەستەر لەگەڵ ناوەڕۆکە هاوبەشەکەوە هاوتا بکرێت</string>

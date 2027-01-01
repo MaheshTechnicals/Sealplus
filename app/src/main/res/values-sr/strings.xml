@@ -61,7 +61,6 @@
     <string name="video_url">Линк видео снимка</string>
     <string name="concurrent_download">Вишенитно преузимање</string>
     <string name="concurrent_download_desc">Преузмите више делова M3U8/MPD видео снимака паралелно</string>
-    <string name="concurrent_download_num">%d нит(и) би се користило за истовремено преузимање DASH/HLS изворних видео снимака.</string>
     <string name="share_fail_msg">Није могуће подударање URL адресе из дељеног садржаја</string>
     <string name="share_success_msg">Читање линка видео снимка из дељеног садржаја…</string>
     <string name="show_more_actions">Прикажи још радњи</string>

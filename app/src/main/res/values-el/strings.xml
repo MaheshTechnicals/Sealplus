@@ -224,7 +224,6 @@
     <string name="start_download">Λήψη</string>
     <string name="close">Κλείστε το</string>
     <string name="video_url">Σύνδεσμος βίντεο</string>
-    <string name="concurrent_download_num">%d νήμα(τα) θα χρησιμοποιούνταν για την ταυτόχρονη λήψη εγγενών βίντεο DASH/HLS.</string>
     <string name="download_playlist">Λήψη λίστας αναπαραγωγής</string>
     <string name="channel_name">Λήψη</string>
     <string name="channel_description">Ειδοποίηση για τη λήψη αρχείων και την πρόοδο</string>

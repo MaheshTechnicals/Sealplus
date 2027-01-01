@@ -41,7 +41,6 @@
     <string name="video_url">Tautan video</string>
     <string name="battery_settings_desc">Harap atur penggunaan baterai aplikasi ini ke \"Tidak dibatasi\" di pengaturan sistem untuk mengunduh di latar belakang.</string>
     <string name="concurrent_download_desc">Unduh lebih banyak bagian video dari M3U8/MPD secara paralel</string>
-    <string name="concurrent_download_num">%d bagian akan digunakan untuk mengunduh video asli DASH/HLS secara bersamaan.</string>
     <string name="channel_description">Beritahu berkas yang diunduh dan kemajuannya</string>
     <string name="show_more_actions">Tampilkan lebih banyak tindakan</string>
     <string name="download_notification_desc">Beritahu berkas yang diunduh dan kemajuannya</string>

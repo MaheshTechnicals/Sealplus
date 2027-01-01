@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **The Right Number of Connections** — More connections are only used when each of them is slow, and only kept when they help. On a fast Wi-Fi, 32 of them were slower than 16
 * **Streams Too** — Many sites send a video in hundreds of small pieces. Those could not use more than 16 connections. They go up to 32 now, if that helps
 * **Several Downloads Share** — Downloads at the same time divide the connections among themselves instead of taking them from each other. Three of them opened up to 96 before
+* **Automatic, or Your Limit** — "Multi-threaded download" in Settings → Network is "Automatic" now. If you choose a number, the app never uses more connections than that. Before, it only began with that number
 * **No Gaps on Strict Servers** — When a server refuses so many connections, a stream goes on with as many as it allows. Before, pieces could be missing in the video, or the download failed
 * **Wi-Fi at Full Speed** — On Android 14 and newer, the app asked the Wi-Fi for a mode that is made for games and can cost speed. It does not any more
 * **YouTube without Waves** — YouTube is asked for 6 MB at a time instead of 2, and the connections no longer begin and end all together

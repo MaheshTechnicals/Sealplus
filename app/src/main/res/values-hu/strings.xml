@@ -89,7 +89,6 @@
     <string name="extract_audio_summary">Letöltés hangfájlként, videó helyett</string>
     <string name="print_details_desc">Részletes üzenetek megjelenítése letöltés közben</string>
     <string name="battery_settings_desc">Kérlek állítsd át az akkumulátor korlátozásokat ezen az applikáción \"korlátlanra\" a rendszerbeállításokban.</string>
-    <string name="concurrent_download_num">%d szálat/kat használnának fel a DASH/HLS natív videó egyidejű letöltésére.</string>
     <string name="fetching_playlist_info">Lejátszási lista információinak lekérése…</string>
     <string name="download_range_selection">Lejátszási lista kiválasztása</string>
     <string name="download_range_desc">Adja meg a „%3$s” lejátszási listáról letöltendő videók tartományát (%1$d és %2$d között).</string>

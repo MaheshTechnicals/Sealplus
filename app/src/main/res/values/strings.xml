@@ -101,7 +101,12 @@
     </string>
     <string name="concurrent_download">Multi-threaded download</string>
     <string name="concurrent_download_desc">Download several parts of a video at once, which is much faster</string>
-    <string name="concurrent_download_num">Starts with %d part(s) of a video at the same time, and uses more while the server is slow. Has no effect while a speed limit is set.</string>
+    <string name="connection_limit_desc">“Automatic” begins with 16 connections and keeps as many as help. Choose a limit if a site blocks you, or if others need the internet too. Has no effect while a speed limit is set.</string>
+    <string name="connection_limit_automatic">Automatic</string>
+    <plurals name="connection_limit">
+        <item quantity="one">%d connection</item>
+        <item quantity="other">At most %d connections</item>
+    </plurals>
     <string name="additional_settings">Additional settings</string>
     <string name="share_fail_msg">Unable to match URL from shared content</string>
     <string name="share_success_msg">Reading video link from shared content…</string>

@@ -83,7 +83,6 @@
     <string name="video_url">បញ្ជាប់វីដេអូ</string>
     <string name="concurrent_download">ដោនឡូដពហុសរសៃ</string>
     <string name="concurrent_download_desc">ដោនឡូដផ្នែកជាច្រើននៃវីដេអូ M3U8/MPD ស្របគ្នា</string>
-    <string name="concurrent_download_num">%d សរសៃក៏នឹងត្រូវបានប្រើ ដើម្បីទាញយកវីដេអូដើម DASH/HLS ក្នុងពេលដំណាលគ្នា។</string>
     <string name="additional_settings">ការកំណត់បន្ថែម</string>
     <string name="share_success_msg">កំពុងអានបញ្ជាប់វីដេអូពីមាតិកាដែលបានចែករំលែក…</string>
     <string name="show_more_actions">បង្ហាញសកម្មភាពបន្ថែមទៀត</string>

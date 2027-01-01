@@ -88,7 +88,6 @@
     <string name="battery_settings_desc">Ард татаж авахын тулд энэ програмын батарейны хэрэглээг системийн тохиргооноос \"Хязгааргүй\" болгож тохируулна уу.</string>
     <string name="concurrent_download">Олон урсгалтай татаж авах</string>
     <string name="concurrent_download_desc">M3U8/MPD видеоны бусад хэсгийг зэрэгцүүлэн татаж аваарай</string>
-    <string name="concurrent_download_num">%d урсгалыг DASH/HLS үндсэн видеог зэрэг татахад ашиглах болно.</string>
     <string name="additional_settings">Нэмэлт тохиргоо</string>
     <string name="share_fail_msg">Хуваалцсан контентын URL-г тааруулах боломжгүй</string>
     <string name="share_success_msg">Хуваалцсан контентоос видео холбоосыг уншиж байна…</string>

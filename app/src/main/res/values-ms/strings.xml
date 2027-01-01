@@ -76,7 +76,6 @@
     <string name="video_url">Pautan video</string>
     <string name="concurrent_download">Muat turun secara pelbagai benang</string>
     <string name="concurrent_download_desc">Muat turun bahagian-bahagian video bagi M3U8/MPD secara serentak</string>
-    <string name="concurrent_download_num">%d proses akan digunakan untuk memuat turun video bagi DASH/HLS secara serentak.</string>
     <string name="share_fail_msg">Tidak dapat memadankan URL daripada isi perkongsian</string>
     <string name="share_success_msg">Membaca pautan video daripada isi perkongsian…</string>
     <string name="show_more_actions">Tunjukkan lebih lagi aksi</string>

@@ -784,7 +784,7 @@ object DownloadUtil {
                     autoSubtitle = AUTO_SUBTITLE.getBoolean(),
                     autoTranslatedSubtitles = AUTO_TRANSLATED_SUBTITLES.getBoolean(),
                     convertSubtitle = CONVERT_SUBTITLE.getInt(),
-                    concurrentFragments = CONCURRENT.getInt(),
+                    concurrentFragments = connectionsOf(PreferenceUtil.connectionLimit),
                     sponsorBlock = SPONSORBLOCK.getBoolean(),
                     sponsorBlockCategory = PreferenceUtil.getSponsorBlockCategories(),
                     cookies = COOKIES.getBoolean(),
@@ -1057,6 +1057,11 @@ object DownloadUtil {
     fun getCookiesContentFromDatabase(): Result<String> =
         getCookieListFromDatabase().mapCatching { it.toCookiesFileContent() }
 
+    /** For yt-dlp. assets/fast_ytdlp.py takes a number below [CONNECTIONS_AT_FIRST] as the limit. */
+    internal fun connectionsOf(limit: Int): Int = if (limit > 0) limit else CONNECTIONS_AT_FIRST
+
+    internal const val CONNECTIONS_AT_FIRST = 16
+
     private fun YoutubeDLRequest.enableAria2c(): YoutubeDLRequest {
         // FIX: addOption() builds a raw argv array — no shell quoting involved.
         // The old value  aria2c:"-x 8 ..."  passes literal " characters to yt-dlp.
@@ -1084,7 +1089,7 @@ object DownloadUtil {
         //   aria2's own 60 s, a download stood at 99% for a minute
         // --console-log-level=warn = keep logs clean without breaking progress parsing
         // aria2 refuses more than 16 connections.
-        val connections = CONCURRENT.getInt().coerceIn(1, 16)
+        val connections = connectionsOf(PreferenceUtil.connectionLimit).coerceAtMost(16)
         // yt-dlp only knows the names "http" and "ftp", which include https and ftps. With any other
         // name it takes the whole text as a program, does not find it and silently ignores it.
         val certificates =
@@ -2141,6 +2146,7 @@ object DownloadUtil {
                 // yt-dlp refuses all endings that are not for media. The name does not come from here.
                 put("ext", UNKNOWN_FILE)
                 // For assets/fast_ytdlp.py, which does not have to ask for it then.
+                put("is_file", true)
                 if (size != null) put("known_size", size)
                 put("extractor", "generic")
                 put("extractor_key", "Generic")
@@ -2179,7 +2185,7 @@ object DownloadUtil {
             // Parts keep to the limit together. With them, a page that comes instead of the file is an
             // error. Here it may be the file.
             val isPage = endingOf(name).let { it == "html" || it == "htm" }
-            if (!isPage) addOption("--concurrent-fragments", concurrentFragments.coerceAtLeast(2))
+            if (!isPage) addOption("--concurrent-fragments", concurrentFragments)
             addCountryAccess(url)
             addOption("-P", tempDir.absolutePath)
             addOption("-o", templateOf(name))

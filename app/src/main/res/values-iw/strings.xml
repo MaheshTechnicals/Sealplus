@@ -237,7 +237,6 @@
     <string name="convert_audio_format">המר פורמט שמע</string>
     <string name="best_quality">האיכות הכי טובה</string>
     <string name="concurrent_download">הורדה באמצעות ת\'רדים מרובים</string>
-    <string name="concurrent_download_num">%d ת\'רדים ישמשו להורדה מקבילה של וידאו DASH/HLS.</string>
     <string name="delete_multiple_items_msg">להסיר לצמיתות %1$d פריטים מהיסטוריית ההורדות?</string>
     <string name="sponsorblock_categories">קטגוריות SponsorBlock</string>
     <string name="sponsorblock_categories_desc">בחר קטגוריות SponsorBlock להסרה או סימון בקובץ הווידאו</string>

@@ -88,7 +88,6 @@
     <string name="edit_template_desc">Folder wyjściowy i URL zostaną dodane przez aplikację.</string>
     <string name="not_convert">Niekonwertowany</string>
     <string name="video_quality_desc">Ogranicz jakość wideo gdy występuje wiele</string>
-    <string name="concurrent_download_num">%d wątek (wątki) będzie używany do jednoczesnego pobierania natywnego wideo DASH/HLS.</string>
     <string name="share_fail_msg">Nie można odczytać udostępnionego adresu URL</string>
     <string name="share_success_msg">Odczytywanie udostępnionego linku do filmu…</string>
     <string name="download_range_selection">Zakres playlisty</string>

@@ -47,7 +47,6 @@
     <string name="download_playlist">تنزيل قائمة التشغيل</string>
     <string name="channel_name">تنزيل</string>
     <string name="concurrent_download_desc">قم بتنزيل المزيد من أجزاء مقاطع الفيديو M3U8 / MPD بالتوازي</string>
-    <string name="concurrent_download_num">%d من الممكن استخدام سلسلة لتنزيل فيديو DASH / HLS الأصلي بشكل متزامن.</string>
     <string name="show_more_actions">عرض مزيدٍ من الإجراءات</string>
     <string name="download_notification">إشعار التنزيل</string>
     <string name="download_notification_desc">إشعار بالملفات التي تم تنزيلها ومستوى التقدم</string>

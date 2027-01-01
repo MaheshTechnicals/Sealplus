@@ -99,7 +99,6 @@
     <string name="video_url">Odkaz na video</string>
     <string name="concurrent_download_desc">Paralelně stahovat více částí videí M3U8/MPD</string>
     <string name="download_notification_desc">Oznamovat stažené soubory a postup stahování</string>
-    <string name="concurrent_download_num">Počet vláken pro souběžné stahování DASH/HLS native videí je %d.</string>
     <string name="download_range_desc">Upřesněte rozsah videí ke stažení z playlistu „%3$s“ (od %1$d do %2$d).</string>
     <string name="battery_configuration">Nastavení baterie</string>
     <string name="service_title">Seal Plus stahuje…</string>

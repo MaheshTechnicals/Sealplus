@@ -94,7 +94,6 @@
     <string name="channel_description">Tilby meddelelse om nedlastede filer og fremdrift</string>
     <string name="video_url">Videolænke</string>
     <string name="battery_settings_desc">Indstil batteriforbrug for dette program til «Ubegrænset» i systemindstillingerne for at laste ned i baggrunden.</string>
-    <string name="concurrent_download_num">%d tråd(er) bil blive brugt samtidig for nedlastning af DASH/HLS native -video.</string>
     <string name="share_fail_msg">Kan ikke matche URL fra delt indhold</string>
     <string name="share_success_msg">Læser videolænke fra delt indhold …</string>
     <string name="download_notification_desc">Tilby meddelelse om filer og fremdrift</string>

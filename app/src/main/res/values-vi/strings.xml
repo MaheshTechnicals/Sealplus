@@ -74,7 +74,6 @@
     <string name="video_url">Đường dẫn video</string>
     <string name="concurrent_download">Tải xuống đa luồng</string>
     <string name="concurrent_download_desc">Tải xuống song song nhiều phần của video M3U8/MPD</string>
-    <string name="concurrent_download_num">%d chuỗi sẽ được sử dụng cùng lúc để tải xuống video gốc DASH/HLS.</string>
     <string name="share_fail_msg">Không thể khớp URL từ nội dung được chia sẻ</string>
     <string name="share_success_msg">Đang đọc dường dẫn video từ nội dung được chia sẻ…</string>
     <string name="show_more_actions">Hiển thị thêm các hành động</string>

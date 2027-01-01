@@ -56,7 +56,6 @@
     <string name="download_playlist">Pleylistni yuklash</string>
     <string name="battery_settings_desc">Iltimos, fonda yuklab olish uchun ushbu ilovaning batareya quvvatini tizim sozlamalarida “Cheklanmagan” qilib belgilang.</string>
     <string name="concurrent_download">Ko\'p tarmoqli yuklab olish</string>
-    <string name="concurrent_download_num">%d ta ip bir vaqtda DASH/HLS mahalliy videosini yuklab olish uchun ishlatiladi.</string>
     <string name="additional_settings">Qo\'shimcha sozlamalar</string>
     <string name="download_notification_desc">Yuklab olingan fayllar va muvaffaqiyat haqida xabar berish</string>
     <string name="fetching_playlist_info">Pleylist haqida ma\'lumot olish…</string>

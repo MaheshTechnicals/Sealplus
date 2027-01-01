@@ -550,7 +550,7 @@ def _size_for_parts(ydl, info, has_begun):
     if (info.get('protocol') not in ('http', 'https') or info.get('fragments')
             or info.get('is_live') or info.get('request_data') or info.get('impersonate')
             or info.get('section_start') or info.get('section_end')
-            or (ydl.params.get('concurrent_fragment_downloads') or 1) < 2
+            or (ydl.params.get('concurrent_fragment_downloads') or 1) < 2 and not info.get('is_file')
             or isinstance(other_downloader, str)):
         return None
     if PART_LINKS.match(url):
@@ -663,7 +663,8 @@ class Balance:
     ALL = 64
 
     def __init__(self, threads, top, fast_enough):
-        self.usual, self.top = threads, max(threads, top)
+        # With less than the app usually begins with, the user has set a limit.
+        self.usual, self.top = threads, threads if threads < 16 else max(threads, top)
         # With more than this for each connection, in a second, it is not the site that is slow.
         self.fast_enough = fast_enough
         # Each run of yt-dlp says here what it has got so far.

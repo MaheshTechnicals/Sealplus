@@ -80,6 +80,8 @@ class FileKindTest {
         assertEquals("https://a.org/a.zip?b=\"1\"", info["url"]!!.jsonPrimitive.content)
         assertEquals("unknown_video", info["ext"]!!.jsonPrimitive.content)
         assertEquals("5000000000", info["known_size"]!!.jsonPrimitive.content)
+        // Also with one connection, a page that comes instead of the file is an error.
+        assertEquals("true", info["is_file"]!!.jsonPrimitive.content)
         assertFalse("known_size" in DownloadUtil.infoOfFile("https://a.org/a.zip", "a.zip", null))
         // With it, yt-dlp would look for a video on the page after an error.
         assertFalse("webpage_url" in info)

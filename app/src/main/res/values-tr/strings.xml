@@ -84,7 +84,6 @@
     <string name="battery_settings_desc">Arka planda kesintisiz indirme yapabilmek için lütfen sistem ayarlarından uygulamanın pil kullanımını \"Kısıtlanmamış\" olarak ayarlayın.</string>
     <string name="concurrent_download">Parçalı indirme (Çoklu işlem)</string>
     <string name="concurrent_download_desc">M3U8/MPD videolarını eşzamanlı olarak daha fazla parçaya bölerek indirin</string>
-    <string name="concurrent_download_num">DASH/HLS videolarını eşzamanlı indirmek için %d iş parçacığı kullanılacak.</string>
     <string name="additional_settings">Ek ayarlar</string>
     <string name="share_fail_msg">Paylaşılan içerikte geçerli bir bağlantı bulunamadı</string>
     <string name="share_success_msg">Paylaşılan içerikteki bağlantı okunuyor…</string>

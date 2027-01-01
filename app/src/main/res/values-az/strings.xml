@@ -87,7 +87,6 @@
     <string name="on">Aç</string>
     <string name="settings_before_download_desc">Yükləməzdən əvvəl seçimləri konfiqurasiya et</string>
     <string name="concurrent_download_desc">M3U8/MPD videoların daha çox hissələrin yanaşı yüklə</string>
-    <string name="concurrent_download_num">%d bölüm DASH/HLS yerli videosun eyni vaxtda yükləmək üçün istifadə olunacaq.</string>
     <string name="download_notification_desc">Yüklənilmiş fayllar və irəliləyiş bildirilir</string>
     <string name="fetching_playlist_info">Oynatma siyahısı məlumatı alınır…</string>
     <string name="download_range_desc">Oynatma siyahısından (%1$d-dən %2$d-a) yükləmək üçün videoların həddin müəyyənləşdir \"%3$s\".</string>

@@ -81,7 +81,6 @@
     <string name="battery_settings_desc">为防止后台下载时系统结束进程，请在系统设置的电池管理中将此应用设置为“无限制”。</string>
     <string name="concurrent_download">多线程下载</string>
     <string name="concurrent_download_desc">使用多线程下载 HLS/DASH 流视频</string>
-    <string name="concurrent_download_num">将同时使用 %d 个线程下载 HLS/DASH 流视频</string>
     <string name="additional_settings">附加设置</string>
     <string name="share_fail_msg">未能从分享内容中匹配到视频链接</string>
     <string name="share_success_msg">从分享内容获取视频链接</string>

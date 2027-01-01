@@ -146,7 +146,6 @@
     <string name="credits">Takk til</string>
     <string name="credits_desc">Hjelpeytarar og fri programvare</string>
     <string name="concurrent_download">Trådar i bruk ved henting</string>
-    <string name="concurrent_download_num">%d tråd(ar) vil verte nytta til å hente DASH/HLS-innebygd video samstundes.</string>
     <string name="general_settings_desc">Yt-dlp-utgåve, merknad, speleliste</string>
     <string name="concurrent_download_desc">Hent fleire delar av M3U8/MPD-videoar samstundes</string>
     <string name="invalid_index_range">Ugildt indeksområde</string>

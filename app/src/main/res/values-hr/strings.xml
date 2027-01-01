@@ -56,7 +56,6 @@
     <string name="video_url">Poveznica na videozapis</string>
     <string name="battery_settings_desc">Postavite potrošnju baterije ove aplikacije na „Neograničeno“ u postavkama sustava za preuzimanje u pozadini.</string>
     <string name="concurrent_download">Višenitno preuzimanje</string>
-    <string name="concurrent_download_num">%d nit(i) bi bilo korišteno kako bi se istovremeno preuzeli DASH/HLS videozapisi.</string>
     <string name="additional_settings">Dodatne postavke</string>
     <string name="share_fail_msg">Nije moguće podudaranje URL iz dijeljenog sadržaja</string>
     <string name="share_success_msg">Čitanje poveznice na videozapis iz dijeljenog sadržaja…</string>

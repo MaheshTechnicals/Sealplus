@@ -38,6 +38,7 @@ import com.junkfood.seal.util.NETWORK_PAUSE_DELAY_SECONDS
 import com.junkfood.seal.util.NETWORK_TYPE_RESTRICTION
 import com.junkfood.seal.util.NETWORK_WIFI_ONLY
 import com.junkfood.seal.util.NO_CHECK_CERTIFICATE
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
@@ -56,7 +57,8 @@ private val NetworkTypeTexts =
 
 @Composable
 fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateBack: () -> Unit) {
-    var showConcurrentDownloadDialog by remember { mutableStateOf(false) }
+    var showConnectionLimitDialog by remember { mutableStateOf(false) }
+    var connectionLimit by remember { mutableIntStateOf(PreferenceUtil.connectionLimit) }
     var showRateLimitDialog by remember { mutableStateOf(false) }
     var showNetworkTypeDialog by remember { mutableStateOf(false) }
     var networkTypeRestriction by NETWORK_TYPE_RESTRICTION.intState
@@ -127,10 +129,12 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
         item {
             PreferenceItem(
                 title = stringResource(id = R.string.concurrent_download),
-                description = stringResource(R.string.concurrent_download_desc),
+                description =
+                    if (connectionLimit == 0) stringResource(R.string.concurrent_download_desc)
+                    else connectionLimitText(connectionLimit),
                 icon = Icons.Outlined.OfflineBolt,
             ) {
-                showConcurrentDownloadDialog = true
+                showConnectionLimitDialog = true
             }
         }
         item {
@@ -165,8 +169,14 @@ fun NetworkPreferences(navigateToCookieProfilePage: () -> Unit = {}, onNavigateB
         }
     }
 
-    if (showConcurrentDownloadDialog) {
-        ConcurrentDownloadDialog { showConcurrentDownloadDialog = false }
+    if (showConnectionLimitDialog) {
+        ConnectionLimitDialog(
+            limit = connectionLimit,
+            onDismissRequest = { showConnectionLimitDialog = false },
+        ) {
+            connectionLimit = it
+            PreferenceUtil.connectionLimit = it
+        }
     }
 
     if (showNetworkTypeDialog) {

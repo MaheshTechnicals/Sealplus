@@ -10,27 +10,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.text.isDigitsOnly
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.component.ConfirmButton
+import com.junkfood.seal.ui.component.DialogSingleChoiceItem
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
-import com.junkfood.seal.ui.page.settings.ThinSlider
-import com.junkfood.seal.util.CONCURRENT
+import com.junkfood.seal.ui.page.settings.DialogDescription
 import com.junkfood.seal.util.MAX_RATE
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.isNumberInRange
-import kotlin.math.roundToInt
 
 @Composable
 fun RateLimitDialog(onDismissRequest: () -> Unit) {
@@ -74,38 +73,39 @@ fun RateLimitDialog(onDismissRequest: () -> Unit) {
     )
 }
 
+private val ConnectionLimits = listOf(0, 8, 4, 1)
+
 @Composable
-fun ConcurrentDownloadDialog(onDismissRequest: () -> Unit) {
-    var concurrentFragments by remember {
-        mutableFloatStateOf(PreferenceUtil.getConcurrentFragments())
-    }
-    val count by remember {
-        derivedStateOf {
-            if (concurrentFragments <= 0.125f) 1 else ((concurrentFragments * 3f).roundToInt()) * 8
-        }
-    }
+fun ConnectionLimitDialog(limit: Int, onDismissRequest: () -> Unit, onConfirm: (Int) -> Unit) {
+    var selected by remember { mutableIntStateOf(limit) }
     SealDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.concurrent_download)) },
+        isList = true,
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(text = stringResource(R.string.concurrent_download_num, count))
-                ThinSlider(
-                    value = concurrentFragments,
-                    onValueChange = { concurrentFragments = it },
-                    valueRange = 0f..1f,
-                    steps = 2,
-                    description = stringResource(R.string.concurrent_download),
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                DialogDescription(text = stringResource(R.string.connection_limit_desc))
+                ConnectionLimits.forEach { choice ->
+                    DialogSingleChoiceItem(
+                        text = connectionLimitText(choice),
+                        selected = selected == choice,
+                    ) {
+                        selected = choice
+                    }
+                }
             }
         },
         dismissButton = { DismissButton { onDismissRequest() } },
         confirmButton = {
             ConfirmButton {
+                onConfirm(selected)
                 onDismissRequest()
-                PreferenceUtil.encodeInt(CONCURRENT, count)
             }
         },
     )
 }
+
+@Composable
+internal fun connectionLimitText(limit: Int): String =
+    if (limit == 0) stringResource(R.string.connection_limit_automatic)
+    else pluralStringResource(R.plurals.connection_limit, limit, limit)

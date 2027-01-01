@@ -74,7 +74,6 @@
     <string name="battery_settings_desc">請將此應用程式的系統電池用量設定設為「無限制」以利背景下載。</string>
     <string name="show_more_actions">顯示更多操作</string>
     <string name="share_success_msg">正在從分享內容中讀取影片連結…</string>
-    <string name="concurrent_download_num">%d 個執行緒將用於同時下載 DASH/HLS 原生影片。</string>
     <string name="download_notification">下載通知</string>
     <string name="fetching_playlist_info">正在擷取播放清單資訊…</string>
     <string name="download_range_selection">播放清單範圍</string>

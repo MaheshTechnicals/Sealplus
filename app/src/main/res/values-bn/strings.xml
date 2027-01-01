@@ -184,7 +184,6 @@
     <string name="select_all">সব সিলেক্ট করুন</string>
     <string name="channel_description">ডাউনলোডেড ফাইল এবং প্রোগ্রেস দেখুন</string>
     <string name="concurrent_download">মাল্টি-থ্রেডেড ডাউনলোড</string>
-    <string name="concurrent_download_num">%d থ্রেড(গুলি) একসাথে DASH/HLS নেটিভ ভিডিও ডাউনলোড করতে ব্যবহার করা হবে।</string>
     <string name="additional_settings">অতিরিক্ত সেটিংস</string>
     <string name="download_notification_desc">ডাউনলোড করা ফাইল এবং প্রোগগ্রেস সম্পর্কে জানুন</string>
     <string name="concurrent_download_desc">একইসাথে M3U8/MPD ভিডিওর আরও পার্ট ডাউনলোড করুন</string>

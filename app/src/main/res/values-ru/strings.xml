@@ -91,7 +91,6 @@
     <string name="video_url">Ссылка на видео</string>
     <string name="concurrent_download_desc">Параллельно загружайте другие части видео M3U8/MPD</string>
     <string name="download_range_selection">Выбор в плейлисте</string>
-    <string name="concurrent_download_num">%d Поток(ов) будут использоваться для одновременной загрузки видео DASH/HLS.</string>
     <string name="additional_settings">Дополнительные параметры</string>
     <string name="show_more_actions">Показать больше действий</string>
     <string name="download_notification">Уведомление о загрузке</string>

@@ -83,7 +83,6 @@
     <string name="open_settings">ക്രമീകരണങ്ങൾ തുറക്കുക</string>
     <string name="channel_name">ഡൗൺലോഡ്</string>
     <string name="concurrent_download_desc">M3U8/MPD വീഡിയോകളുടെ കൂടുതൽ ഭാഗങ്ങൾ സമാന്തരമായി ഡൗൺലോഡ് ചെയ്യുക</string>
-    <string name="concurrent_download_num">DASH/HLS നേറ്റീവ് വീഡിയോ ഒരേസമയം ഡൗൺലോഡ് ചെയ്യാൻ %d ത്രെഡ്(കൾ) ഉപയോഗിക്കും.</string>
     <string name="show_more_actions">കൂടുതൽ പ്രവർത്തികൾ കാണിക്കുക</string>
     <string name="download_notification">ഡൗൺലോഡ് അറിയിപ്പ്</string>
     <string name="share_success_msg">പങ്കിട്ട ഉള്ളടക്കത്തിൽ നിന്നുള്ള വീഡിയോ ലിങ്ക് വായിക്കുന്നു…</string>

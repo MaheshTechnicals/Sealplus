@@ -80,7 +80,6 @@
     <string name="close">閉じる</string>
     <string name="video_url">動画のアドレス</string>
     <string name="battery_settings_desc">バックグラウンドでダウンロードを行うため、システムの設定で本アプリのバッテリー使用量を「制限なし」に設定してください。</string>
-    <string name="concurrent_download_num">同時に%d個のスレッドを用いて、DASH/HLS ネイティブ動画をダウンロードします。</string>
     <string name="additional_settings">追加の設定</string>
     <string name="share_fail_msg">共有コンテンツからのURLと一致しません</string>
     <string name="show_more_actions">ほかの操作を表示</string>

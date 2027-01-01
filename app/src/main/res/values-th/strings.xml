@@ -181,7 +181,6 @@
     <string name="download_range_selection">การเลือกเพลย์ลิสต์</string>
     <string name="download_notification_desc">แจ้งเตือนไฟล์ที่ดาวน์โหลดแล้วและความคืบหน้าของการดาวน์โหลด</string>
     <string name="show_more_actions">แสดงการกระทำเพิ่มเติม</string>
-    <string name="concurrent_download_num">%d เธรด จะถูกใช้เพื่อดาวน์โหลดวิดีโอ DASH/HLS แบบพร้อมกัน</string>
     <string name="concurrent_download_desc">ดาวน์โหลดส่วนอื่น ๆ ของวิดีโอ M3U8/MPD พร้อมกัน</string>
     <string name="convert_audio_format_desc">การเข้ารหัสไฟล์เสียงอีกครั้งจะทำให้ไฟล์เสียงสูญเสียคุณภาพและขนาดไฟล์จะเพิ่มมากขึ้น</string>
     <string name="advanced_settings">ขั้นสูง</string>

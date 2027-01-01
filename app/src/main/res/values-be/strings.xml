@@ -81,7 +81,6 @@
     <string name="concurrent_download_desc">Спампоўвайце больш частак відэа M3U8/MPD паралельна</string>
     <string name="convert_audio_format">Канвертаваць фармат аўдыё</string>
     <string name="subdirectory">Захаваць у падкаталог</string>
-    <string name="concurrent_download_num">%d патокаў будзе выкарыстана для адначасовай спампоўкі відэа DASH/HLS.</string>
     <string name="additional_settings">Дадатковыя налады</string>
     <string name="share_fail_msg">Немагчыма знайсці URL з абагуленага змесціва</string>
     <string name="share_success_msg">Чытанне спасылкі на відэа з абагуленага змесціва…</string>

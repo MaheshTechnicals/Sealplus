@@ -32,7 +32,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 const val CUSTOM_COMMAND = "custom_command"
-const val CONCURRENT = "concurrent_fragments"
+/** Only for settings of older versions, see [PreferenceUtil.connectionLimit]. */
+private const val CONCURRENT = "concurrent_fragments"
+private const val CONNECTION_LIMIT = "connection_limit"
 const val EXTRACT_AUDIO = "extract_audio"
 const val THUMBNAIL = "create_thumbnail"
 const val YT_DLP_VERSION = "yt-dlp_init"
@@ -304,7 +306,6 @@ private val IntPreferenceDefaults =
     mapOf(
         TEMPLATE_ID to 0,
         // Parts of a file at the same time. More are added while a server is slow.
-        CONCURRENT to 16,
         LANGUAGE to SYSTEM_DEFAULT,
         PALETTE_STYLE to 0,
         DARK_THEME_VALUE to DarkThemePreference.ON,
@@ -450,14 +451,16 @@ object PreferenceUtil {
         }
     }
 
-    fun getConcurrentFragments(level: Int = CONCURRENT.getInt()): Float {
-        return when (level) {
-            1 -> 0f
-            8 -> 0.33f
-            16 -> 0.66f
-            else -> 1f
+    /**
+     * How many connections a download may have at most. 0: the app finds out how many help.
+     *
+     * An older version asked with how many a download begins. Only 1 had the meaning of a limit.
+     */
+    var connectionLimit: Int
+        get() = CONNECTION_LIMIT.getInt(if (CONCURRENT.getInt() == 1) 1 else 0)
+        set(value) {
+            CONNECTION_LIMIT.updateInt(value)
         }
-    }
 
     fun getSponsorBlockCategories(): String = SPONSORBLOCK_CATEGORIES.getString()
 

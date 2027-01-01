@@ -77,7 +77,6 @@
     <string name="battery_settings_desc">Veuillez régler le paramètre d\'utilisation de la batterie de cette application sur « Sans restriction » dans les paramètres système afin de pouvoir télécharger en arrière-plan.</string>
     <string name="concurrent_download">Téléchargement multi-thread</string>
     <string name="concurrent_download_desc">Télécharger plus de parties de vidéos M3U8/MPD en parallèle</string>
-    <string name="concurrent_download_num">%d processus seraient utilisés pour télécharger simultanément des vidéos natives DASH/HLS.</string>
     <string name="subdirectory">Enregistrer dans un sous-répertoire</string>
     <string name="subdirectory_desc">Enregistrer les fichiers dans des dossiers portant le nom des champs respectifs</string>
     <string name="audio_directory">Dossier audio</string>

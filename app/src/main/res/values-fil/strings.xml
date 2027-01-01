@@ -32,7 +32,6 @@
     <string name="battery_settings_desc">Mangyaring i-set ang paggamit ng baterya ng app na ito sa \"Unrestricted\" (Hindi Pinaghihigpitan) sa mga setting ng system upang mag-download sa background.</string>
     <string name="additional_settings">Karagdagang mga setting</string>
     <string name="download_notification">Abiso sa pag-download</string>
-    <string name="concurrent_download_num">%d (na mga) thread na gagamitin sa pag-download DASH/HLS native video ng sabay-sabay.</string>
     <string name="share_fail_msg">Hindi tugma ang URL mula sa naibahaging content</string>
     <string name="download_notification_desc">Abiso ng mga na-download na file at progress</string>
     <string name="to">Hanggang sa</string>

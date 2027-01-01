@@ -80,7 +80,6 @@
     <string name="battery_settings_desc">Встановіть у налаштуваннях системи режим використання батареї \"Необмежений\" для цього застосунка, щоб завантажувати ваші відео та аудіо у фоновому режимі.</string>
     <string name="concurrent_download">Багатопотокове завантаження</string>
     <string name="concurrent_download_desc">Завантажувати більше частин M3U8/MPD відео паралельно</string>
-    <string name="concurrent_download_num">%d потоків буде використано для завантаження DASH/HLS вiдео.</string>
     <string name="additional_settings">Додаткові налаштування</string>
     <string name="share_fail_msg">Неможливо знайти посилання</string>
     <string name="share_success_msg">Читаю посилання…</string>

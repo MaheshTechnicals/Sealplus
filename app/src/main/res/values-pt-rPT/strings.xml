@@ -261,7 +261,6 @@
     <string name="download_notification_desc">Notificação dos ficheiros descarregados e do seu progresso</string>
     <string name="restrict_filenames">Restringir nomes de ficheiros</string>
     <string name="share">Partilhar</string>
-    <string name="concurrent_download_num">%d thread(s) seria(m) utilizado(s) para descarregar vídeo nativo DASH/HLS em simultâneo.</string>
     <string name="import_from_clipboard">Importar da área de transferência</string>
     <string name="add">Adicionar</string>
     <string name="battery_configuration_desc">Ignorar a otimização da bateria para que esta aplicação seja transferida em segundo plano</string>

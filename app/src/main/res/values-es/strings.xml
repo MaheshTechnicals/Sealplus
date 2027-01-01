@@ -89,7 +89,6 @@
     <string name="from">Inicio</string>
     <string name="to">Fin</string>
     <string name="invalid_index_range">Rango de vídeos inválido</string>
-    <string name="concurrent_download_num">%d subproceso(s) serían usados para descargar vídeos nativos DASH/HSL concurrentemente.</string>
     <string name="fetching_playlist_info">Adquiriendo información de la lista de reproducción…</string>
     <string name="download_range_desc">Especifica el rango de vídeos que quieres descargar desde la lista de reproducción \"%3$s\"(desde %1$d hasta %2$d ).</string>
     <string name="audio_directory">Ubicación de audios</string>

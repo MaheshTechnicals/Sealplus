@@ -152,7 +152,6 @@
     <string name="advanced_settings">උසස් සැකසුම්</string>
     <string name="thumbnail">සංක්ෂිප්ත රූපය</string>
     <string name="not_convert">පරිවර්තනය නොවේ</string>
-    <string name="concurrent_download_num">DASH/HLS වීඩියෝ සමගාමීව බාගැනීමට ත්‍රෙඩ් %d ක් භාවිතා කරනු ඇත.</string>
     <string name="new_template">නව ටෙම්ප්ලේටයක්</string>
     <string name="template_selection">ටෙම්ප්ලේට තෝරා ගැනීම්</string>
     <string name="private_mode">පුද්ගලික පැතිකඩ</string>

@@ -68,7 +68,6 @@
     <string name="video_url">Videolänk</string>
     <string name="concurrent_download">Multitrådad nedladdning</string>
     <string name="concurrent_download_desc">Ladda ner fler delar av M3U8/MPD-videor parallellt</string>
-    <string name="concurrent_download_num">%d trådar skulle användas för att ladda ner DASH/HLS videon samtidigt.</string>
     <string name="share_fail_msg">Kan inte matcha URL från delat innehåll</string>
     <string name="share_success_msg">Läser videolänk från delat innehåll…</string>
     <string name="show_more_actions">Visa fler åtgärder</string>

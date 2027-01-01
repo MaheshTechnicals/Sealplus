@@ -98,7 +98,6 @@
     <string name="translate_desc">به ترجمه این برنامه در Weblate میزبانی شده کمک کنید</string>
     <string name="channel_description">اطلاع از فایل های دانلود شده و پیشرفت دانلود</string>
     <string name="video_url">پیوند ویدئو</string>
-    <string name="concurrent_download_num">ا ز%d شته(های) برای دانلود همزمان ویدیوی بومی DASH/HLS استفاده می شود.</string>
     <string name="download_directory">پوشه دانلود</string>
     <string name="additional_settings">تنظیمات اضافی</string>
     <string name="download_directory_desc">محل ذخیره فیلم ها و فایل های صوتی را انتخاب کنید</string>

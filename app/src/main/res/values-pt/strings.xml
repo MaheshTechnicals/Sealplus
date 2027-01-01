@@ -81,7 +81,6 @@
     <string name="battery_settings_desc">Defina a utilização da bateria desta aplicação como \"Sem restrições\" nas definições do sistema para descarregar em segundo plano.</string>
     <string name="concurrent_download">Descarga multi-tarefa</string>
     <string name="concurrent_download_desc">Descarregar mais partes de vídeos M3U8/MPD em paralelo</string>
-    <string name="concurrent_download_num">%d thread(s) seria(m) utilizado(s) para descarregar vídeo nativo DASH/HLS em simultâneo.</string>
     <string name="additional_settings">Definições adicionais</string>
     <string name="use_custom_command">Utilizar comando personalizado</string>
     <string name="select_all">Selecionar tudo</string>

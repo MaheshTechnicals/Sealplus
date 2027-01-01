@@ -81,7 +81,6 @@
     <string name="concurrent_download">Baixada multitasca</string>
     <string name="channel_name">Baixa</string>
     <string name="concurrent_download_desc">Baixa més parts de vídeos M3U8/MPD en paral·lel</string>
-    <string name="concurrent_download_num">S\'usarien %d fils per baixar vídeo nadiu DASH/HLS concurrentment.</string>
     <string name="additional_settings">Configuració addicional</string>
     <string name="share_fail_msg">No s\'ha pogut obtenir l\'URL del contingut compartit</string>
     <string name="show_more_actions">Mostra més accions</string>
