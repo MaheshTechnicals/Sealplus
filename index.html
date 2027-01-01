@@ -46,7 +46,7 @@
   <link rel="preload" href="site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
 
   <!-- ── Stylesheet ─────────────────────────────────────── -->
-  <link rel="stylesheet" href="site/assets/css/style.css?v=20261228" />
+  <link rel="stylesheet" href="site/assets/css/style.css?v=20270102" />
 
   <!-- ── JSON-LD Structured Data ────────────────────────── -->
   <script type="application/ld+json">
@@ -1094,6 +1094,28 @@
     </div>
   </section>
 
+  <!-- ══════════════════════════════════════════════════════
+       YOUR DOWNLOAD (gate.js shows it after a download link)
+  ═══════════════════════════════════════════════════════ -->
+  <section id="get" aria-label="Your download" hidden>
+    <div class="ad-section" role="complementary" aria-label="Advertisement">
+      <div class="ad-label">Advertisement</div>
+      <div class="ad-slot" data-ad="small"></div>
+    </div>
+
+    <div class="card" id="get-card" data-state="wait" data-wait="5" tabindex="-1">
+      <h2>Your download is almost ready</h2>
+      <p id="get-file"></p>
+      <a class="btn" id="get-go"><span id="get-label" role="status"></span></a>
+    </div>
+
+    <div class="ad-section" role="complementary" aria-label="Advertisement">
+      <div class="ad-label">Advertisement</div>
+      <div class="ad-slot" data-ad="160x300"></div>
+    </div>
+    <p class="get-note">Seal Plus is free. The ads on this site help pay for its development.</p>
+  </section>
+
   </main>
 
   <!-- ══════════════════════════════════════════════════════
@@ -1214,7 +1236,8 @@
 
   <!-- ── Scripts ─────────────────────────────────────────── -->
   <script src="site/assets/js/main.js?v=20261228" defer></script>
-  <script src="site/assets/js/ads.js?v=20261223" data-cfasync="false" data-ads data-social defer></script>
+  <script src="site/assets/js/gate.js?v=20270102" defer></script>
+  <script src="site/assets/js/ads.js?v=20270102" data-cfasync="false" data-ads data-social defer></script>
 
 </body>
 </html>

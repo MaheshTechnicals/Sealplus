@@ -1134,14 +1134,60 @@ section {
   margin: 0 auto;
 }
 .ad-slot iframe { border: 0; max-width: none; }
-.ad-slot[data-ad="leaderboard"] { min-height: 50px; }
+.ad-slot[data-ad="leaderboard"],
+.ad-slot[data-ad="small"]       { min-height: 50px; }
 .ad-slot[data-ad="300x250"]     { min-height: 250px; }
 .ad-slot[data-ad="160x600"]     { min-height: 600px; }
 .ad-slot[data-ad="160x300"]     { min-height: 300px; }
 .ad-slot[data-ad="native"]      { display: block; min-height: 250px; max-width: 1100px; padding: 0 5%; }
 
 @media (min-width: 600px) { .ad-slot[data-ad="leaderboard"] { min-height: 60px; } }
-@media (min-width: 900px) { .ad-slot[data-ad="leaderboard"] { min-height: 90px; } }
+@media (min-width: 900px) {
+  .ad-slot[data-ad="leaderboard"] { min-height: 90px; }
+  .ad-slot[data-ad="small"]       { min-height: 60px; }
+}
+
+/* "Your download", above the footer. Both ads are close to the box, so that all
+   of it fits on a phone. Each has its label between itself and the button. */
+#get { padding: 24px 5% 32px; }
+#get .ad-section { padding: 0; }
+#get .ad-label { margin-bottom: 4px; line-height: 1.4; }
+#get-card {
+  max-width: 460px;
+  margin: 8px auto;
+  padding: 16px 20px;
+  text-align: center;
+  outline: none;
+}
+#get-card:hover { transform: none; }
+#get-card h2 { font-size: 1.15rem; font-weight: 700; line-height: 1.3; }
+#get-file { color: var(--text-muted); font-size: .88rem; margin: 2px 0 12px; overflow-wrap: anywhere; }
+#get-go {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 300px;
+  min-height: 48px;
+  background: var(--raised);
+  color: var(--text-muted);
+  cursor: default;
+}
+#get-go::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #454140;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+#get-label { position: relative; font-variant-numeric: tabular-nums; }
+#get-card[data-state="count"] #get-go::before { animation: get-fill var(--get-wait, 5s) linear forwards; }
+#get-card[data-state="count"] #get-go { color: var(--text-primary); }
+#get-card[data-state="ready"] #get-go { background: var(--red); color: #fff; cursor: pointer; }
+#get-card[data-state="ready"] #get-go:hover { background: var(--red-hover); }
+#get-card[data-state="ready"] #get-go::before { display: none; }
+@keyframes get-fill { to { transform: scaleX(1); } }
+.get-note { color: var(--text-muted); font-size: .8rem; margin-top: 14px; text-align: center; }
 
 /* Smartlink: styled as a sponsor card, never like a download button */
 .sponsor-link {

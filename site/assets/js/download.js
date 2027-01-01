@@ -5,7 +5,8 @@
  * download.html                       choose an APK, then the countdown runs
  * download.html?tag=v4.0.0&file=X.apk  the countdown runs straight away
  *
- * The wait in seconds is the data-wait attribute on #dl-card.
+ * The wait is a random number of seconds between data-wait-min and data-wait-max
+ * on #dl-card. It stays the same while the page is open.
  */
 (() => {
   'use strict';
@@ -13,7 +14,9 @@
   const RELEASES = 'https://github.com/MaheshTechnicals/Sealplus/releases/download';
   const $ = id => document.getElementById(id);
   const card = $('dl-card');
-  const wait = Number(card.dataset.wait) || 10;
+  const least = Number(card.dataset.waitMin) || 10;
+  const most  = Math.max(least, Number(card.dataset.waitMax) || least);
+  const wait  = least + Math.floor(Math.random() * (most - least + 1));
 
   let current = null; // { tag, file } being downloaded
   let ticker  = null;

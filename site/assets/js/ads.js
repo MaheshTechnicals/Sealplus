@@ -4,6 +4,7 @@
  *
  * Markup:  <div class="ad-slot" data-ad="leaderboard"></div>
  *   leaderboard  728x90, 468x60 or 320x50, whichever fits the screen
+ *   small        468x60 or 320x50, a second size next to a leaderboard
  *   native       Native Banner (use once per page)
  *   300x250, 160x600, 160x300 ...  that exact banner
  *
@@ -61,6 +62,7 @@
 
   /* Must match the reserved heights in style.css */
   function bannerSize(type) {
+    if (type === 'small') return matchMedia('(min-width: 900px)').matches ? '468x60' : '320x50';
     if (type !== 'leaderboard') return type;
     if (matchMedia('(min-width: 900px)').matches) return '728x90';
     if (matchMedia('(min-width: 600px)').matches) return '468x60';

@@ -28,7 +28,7 @@
 
   <!-- ── Styles ───────────────────────────────────────── -->
   <link rel="preload" href="site/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="site/assets/css/style.css?v=20261228" />
+  <link rel="stylesheet" href="site/assets/css/style.css?v=20270102" />
   <!-- Ads load straight away on this page, so open the connection early -->
   <link rel="preconnect" href="https://bellnewyork.org" />
 
@@ -204,7 +204,7 @@
 
       <!-- ── Timer ────────────────────────────────────── -->
       <div class="dl-wrap">
-        <section id="dl-card" class="card" data-state="pick" data-wait="10" aria-label="Download">
+        <section id="dl-card" class="card" data-state="pick" data-wait-min="10" data-wait-max="30" aria-label="Download">
 
           <div class="dl-pick">
             <h2 class="dl-card-title">Choose your APK <span id="dl-version">v4.1.0</span></h2>
@@ -240,7 +240,7 @@
           </div>
 
         </section>
-        <p class="dl-note">Seal Plus is free. The ads shown during this short wait help pay for its development.</p>
+        <p class="dl-note">Seal Plus is free. The ads shown during this wait help pay for its development.</p>
       </div>
 
       <!-- ── Ad: below the timer ──────────────────────── -->
@@ -292,7 +292,7 @@
           <h2>Download questions</h2>
           <details class="faq-item card">
             <summary class="faq-question">Why is there a countdown?</summary>
-            <div class="faq-answer"><p>It gives the ads on this page time to show. They help fund Seal Plus, which has no paid version. You never have to click an ad to get the file.</p></div>
+            <div class="faq-answer"><p>It gives the ads on this page time to show, and takes between 10 and 30 seconds. The ads help fund Seal Plus, which has no paid version. You never have to click an ad to get the file.</p></div>
           </details>
           <details class="faq-item card">
             <summary class="faq-question">The download did not start. What now?</summary>
@@ -341,8 +341,8 @@
 
   <!-- ── Scripts ──────────────────────────────────────── -->
   <script src="site/assets/js/main.js?v=20261228" defer></script>
-  <script src="site/assets/js/download.js?v=20261228" defer></script>
-  <script src="site/assets/js/ads.js?v=20261223" data-cfasync="false" data-ads data-eager data-social defer></script>
+  <script src="site/assets/js/download.js?v=20270102" defer></script>
+  <script src="site/assets/js/ads.js?v=20270102" data-cfasync="false" data-ads data-eager data-social defer></script>
 
 </body>
 </html>
