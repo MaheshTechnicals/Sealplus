@@ -54,6 +54,7 @@ import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.page.proxy.ProxyPickerDialog
+import com.junkfood.seal.util.LocalNetwork
 import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.makeToast
 import java.net.URLEncoder
@@ -156,6 +157,14 @@ fun BrowserPage(
                         )
                     if (result == SnackbarResult.ActionPerformed && overlay == null)
                         overlay = Overlay.ChooseProxy
+                }
+            }
+
+            override fun askForHomeNetwork(tab: BrowserTab, url: String) {
+                LocalNetwork.askAgain()
+                scope.launch {
+                    if (LocalNetwork.ask()) tab.webView?.loadUrl(url)
+                    else context.makeToast(R.string.needs_home_network)
                 }
             }
 

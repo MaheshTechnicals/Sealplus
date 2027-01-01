@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.junkfood.seal.ui.common.LocalDarkTheme
+import com.junkfood.seal.ui.common.LocalNetworkPrompt
 import com.junkfood.seal.ui.common.SettingsProvider
 import com.junkfood.seal.ui.common.StoragePermissionEffect
 import com.junkfood.seal.ui.common.ThemedToastHost
@@ -105,6 +106,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 else -> {
                                     StoragePermissionEffect()
+                                    LocalNetworkPrompt()
                                     AppEntry(dialogViewModel = dialogViewModel)
                                 }
                             }

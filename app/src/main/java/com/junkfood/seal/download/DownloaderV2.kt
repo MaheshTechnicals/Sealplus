@@ -36,6 +36,7 @@ import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileKind
 import com.junkfood.seal.util.FileUtil
+import com.junkfood.seal.util.LocalNetwork
 import com.junkfood.seal.util.MAX_CONCURRENT_DOWNLOADS
 import com.junkfood.seal.util.NotificationUtil
 import com.junkfood.seal.util.PreferenceUtil
@@ -625,6 +626,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
     override fun resume(task: Task): Boolean = task.resumeImpl()
 
     override fun restart(task: Task) {
+        LocalNetwork.askAgain()
         // Its settings are from before the user signed in, or turned the cookies on.
         if (task.stateOrNull?.downloadState?.needsSignIn(task.url) == true && COOKIES.getBoolean()) {
             SiteAccess.setSignedIn(task.url)

@@ -409,6 +409,7 @@ object DownloadUtil {
      */
     private fun executeForInfo(request: YoutubeDLRequest, taskKey: String?): YoutubeDLResponse {
         val url = request.buildCommand().last()
+        requireNetworkOf(url)
         var firstError: YoutubeDLException? = null
         try {
             while (true) {
@@ -439,6 +440,11 @@ object DownloadUtil {
         } finally {
             request.deleteCookiesFile()
         }
+    }
+
+    /** Waits for the answer of the user if Android does not let the app reach [url] yet. */
+    private fun requireNetworkOf(url: String) {
+        if (!runBlocking { LocalNetwork.allowsLink(url) }) throw YoutubeDLException(LocalNetwork.REFUSED)
     }
 
     /** What to tell the user after everything has failed. */
@@ -1661,6 +1667,7 @@ object DownloadUtil {
                         ?: return Result.failure(
                             Throwable(context.getString(R.string.fetch_info_error_msg))
                         )
+            runCatching { requireNetworkOf(url) }.onFailure { return Result.failure(it) }
             val isWholePlaylist = videoInfo.type == "playlist"
             val subtitleCodes =
                 if (subtitlesOnly && !isWholePlaylist)
@@ -2077,6 +2084,7 @@ object DownloadUtil {
         isWanted: () -> Boolean = { true },
         progressCallback: ((Float, Long, String) -> Unit)?,
     ): Result<List<String>> {
+        runCatching { requireNetworkOf(firstLink) }.onFailure { return Result.failure(it) }
         val tempDir = FileUtil.getTaskTempDir(taskId)
         val infoFile = File.createTempFile("file-", ".json", context.cacheDir)
         val oldBytes = tempDir.sizeOfAllFiles()
@@ -2132,6 +2140,8 @@ object DownloadUtil {
                 put("url", url)
                 // yt-dlp refuses all endings that are not for media. The name does not come from here.
                 put("ext", UNKNOWN_FILE)
+                // For assets/fast_ytdlp.py, which does not have to ask for it then.
+                if (size != null) put("known_size", size)
                 put("extractor", "generic")
                 put("extractor_key", "Generic")
             }
@@ -2140,8 +2150,6 @@ object DownloadUtil {
     /** The ending that yt-dlp gives to a file when it does not know what it is. */
     internal const val UNKNOWN_FILE = "unknown_video"
 
-                // For assets/fast_ytdlp.py, which does not have to ask for it then.
-                if (size != null) put("known_size", size)
     /** [name] with nothing that means something in a template. "$$" is a "$" there. */
     internal fun templateOf(name: String): String = name.replace("%", "%%").replace("$", "$$")
 
@@ -2444,6 +2452,7 @@ object DownloadUtil {
         progressCallback: ((Float, Long, String) -> Unit),
     ): Result<YoutubeDLResponse> {
         val urlList = urlString.split(Regex("[\n ]")).filter { it.isNotBlank() }
+        runCatching { urlList.forEach(::requireNetworkOf) }.onFailure { return Result.failure(it) }
         // One file per task: two commands can run at the same time.
         val templateFile =
             runCatching {

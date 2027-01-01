@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **No Waiting at the End** — When the last connection hangs or is slow, another one takes over its work
 * **Room First** — The space for the whole file is taken at the beginning. If the phone is full, the app says so at once and not at 90%
 
+### 🏠 Your Home Network on Android 17
+* **Media Servers Open Again** — Android 17 blocks every address at home, such as `http://192.168.1.10:8096`, until the user allows it. Seal Plus now asks when you open or download something from there, or use a proxy there, and never before. After "Allow", the page or the download goes on by itself
+
 ### 🗂️ Browser Tabs
 
 * **They Stay Until You Close Them** — All tabs are there again when you come back to the browser, also after the app was closed. In incognito mode they are only kept while the app is open. "Close all" is in the list of tabs

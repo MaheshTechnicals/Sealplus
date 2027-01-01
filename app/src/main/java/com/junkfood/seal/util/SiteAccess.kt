@@ -17,6 +17,8 @@ object SiteAccess {
         SignIn,
         /** X says the same about a post without a video and about a video that it hides from guests. */
         MaybeSignIn,
+        /** Android has to let the app into the home network. See [LocalNetwork]. */
+        HomeNetwork,
         /** The site refuses the country. See [CountryAccess]. */
         OtherCountry,
         /** The proxy that is set does not work. */
@@ -55,6 +57,7 @@ object SiteAccess {
     fun needOf(message: String?, url: String = ""): Need? =
         when {
             message == null -> null
+            message.contains(LocalNetwork.PERMISSION) -> Need.HomeNetwork
             url.isNotEmpty() && CountryAccess.isProxyUnwelcome(url, message) -> Need.OtherProxy
             message.contains("--video-password") -> Need.VideoPassword
             message.contains("--username") -> Need.Login

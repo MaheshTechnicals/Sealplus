@@ -23,6 +23,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.junkfood.seal.ui.common.LocalDarkTheme
+import com.junkfood.seal.ui.common.LocalNetworkPrompt
 import com.junkfood.seal.ui.common.SettingsProvider
 import com.junkfood.seal.ui.common.StoragePermissionEffect
 import com.junkfood.seal.ui.common.ThemedToastHost
@@ -111,6 +112,7 @@ class QuickDownloadActivity : AppCompatActivity() {
                     isHighContrastModeEnabled = LocalDarkTheme.current.isHighContrastModeEnabled,
                 ) {
                     StoragePermissionEffect()
+                    LocalNetworkPrompt()
 
                     var preferences by remember {
                         mutableStateOf(DownloadUtil.DownloadPreferences.createFromPreferences())

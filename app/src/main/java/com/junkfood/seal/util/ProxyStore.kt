@@ -7,6 +7,7 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -135,6 +136,9 @@ object ProxyStore {
     /** Returns [proxy] with the country in which sites see it. Does not save it. Blocks. */
     fun test(proxy: SavedProxy): Result<SavedProxy> =
         runCatching {
+            // Otherwise the test only ends after a long time, without a reason.
+            val isReachable = LocalNetwork.isAllowed || !LocalNetwork.isHomeName(proxy.address.host)
+            if (!isReachable) throw IOException(LocalNetwork.REFUSED)
             val start = System.nanoTime()
             val country = CountryAccess.countryOf(proxy.address)
             proxy.copy(country = country, works = true, millis = (System.nanoTime() - start) / 1_000_000)
@@ -147,6 +151,7 @@ internal fun Context.proxyErrorText(error: Throwable): String {
     return when {
         message.contains("407") || message.contains("authentication", ignoreCase = true) ||
             message.contains("SOCKS: ", ignoreCase = true) -> getString(R.string.proxy_wrong_account)
+        message == LocalNetwork.REFUSED -> getString(R.string.needs_home_network)
         else -> getString(R.string.proxy_fails, message.ifEmpty { error.javaClass.simpleName })
     }
 }

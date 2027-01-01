@@ -120,6 +120,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
+import com.junkfood.seal.util.LocalNetwork
 import com.junkfood.seal.util.SiteAccess
 import com.junkfood.seal.util.TEMPLATE_ID
 import com.junkfood.seal.util.forType
@@ -243,7 +244,14 @@ private fun ErrorPage(
         )
         val need = remember(state) { SiteAccess.needOf(state.throwable.message, url) }
         // The app says it in its own words then.
-        if (need != SiteAccess.Need.OtherCountry) {
+        if (need == SiteAccess.Need.HomeNetwork) {
+            Text(
+                text = stringResource(R.string.needs_home_network) + ". " + stringResource(R.string.needs_home_network_hint),
+                modifier = Modifier.padding(horizontal = PageMargin).padding(bottom = 16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (need != SiteAccess.Need.OtherCountry) {
             Text(
                 text = state.throwable.message.toString(),
                 modifier =
@@ -272,7 +280,7 @@ private fun ErrorPage(
                 need = need,
                 onSignIn = if (onSignIn != null && signInPage != null) ({ onSignIn(signInPage) }) else null,
             )
-        } else if (need != null && url.isNotEmpty()) {
+        } else if (need != null && need != SiteAccess.Need.HomeNetwork && url.isNotEmpty()) {
             AccessFields(
                 need = need,
                 userName = userName,
@@ -303,6 +311,7 @@ private fun ErrorPage(
             Button(
                 modifier = Modifier.weight(1f),
                 onClick = {
+                    LocalNetwork.askAgain()
                     when {
                         password.isEmpty() -> {}
                         need == SiteAccess.Need.VideoPassword ->

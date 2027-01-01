@@ -280,6 +280,7 @@ fun QueuedDownloadRow(
             SiteAccess.Need.SignIn -> R.string.needs_sign_in to R.string.needs_sign_in_hint
             SiteAccess.Need.MaybeSignIn ->
                 R.string.maybe_needs_sign_in to R.string.maybe_needs_sign_in_hint
+            SiteAccess.Need.HomeNetwork -> R.string.needs_home_network to R.string.needs_home_network_hint
             SiteAccess.Need.OtherCountry ->
                 R.string.needs_other_country to R.string.needs_other_country_hint
             SiteAccess.Need.WorkingProxy ->
@@ -288,8 +289,8 @@ fun QueuedDownloadRow(
             null -> null
         }?.let { (what, hint) -> stringResource(what) + ". " + stringResource(hint) }
             ?: pageWithNewLink?.let { stringResource(R.string.file_link_expired) }
-            ?: remember(errorMessage) { errorSummary(errorMessage) }
             ?: errorMessage?.takeIf { "No space left" in it }?.let { stringResource(R.string.no_space_left) }
+            ?: remember(errorMessage) { errorSummary(errorMessage) }
     // A live stream cannot be paused, only ended.
     val isRecording = (downloadState as? Task.DownloadState.Running)?.stage == Stage.Live
     val canRetry =

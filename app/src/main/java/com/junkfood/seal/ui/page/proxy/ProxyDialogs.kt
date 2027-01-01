@@ -60,6 +60,7 @@ import com.junkfood.seal.ui.page.settings.DialogDescription
 import com.junkfood.seal.ui.theme.sealColors
 import com.junkfood.seal.util.CountryAccess
 import com.junkfood.seal.util.ProxyAddress
+import com.junkfood.seal.util.LocalNetwork
 import com.junkfood.seal.util.ProxyStore
 import com.junkfood.seal.util.ProxySwitch
 import com.junkfood.seal.util.SavedProxy
@@ -138,6 +139,8 @@ fun ProxyEditDialog(
         isTesting = true
         scope.launch {
             val candidate = proxy?.copy(address = current) ?: SavedProxy(address = current)
+            LocalNetwork.askAgain()
+            LocalNetwork.allows(current.host)
             val outcome = withContext(Dispatchers.IO) { ProxyStore.test(candidate) }
             isTesting = false
             tested = current to outcome
@@ -369,6 +372,10 @@ private fun downloadIfLink(text: String): String {
 /** Tests all of [proxies], a few at a time, and saves each result. Returns how many work. */
 internal suspend fun testAndSave(proxies: List<SavedProxy>): Int =
     withContext(Dispatchers.IO) {
+        proxies.firstOrNull { LocalNetwork.isHomeName(it.address.host) }?.let {
+            LocalNetwork.askAgain()
+            LocalNetwork.allows(it.address.host)
+        }
         val limit = Semaphore(5)
         proxies
             // One that is in the list already stays as it is until it has been tested.

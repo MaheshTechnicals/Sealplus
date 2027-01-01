@@ -83,6 +83,8 @@ object ProxySwitch {
         connecting.value = wanted.id
         connection =
             App.applicationScope.launch(Dispatchers.IO) {
+                LocalNetwork.askAgain()
+                LocalNetwork.allows(wanted.address.host)
                 val error = if (isTested) null else test(wanted).exceptionOrNull()
                 val working =
                     when {
@@ -124,6 +126,8 @@ object ProxySwitch {
         val proxy = active ?: return null
         check?.takeIf { it.isActive }?.let { return it }
         if (connecting.value != null || !PreferenceUtil.isNetworkAvailable()) return null
+        // It is not broken. The next download asks the user.
+        if (!LocalNetwork.isAllowed && LocalNetwork.isHomeName(proxy.address.host)) return null
         val job =
             App.applicationScope.launch(Dispatchers.IO) {
                 if (test(proxy).isSuccess) return@launch

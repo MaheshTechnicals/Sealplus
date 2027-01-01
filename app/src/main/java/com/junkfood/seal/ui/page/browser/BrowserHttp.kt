@@ -2,6 +2,7 @@ package com.junkfood.seal.ui.page.browser
 
 import android.webkit.CookieManager
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.LocalNetwork
 import com.junkfood.seal.util.SwitchedClient
 import java.util.concurrent.TimeUnit
 import okhttp3.Cookie
@@ -59,10 +60,8 @@ internal object BrowserHttp {
         return !isLocalHost(host) || host == pageUrl.toHttpUrlOrNull()?.host
     }
 
-    internal fun isLocalHost(host: String): Boolean =
-        host == "localhost" || host.endsWith(".local") || host == "::1" ||
-            Regex("(127|10|192\\.168|169\\.254|172\\.(1[6-9]|2\\d|3[01]))\\..*|f[cd][0-9a-f]{2}:.*|fe80:.*")
-                .matches(host)
+    private fun isLocalHost(host: String): Boolean =
+        LocalNetwork.isThisPhone(host) || LocalNetwork.isHomeName(host)
 }
 
 internal fun Request.Builder.asPage(referer: String, origin: String, userAgent: String) = apply {

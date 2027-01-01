@@ -59,6 +59,9 @@ internal interface BrowserHost : PagePrompts {
     fun offerProxy(tab: BrowserTab)
 
     fun offerFile(file: FileToDownload)
+
+    /** Android has stopped [url], which is in the home network, because the user has not allowed it yet. */
+    fun askForHomeNetwork(tab: BrowserTab, url: String)
 }
 
 internal data class LongPressTarget(
@@ -633,6 +636,10 @@ private class TabWebViewClient(private val tab: BrowserTab, private val host: Br
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (!request.isForMainFrame) return
+        if (error.description?.contains("LOCAL_NETWORK") == true) {
+            host.askForHomeNetwork(tab, request.url.toString())
+            return
+        }
         val guess = tab.guessedUrl
         tab.guessedUrl = null
         if (guess != null && request.url.toString().removeSuffix("/") == guess.removeSuffix("/")) {
