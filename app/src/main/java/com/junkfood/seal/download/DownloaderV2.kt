@@ -48,6 +48,8 @@ import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.YtDlpProcess
 import com.junkfood.seal.util.fileNameIn
 import com.junkfood.seal.util.subtitlesToDownload
+import com.junkfood.seal.util.songOf
+import com.junkfood.seal.util.withSong
 import com.yausername.youtubedl_android.YoutubeDL
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.collections.set
@@ -891,8 +893,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     }
                     .onSuccess {
                         retryCountMap.remove(id)
+                        val song = preferences.songOf(it)
                         val newViewState =
-                            Task.ViewState.fromVideoInfo(it).run {
+                            Task.ViewState.fromVideoInfo(it.withSong(song)).run {
                                 if (preferences.subtitlesOnly) withoutMedia() else this
                             }
                         updateState { state ->
@@ -906,7 +909,9 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                                         // Keep a caller-supplied name (e.g. the browser page title)
                                         // instead of the URL-derived title from the site, so the card
                                         // shows the real name throughout.
-                                        title = preferences.newTitle.ifEmpty { newViewState.title },
+                                        title =
+                                            if (song != null) newViewState.title
+                                            else preferences.newTitle.ifEmpty { newViewState.title },
                                         // Keep the page thumbnail when the site gives none (direct files).
                                         thumbnailUrl =
                                             newViewState.thumbnailUrl?.takeIf { t -> t.isNotBlank() }

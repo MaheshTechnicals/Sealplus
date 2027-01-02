@@ -38,6 +38,7 @@ import com.yausername.youtubedl_android.YoutubeDLResponse
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -316,6 +317,16 @@ object DownloadUtil {
     /** Crops the thumbnail to a centred square. Only the thumbnail step gets it, not the audio. */
     private const val CROP_ARTWORK_PPA =
         """ThumbnailsConvertor+ffmpeg_o:-vf "crop='min(iw,ih)':'min(iw,ih)'""""
+
+    /**
+     * ffmpeg gets [picture] in front of the one of the site, and takes the first. So yt-dlp needs to
+     * know nothing about it. The options at the end are for the picture of the site, as before.
+     */
+    private fun ownCoverArguments(picture: String): List<String> =
+        listOf(
+            "ThumbnailsConvertor+ffmpeg_i1:-i '$picture' -f image2 -pattern_type none",
+            "ThumbnailsConvertor+ffmpeg_o:-map 0:v:0",
+        )
 
     @CheckResult
     fun getPlaylistOrVideoInfo(
@@ -710,6 +721,10 @@ object DownloadUtil {
         val subtitlesOnly: Boolean = false,
         /** "01 - Title". Only counts when the downloads of a playlist are made. */
         val numberPlaylistFiles: Boolean = false,
+        /** What the user has entered for this sound file. */
+        val song: SongDetails? = null,
+        /** Takes the title and the artist out of the name of the video. See [songOf]. */
+        val cleanSongNames: Boolean = false,
     ) {
         companion object {
             val EMPTY =
@@ -804,6 +819,7 @@ object DownloadUtil {
                     maxDownloadRate = PreferenceUtil.getMaxDownloadRate(),
                     privateDirectory = PRIVATE_DIRECTORY.getBoolean(),
                     cropArtwork = CROP_ARTWORK.getBoolean(),
+                    cleanSongNames = SONG_DETAILS.getInt() != SONG_AS_ON_SITE,
                     sdcard = SDCARD_DOWNLOAD.getBoolean(),
                     sdcardUri = SDCARD_URI.getString(),
                     embedThumbnail = EMBED_THUMBNAIL.getBoolean(),
@@ -1378,6 +1394,7 @@ object DownloadUtil {
         preferences: DownloadPreferences,
         playlistTitle: String?,
         playlistItem: Int,
+        song: SongDetails?,
     ): YoutubeDLRequest =
         this.apply {
             with(preferences) {
@@ -1423,18 +1440,26 @@ object DownloadUtil {
                     }
                 }
 
-                if (embedMetadata) {
+                // What was entered by hand is wanted in the file.
+                if (embedMetadata || this.song != null) {
                     addOption("--embed-metadata")
                     addOption("--embed-thumbnail")
-                    if (cropArtwork) {
-                        // Cropping happens while converting, so a JPG has to be converted as well.
-                        addOption("--convert-thumbnails", "jpg>png/jpg")
-                        addOption("--ppa", CROP_ARTWORK_PPA)
-                    } else {
-                        addOption("--convert-thumbnails", "jpg")
+                    val cover =
+                        song?.usableCover
+                            ?: if (cropArtwork) SongDetails.Cover.Square else SongDetails.Cover.Original
+                    // Both changes happen while converting, so a JPG has to be converted as well.
+                    addOption(
+                        "--convert-thumbnails",
+                        if (cover == SongDetails.Cover.Original) "jpg" else "jpg>png/jpg",
+                    )
+                    when (cover) {
+                        SongDetails.Cover.Original -> {}
+                        SongDetails.Cover.Square -> addOption("--ppa", CROP_ARTWORK_PPA)
+                        SongDetails.Cover.Own ->
+                            ownCoverArguments(song!!.ownCover).forEach { addOption("--ppa", it) }
                     }
                 }
-                addOption("--parse-metadata", "%(release_year,upload_date)s:%(meta_date)s")
+                addOption("--parse-metadata", "%(release_year,upload_date|)s:%(meta_date)s")
 
                 if (playlistItem != 0 && !playlistTitle.isNullOrEmpty()) {
                     // The item is downloaded by its own link, so yt-dlp does not know the playlist.
@@ -1674,6 +1699,7 @@ object DownloadUtil {
                         )
             runCatching { requireNetworkOf(url) }.onFailure { return Result.failure(it) }
             val isWholePlaylist = videoInfo.type == "playlist"
+            val song = if (subtitlesOnly) null else songOf(videoInfo)
             val subtitleCodes =
                 if (subtitlesOnly && !isWholePlaylist)
                     videoInfo.subtitlesToDownload(subtitleLanguage, autoSubtitle, autoTranslatedSubtitles)
@@ -1825,6 +1851,7 @@ object DownloadUtil {
                             preferences = downloadPreferences,
                             playlistTitle = videoInfo.playlist,
                             playlistItem = playlistItem,
+                            song = song,
                         )
                     } else {
                         if (privateDirectory) pathBuilder.append(App.privateDownloadDir)
@@ -1864,7 +1891,9 @@ object DownloadUtil {
                             "*%d-%d".format(locale = Locale.US, it.start, it.end),
                         )
                     }
-                    if (newTitle.isNotEmpty()) {
+                    if (song != null) {
+                        addSongDetails(song, outputTemplate, isInPlaylist = playlistItem != 0)
+                    } else if (newTitle.isNotEmpty()) {
                         addCommands(
                             listOf("--replace-in-metadata", "title", ".+", newTitle.asReplacement())
                         )
@@ -1885,7 +1914,11 @@ object DownloadUtil {
                         if (splitByChapter) {
                             OUTPUT_TEMPLATE_SPLIT
                         } else if (videoClips.isEmpty()) {
-                            outputTemplate
+                            if (song == null) outputTemplate
+                            else {
+                                val folder = File(pathBuilder.toString(), outputBuilder.toString())
+                                songTemplate(outputTemplate, song, folder.takeUnless { sdcard }, taskId)
+                            }
                         } else {
                             OUTPUT_TEMPLATE_CLIPS
                         }
@@ -2367,6 +2400,50 @@ object DownloadUtil {
         addCommands(listOf("--replace-in-metadata", name, "^.*$", value.asReplacement()))
     }
 
+    /** The names for the file and for what a player shows. Both come from other fields otherwise. */
+    private fun YoutubeDLRequest.addSongDetails(
+        song: SongDetails,
+        template: String,
+        isInPlaylist: Boolean,
+    ) {
+        song.fieldsFor(template).forEach { (name, value) -> setField(name, value) }
+        setTag("title", song.title)
+        setTag("artist", song.artist)
+        setTag("album_artist", song.artist)
+        // In a playlist, that is the album.
+        if (song.album.isNotBlank()) setTag("album", song.album)
+        else if (!isInPlaylist) setTag("album", song.title)
+        // The text below the video, its link and everyone who had a part in it.
+        listOf("description", "synopsis", "comment", "purl", "composer").forEach { setTag(it, "") }
+    }
+
+    /** The songs of this run of the app, and the tasks that they belong to. */
+    private val songFiles = ConcurrentHashMap<String, String>()
+
+    /**
+     * [template] without the id of the video: "Artist - Title". The id stays if there is another file
+     * with that name in [folder], because yt-dlp would take that one for the finished download.
+     */
+    internal fun songTemplate(template: String, song: SongDetails, folder: File?, taskId: String): String {
+        val withoutId = template.removeSuffix(" $ID$EXTENSION")
+        if (withoutId == template || '/' in template) return template
+        // yt-dlp replaces some characters.
+        fun String.letters() = lowercase().filter(Char::isLetterOrDigit)
+        val name = song.fieldsFor(template).getValue("title").letters()
+        val owner = songFiles.putIfAbsent("$folder/$name", taskId)
+        val isTaken =
+            name.isEmpty() ||
+                owner != null && owner != taskId ||
+                folder?.list().orEmpty().any { it.substringBeforeLast('.').letters() == name }
+        return if (isTaken) template else withoutId + EXTENSION
+    }
+
+    /** What is written into the file as [name]. With an empty [value], nothing is. */
+    private fun YoutubeDLRequest.setTag(name: String, value: String) {
+        if (value.isNotBlank()) setField("meta_$name", value)
+        else addOption("--parse-metadata", ":(?P<meta_$name>)")
+    }
+
     /** yt-dlp reads "\" in a replacement text as the start of a regex group. */
     private fun String.asReplacement(): String = replace("\\", "\\\\")
 
@@ -2382,8 +2459,9 @@ object DownloadUtil {
         group: DownloadGroup? = null,
     ): Result<List<String>> =
         preferences.run {
+            val song = songOf(videoInfo)
             val fileName =
-                preferences.newTitle.ifEmpty {
+                song?.fileTitle ?: preferences.newTitle.ifEmpty {
                     videoInfo.filename
                         ?: videoInfo.requestedDownloads?.firstOrNull()?.filename
                         ?: videoInfo.title
@@ -2391,7 +2469,9 @@ object DownloadUtil {
 
             Log.d(TAG, "onFinishDownloading: $fileName")
             // History shows the name the file was saved with (e.g. the page title for browser downloads).
-            val videoInfo = if (newTitle.isNotEmpty()) videoInfo.copy(title = newTitle) else videoInfo
+            val videoInfo =
+                if (song == null && newTitle.isNotEmpty()) videoInfo.copy(title = newTitle)
+                else videoInfo.withSong(song)
             if (sdcard) {
                 moveFilesToSdcard(
                         sdcardUri = sdcardUri,

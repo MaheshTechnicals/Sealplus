@@ -105,6 +105,13 @@ private const val OLD_GRADIENT_DARK = "gradient_dark_mode"
 const val DISABLE_PREVIEW = "disable_preview"
 const val PRIVATE_DIRECTORY = "private_directory"
 const val CROP_ARTWORK = "crop_artwork"
+
+/** What happens to the title and the artist of a song. */
+const val SONG_DETAILS = "song_details"
+const val SONG_AS_ON_SITE = 0
+const val SONG_CLEAN = 1
+/** The user changes them before the download. Where nobody can be asked, this is [SONG_CLEAN]. */
+const val SONG_EDIT = 2
 const val EMBED_THUMBNAIL = "embed_thumbnail"
 const val FORMAT_SELECTION = "format_selection"
 const val VIDEO_CLIP = "video_clip"

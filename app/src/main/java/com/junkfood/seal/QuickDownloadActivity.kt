@@ -36,6 +36,7 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Ac
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.SelectionState
 import com.junkfood.seal.ui.page.downloadv2.configure.FormatPage
 import com.junkfood.seal.ui.page.downloadv2.configure.PlaylistSelectionPage
+import com.junkfood.seal.ui.page.downloadv2.configure.SongPage
 import com.junkfood.seal.ui.page.downloadv2.configure.SubtitlePage
 import com.junkfood.seal.ui.page.share.ShareLinkDialog
 import com.junkfood.seal.ui.theme.SealTheme
@@ -173,6 +174,15 @@ class QuickDownloadActivity : AppCompatActivity() {
                     when (selectionState) {
                         is SelectionState.FormatSelection ->
                             FormatPage(
+                                state = selectionState,
+                                onDismissRequest = {
+                                    viewModel.postAction(Action.Reset)
+                                    this.finish()
+                                },
+                            )
+
+                        is SelectionState.SongSelection ->
+                            SongPage(
                                 state = selectionState,
                                 onDismissRequest = {
                                     viewModel.postAction(Action.Reset)

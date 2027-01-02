@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.component
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -96,6 +97,7 @@ fun FormatVideoPreview(
     isClippingVideo: Boolean,
     isClippingAvailable: Boolean = false,
     isSplitByChapterAvailable: Boolean = false,
+    @StringRes renameText: Int = R.string.rename,
     onRename: () -> Unit = {},
     onOpenThumbnail: () -> Unit = {},
     onClippingToggled: () -> Unit = {},
@@ -125,7 +127,7 @@ fun FormatVideoPreview(
             }
         }
         MoreMenu { close ->
-            SealMenuItem(stringResource(R.string.rename), Icons.Outlined.Edit) {
+            SealMenuItem(stringResource(renameText), Icons.Outlined.Edit) {
                 close()
                 onRename()
             }

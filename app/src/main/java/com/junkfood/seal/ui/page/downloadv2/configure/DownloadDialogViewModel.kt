@@ -44,6 +44,11 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         data class FormatSelection(val info: VideoInfo, val audioOnly: Boolean) : SelectionState
 
         data class SubtitleSelection(val info: VideoInfo) : SelectionState
+
+        data class SongSelection(
+            val info: VideoInfo,
+            val preferences: DownloadUtil.DownloadPreferences,
+        ) : SelectionState
     }
 
     sealed interface SheetState {
@@ -84,6 +89,12 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         data class FetchFormats(
             val url: String,
             val audioOnly: Boolean,
+            val preferences: DownloadUtil.DownloadPreferences,
+        ) : Action
+
+        /** The preset decides about the format, the user about the names and the cover. */
+        data class EditSong(
+            val url: String,
             val preferences: DownloadUtil.DownloadPreferences,
         ) : Action
 
@@ -176,6 +187,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 is Action.ProceedWithURLs -> proceedWithUrls(this)
                 is Action.FetchFormats -> fetchFormat(this)
                 is Action.FetchPlaylist -> fetchPlaylist(this)
+                is Action.EditSong -> editSong(this)
                 is Action.DownloadWithPreset -> downloadWithPreset(urlList, preferences)
                 is Action.RunCommand -> runCommand(url, template, preferences)
                 Action.HideSheet -> {
@@ -241,6 +253,14 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         }
     }
 
+    private fun editSong(action: Action.EditSong) {
+        val (url, preferences) = action
+        val taskKey = "EditSong_$url"
+        fetch(action, url, preferences, taskKey) {
+            DownloadUtil.fetchVideoInfoFromUrl(url = url, preferences = preferences, taskKey = taskKey)
+        }
+    }
+
     /** Shows the loading page while [block] runs, then opens the page for its result. */
     private fun fetch(
         action: Action,
@@ -265,7 +285,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 // The user may have closed the sheet or opened another link by now.
                 if ((sheetState as? SheetState.Loading)?.job != coroutineContext[Job]) return@launch
                 result
-                    .onSuccess { info -> onInfoFetched(url, preferences, info) }
+                    .onSuccess { info -> onInfoFetched(action, url, preferences, info) }
                     .onFailure { th ->
                         if (th !is YoutubeDL.CanceledException && th !is CancellationException) {
                             mSheetStateFlow.update { SheetState.Error(action, throwable = th) }
@@ -276,6 +296,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     }
 
     private fun onInfoFetched(
+        action: Action,
         url: String,
         preferences: DownloadUtil.DownloadPreferences,
         info: YoutubeDLInfo,
@@ -302,6 +323,9 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 when {
                     info.type == "playlist" ->
                         fetchPlaylist(Action.FetchPlaylist(url, preferences))
+
+                    action is Action.EditSong ->
+                        showSelection(SelectionState.SongSelection(info, preferences))
 
                     preferences.subtitlesOnly && !info.hasSubtitles ->
                         mSheetStateFlow.update {

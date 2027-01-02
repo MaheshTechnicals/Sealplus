@@ -80,7 +80,7 @@ Get the APK from **[sealplus.in/download](https://sealplus.in/download.html)** o
 ### Music and audio: MP3, M4A and Opus
 
 - Save only the sound of a video, or convert it to MP3
-- Cover picture, title and artist are written into the file
+- Cover picture, title and artist are written into the file. Change them before the download, or let the app turn "Artist - Song (Official Video)" into a clean song by itself
 - Whole playlists and albums from sites such as YouTube Music, SoundCloud and Bandcamp
 
 ### Browser with a built-in video downloader

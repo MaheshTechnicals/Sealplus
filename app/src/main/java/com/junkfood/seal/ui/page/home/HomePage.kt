@@ -115,6 +115,7 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Action
 import com.junkfood.seal.ui.page.downloadv2.configure.FormatPage
 import com.junkfood.seal.ui.page.downloadv2.configure.PlaylistSelectionPage
+import com.junkfood.seal.ui.page.downloadv2.configure.SongPage
 import com.junkfood.seal.ui.page.downloadv2.configure.SubtitlePage
 import com.junkfood.seal.ui.page.proxy.ProxyButton
 import com.junkfood.seal.ui.page.proxy.ProxyPickerDialog
@@ -937,6 +938,12 @@ fun HomePage(
                 )
             }
         
+        is DownloadDialogViewModel.SelectionState.SongSelection ->
+            SongPage(
+                state = selectionState,
+                onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
+            )
+
         is DownloadDialogViewModel.SelectionState.SubtitleSelection ->
             SubtitlePage(
                 state = selectionState,

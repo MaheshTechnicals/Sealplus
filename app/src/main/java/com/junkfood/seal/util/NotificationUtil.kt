@@ -377,11 +377,6 @@ object NotificationUtil {
         return null
     }
 
-    private fun Bitmap.centerSquare(): Bitmap {
-        val side = minOf(width, height)
-        return Bitmap.createBitmap(this, (width - side) / 2, (height - side) / 2, side, side)
-    }
-
     private fun sizeText(bytes: Long) = shortSizeText(context, bytes)
 
     fun showFinished(notificationId: Int, title: String, path: String?, thumbnailUrl: String?) {

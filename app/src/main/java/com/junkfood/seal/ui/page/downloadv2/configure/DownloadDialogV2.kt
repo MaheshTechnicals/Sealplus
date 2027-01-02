@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.junkfood.seal.App
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.HapticFeedback.longPressHapticFeedback
+import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.common.motion.materialSharedAxisX
 import com.junkfood.seal.ui.component.DownloadButton
 import com.junkfood.seal.ui.component.LoadingSpinner
@@ -118,6 +119,8 @@ import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.ProxySwitch
+import com.junkfood.seal.util.SONG_DETAILS
+import com.junkfood.seal.util.SONG_EDIT
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.LocalNetwork
@@ -229,6 +232,7 @@ private fun ErrorPage(
             when (this) {
                 is Action.FetchFormats -> url
                 is Action.FetchPlaylist -> url
+                is Action.EditSong -> url
                 else -> {
                     // Gracefully handle any non-fetch action that ends up in Error state —
                     // show an empty URL rather than crashing. Log for diagnostics.
@@ -660,6 +664,8 @@ private fun ConfigurePage(
     // A playlist always uses the preset. The choice for other downloads stays as it was.
     val usePreset = !useFormatSelection || selectedType == Playlist
     val canProceed = selectedType in config.typeEntries
+    var songChoice by SONG_DETAILS.intState
+    val editsSong = usePreset && selectedType == Audio && songChoice == SONG_EDIT
 
     val proxy by activeProxy()
     LaunchedEffect(url, selectedType, preferences, proxy?.address) {
@@ -763,13 +769,20 @@ private fun ConfigurePage(
             if (selectedType != Command && selectedType != Subtitles && usePreset) {
                 FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
             }
+            if (selectedType == Audio) {
+                SongChoice(choice = songChoice) {
+                    songChoice = it
+                    SONG_DETAILS.updateInt(it)
+                    onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
+                }
+            }
             moreOptions(selectedType)
             ProxyChoice()
         }
         ActionButtons(
             canProceed = canProceed,
             selectedType = selectedType,
-            useFormatSelection = !usePreset,
+            useFormatSelection = !usePreset || editsSong,
             onCancel = { onActionPost(Action.HideSheet) },
             onDownload = {
                 if (selectedType != Subtitles) EXTRACT_AUDIO.updateBoolean(selectedType == Audio)
@@ -801,6 +814,8 @@ private fun ConfigurePage(
                         // The next page offers the type that was used last.
                         Action.FetchPlaylist(url = url, preferences = preferences)
                     )
+                } else if (editsSong) {
+                    onActionPost(Action.EditSong(url = url, preferences = preferences.forType(Audio)))
                 } else {
                     onActionPost(
                         Action.FetchFormats(
@@ -878,6 +893,14 @@ fun ConfigurePagePlaylistVariant(
             if (selectedType != Subtitles) {
                 FormatSorting(preferences = preferences, onPreferencesUpdate = onPreferencesUpdate)
             }
+            if (selectedType == Audio) {
+                var songChoice by SONG_DETAILS.intState
+                SongChoice(choice = songChoice, canEdit = false) {
+                    songChoice = it
+                    SONG_DETAILS.updateInt(it)
+                    onPreferencesUpdate(DownloadUtil.DownloadPreferences.createFromPreferences())
+                }
+            }
             AdditionalSettings(
                 preference = preferences,
                 selectedType = selectedType,
@@ -913,6 +936,25 @@ fun ConfigurePagePlaylistVariant(
             },
             onFetchInfo = { throw IllegalStateException() },
             onTaskStart = { throw IllegalStateException() },
+        )
+    }
+}
+
+/** Whether the names of a song stay as they are, are cleaned, or can be changed first. */
+@Composable
+private fun SongChoice(choice: Int, canEdit: Boolean = true, onChange: (Int) -> Unit) {
+    var showDialog by remember { mutableStateOf(false) }
+    OptionRow(
+        title = stringResource(R.string.song_details),
+        description = songChoiceText(choice, canEdit),
+        modifier = Modifier.clickable { showDialog = true },
+    )
+    if (showDialog) {
+        SongChoiceDialog(
+            choice = choice,
+            onDismissRequest = { showDialog = false },
+            canEdit = canEdit,
+            onConfirm = onChange,
         )
     }
 }

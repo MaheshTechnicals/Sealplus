@@ -10,9 +10,12 @@ import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.MERGE_OUTPUT_MKV
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import com.junkfood.seal.util.SongDetails
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.forType
+import com.junkfood.seal.util.songOf
+import com.junkfood.seal.util.withSong
 import kotlin.math.roundToInt
 
 object TaskFactory {
@@ -30,6 +33,7 @@ object TaskFactory {
         selectedSubtitles: List<String>,
         overridePreferences: DownloadPreferences? = null,
         isAudioOnlyDownload: Boolean? = null,
+        song: SongDetails? = null,
     ): TaskWithState {
         val fileSize =
             formatList.fold(.0) { acc, format ->
@@ -47,8 +51,9 @@ object TaskFactory {
         val videoFormats = formatList.filter { it.containsVideo() }
         val audioOnly = isAudioOnlyDownload ?: (audioOnlyFormats.isNotEmpty() && videoFormats.isEmpty())
         val mergeAudioStream = audioOnlyFormats.size > 1
+        val settings = overridePreferences ?: DownloadPreferences.createFromPreferences()
         val preferences =
-            (overridePreferences ?: DownloadPreferences.createFromPreferences())
+            settings
                 .copy(
                     formatIdString = DownloadUtil.formatSelector(formatList),
                     videoClips = videoClips,
@@ -56,6 +61,9 @@ object TaskFactory {
                     newTitle = newTitle,
                     mergeAudioStream = mergeAudioStream,
                     extractAudio = audioOnly,
+                    song = song,
+                    // A title that was entered by hand stays as it is.
+                    cleanSongNames = settings.cleanSongNames && newTitle.isEmpty(),
                 )
                 .withSubtitles(selectedSubtitles, videoInfo, MERGE_OUTPUT_MKV.getBoolean())
 
@@ -65,12 +73,31 @@ object TaskFactory {
                 downloadState = ReadyWithInfo,
                 videoInfo = info,
                 viewState =
-                    Task.ViewState.fromVideoInfo(info = info)
+                    Task.ViewState.fromVideoInfo(info = info.withSong(preferences.songOf(videoInfo)))
                         .copy(videoFormats = videoFormats, audioOnlyFormats = audioOnlyFormats),
             )
 
         return TaskWithState(task, state)
     }
+
+    /** For a sound file with the names and the cover that the user has chosen. */
+    @CheckResult
+    fun createForSong(
+        videoInfo: VideoInfo,
+        song: SongDetails,
+        preferences: DownloadPreferences,
+    ): TaskWithState =
+        TaskWithState(
+            Task(
+                url = videoInfo.originalUrl.toString(),
+                preferences = preferences.forType(DownloadType.Audio).copy(song = song),
+            ),
+            Task.State(
+                downloadState = ReadyWithInfo,
+                videoInfo = videoInfo,
+                viewState = Task.ViewState.fromVideoInfo(videoInfo.withSong(song)),
+            ),
+        )
 
     /** For the subtitles in these [languages] alone. */
     @CheckResult

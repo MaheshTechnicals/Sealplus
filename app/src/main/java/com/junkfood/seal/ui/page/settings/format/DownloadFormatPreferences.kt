@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.ArtTrack
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MusicNote
@@ -27,6 +28,8 @@ import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitch
 import com.junkfood.seal.ui.component.PreferenceSwitchWithDivider
 import com.junkfood.seal.ui.component.SealPage
+import com.junkfood.seal.ui.page.downloadv2.configure.SongChoiceDialog
+import com.junkfood.seal.ui.page.downloadv2.configure.songChoiceText
 import com.junkfood.seal.util.AUDIO_CONVERSION_FORMAT
 import com.junkfood.seal.util.AUDIO_CONVERT
 import com.junkfood.seal.util.CONFIGURE
@@ -47,6 +50,7 @@ import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.SONG_DETAILS
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.USE_CUSTOM_AUDIO_PRESET
@@ -65,11 +69,13 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
     var embedMetadata by EMBED_METADATA.booleanState
 
     var showAudioConvertDialog by remember { mutableStateOf(false) }
+    var showSongDialog by remember { mutableStateOf(false) }
     var showVideoQualityDialog by remember { mutableStateOf(false) }
     var showVideoFormatDialog by remember { mutableStateOf(false) }
     var showFormatSorterDialog by remember { mutableStateOf(false) }
     var showVideoClipDialog by remember { mutableStateOf(false) }
 
+    var songChoice by SONG_DETAILS.intState
     var videoFormat by VIDEO_FORMAT.intState
     var videoQuality by VIDEO_QUALITY.intState
     var convertFormat by AUDIO_CONVERSION_FORMAT.intState
@@ -145,6 +151,15 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
             ) {
                 isArtworkCroppingEnabled = !isArtworkCroppingEnabled
                 PreferenceUtil.updateValue(CROP_ARTWORK, isArtworkCroppingEnabled)
+            }
+        }
+        item {
+            PreferenceItem(
+                title = stringResource(R.string.song_details),
+                description = songChoiceText(songChoice),
+                icon = Icons.Outlined.DriveFileRenameOutline,
+            ) {
+                showSongDialog = true
             }
         }
         item { PreferenceSubtitle(text = stringResource(id = R.string.video)) }
@@ -243,6 +258,12 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
         }
     }
 
+    if (showSongDialog) {
+        SongChoiceDialog(choice = songChoice, onDismissRequest = { showSongDialog = false }) {
+            songChoice = it
+            SONG_DETAILS.updateInt(it)
+        }
+    }
     if (showAudioConvertDialog) {
         AudioConversionDialog(
             onDismissRequest = { showAudioConvertDialog = false },

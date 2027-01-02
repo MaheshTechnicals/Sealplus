@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🎵 Song Details Before the Download
+
+* **Title, Artist and Cover** — "Song details" in the sheet for audio can show you the names before the download. They are filled in already, without "(Official Video)", the names of producers or "VEVO". Change what you like, and the file is called "Artist - Title" ([#56](https://github.com/MaheshTechnicals/Sealplus/issues/56))
+* **Your Cover** — Keep the picture of the site, cut it to a square, or take one of your own
+* **Clean Up by Itself** — The same without any question, also for playlists and for many links at once. "(Live)", "(Remix)" and "(feat. …)" stay
+* **Nothing Else in the File** — Songs with edited or cleaned names do not get the text below the video, its link or its credits
+* **No More "NA"** — When a site does not say when a song came out, the date in the file was "NA"
+
 ### 🎬 Files That the Browser Finds
 
 * **The Best One on Top** — The largest video of a page comes first, with all its qualities below it, from 4K down. An advertisement in 1080p or a short preview is no longer above a film in 720p, and a large file whose resolution is not known is no longer at the end

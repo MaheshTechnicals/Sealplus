@@ -16,6 +16,10 @@ data class VideoInfo(
     val description: String? = null,
     val uploader: String? = null,
     @SerialName("uploader_id") val uploaderId: String? = null,
+    /** The next three are only there when the site knows the song. */
+    val track: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
     val subtitles: Map<String, List<SubtitleFormat>> = emptyMap(),
     @SerialName("automatic_captions")
     val automaticCaptions: Map<String, List<SubtitleFormat>> = emptyMap(),

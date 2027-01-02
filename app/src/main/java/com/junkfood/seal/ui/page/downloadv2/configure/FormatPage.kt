@@ -91,6 +91,7 @@ import com.junkfood.seal.ui.page.download.VideoClipDialog
 import com.junkfood.seal.ui.page.download.VideoSelectionSlider
 import com.junkfood.seal.ui.page.settings.general.DialogCheckBoxItem
 import com.junkfood.seal.util.AUTO_SUBTITLE
+import com.junkfood.seal.util.CROP_ARTWORK
 import com.junkfood.seal.util.FORMAT_LIST_VIEW
 import com.junkfood.seal.util.FORMAT_MP4_ONLY
 import com.junkfood.seal.util.Format
@@ -99,11 +100,16 @@ import com.junkfood.seal.util.LIVE_CHAT
 import com.junkfood.seal.util.MERGE_MULTI_AUDIO_STREAM
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.SONG_AS_ON_SITE
+import com.junkfood.seal.util.SONG_DETAILS
+import com.junkfood.seal.util.SONG_EDIT
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.SUBTITLE_LANGUAGE
+import com.junkfood.seal.util.SongDetails
 import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
@@ -185,6 +191,7 @@ private data class FormatConfig(
     val videoClips: List<VideoClip>,
     val splitByChapter: Boolean,
     val newTitle: String,
+    val song: SongDetails?,
     val selectedSubtitles: List<String>,
     val isAudioOnlyDownload: Boolean,
     val downloadDocs: Boolean = false,
@@ -249,6 +256,7 @@ fun FormatPage(
                     selectedSubtitles = selectedSubtitles,
                     overridePreferences = null,
                     isAudioOnlyDownload = config.isAudioOnlyDownload,
+                    song = song,
                 )
                 downloader.enqueue(taskWithState)
 
@@ -472,6 +480,17 @@ private fun FormatPageImpl(
 
     var videoClipDuration by remember { mutableStateOf(videoDurationRange) }
     var videoTitle by remember { mutableStateOf("") }
+    val songChoice = remember { SONG_DETAILS.getInt() }
+    // Null until the user has changed something.
+    var editedSong by remember { mutableStateOf<SongDetails?>(null) }
+    val suggestedSong =
+        remember(videoInfo) {
+            val cover =
+                if (CROP_ARTWORK.getBoolean()) SongDetails.Cover.Square else SongDetails.Cover.Original
+            SongDetails.of(videoInfo, cover)
+        }
+    val shownSong = editedSong ?: suggestedSong.takeIf { audioOnly && songChoice != SONG_AS_ON_SITE }
+    var isEditingSong by remember { mutableStateOf(audioOnly && songChoice == SONG_EDIT) }
 
     val suggestedSubtitleMap: Map<String, List<SubtitleFormat>> =
         remember(videoInfo) {
@@ -605,6 +624,7 @@ private fun FormatPageImpl(
                                 else emptyList(),
                             splitByChapter = isSplittingVideo,
                             newTitle = videoTitle,
+                            song = editedSong,
                             selectedSubtitles = selectedSubtitles,
                             isAudioOnlyDownload =
                                 audioOnly ||
@@ -630,8 +650,10 @@ private fun FormatPageImpl(
             videoInfo.run {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     FormatVideoPreview(
-                        title = videoTitle.ifEmpty { title },
-                        author = uploader ?: channel ?: uploaderId.toString(),
+                        title = shownSong?.title ?: videoTitle.ifEmpty { title },
+                        author =
+                            shownSong?.artist?.ifBlank { null }
+                                ?: uploader ?: channel ?: uploaderId.toString(),
                         thumbnailUrl = thumbnail.toHttpsUrl(),
                         duration = duration.roundToInt(),
                         isClippingVideo = isClippingVideo,
@@ -640,7 +662,8 @@ private fun FormatPageImpl(
                         isSplitByChapterAvailable = isSplitByChapterAvailable,
                         onClippingToggled = { isClippingVideo = !isClippingVideo },
                         onSplittingToggled = { isSplittingVideo = !isSplittingVideo },
-                        onRename = { showRenameDialog = true },
+                        renameText = if (audioOnly) R.string.song_details else R.string.rename,
+                        onRename = { if (audioOnly) isEditingSong = true else showRenameDialog = true },
                         onOpenThumbnail = {
                             thumbnail
                                 .toHttpsUrl()
@@ -1006,6 +1029,13 @@ private fun FormatPageImpl(
             onConfirm = { videoClipDuration = it },
         )
 
+    if (isEditingSong)
+        SongDetailsDialog(
+            videoInfo = videoInfo,
+            song = editedSong ?: suggestedSong,
+            onDismissRequest = { isEditingSong = false },
+            onConfirm = { editedSong = it },
+        )
     if (showRenameDialog)
         RenameDialog(
             initialValue = videoTitle.ifEmpty { videoInfo.title },
